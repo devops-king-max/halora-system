@@ -43,14 +43,18 @@ export class AuthService {
   private access(actor: Actor, sessionId: unknown): string {
     return jwt.sign({sid:sessionId,av:actor.authVersion},this.jwtSecret,{subject:actor.accountId,issuer:'halora',audience:'halora-api',expiresIn:900,algorithm:'HS256'});
   }
-  private cookie(c: Context, value: string, clear=false): void {
-    const options = { httpOnly:true,secure:settings.cookieSecure,sameSite:'lax' as const,path:'/api/v1/auth/staff' };
-    if (clear) c.res.clearCookie('refreshToken',options);
-    else c.res.cookie('refreshToken',value,{...options,maxAge:30*24*3600*1000});
+  private usesCookie(c: Context, realm: string): boolean {
+    return realm==='STAFF' || c.body.sessionTransport==='COOKIE';
+  }
+  private cookie(c: Context, value: string, clear=false, realm='STAFF'): void {
+    const name=realm==='STAFF'?'refreshToken':'haloraCustomerRefresh';
+    const options = { httpOnly:true,secure:settings.cookieSecure,sameSite:'lax' as const,path:`/api/v1/auth/${realm.toLowerCase()}` };
+    if (clear) c.res.clearCookie(name,options);
+    else c.res.cookie(name,value,{...options,maxAge:30*24*3600*1000});
   }
   private result(c: Context, actor: Actor, sessionId: unknown, refreshToken: string): Row {
     const data: Row = {accessToken:this.access(actor,sessionId),expiresIn:900,principal:this.publicPrincipal(actor)};
-    if (actor.realm==='STAFF') this.cookie(c,refreshToken); else data.refreshToken=refreshToken;
+    if (this.usesCookie(c,actor.realm)) this.cookie(c,refreshToken,false,actor.realm); else data.refreshToken=refreshToken;
     return data;
   }
   private checkOrigin(c: Context): void {
@@ -59,6 +63,7 @@ export class AuthService {
     assert(c.req.headers['sec-fetch-site'] !== 'cross-site','FORBIDDEN','Yêu cầu cookie khác site không được phép.',403);
   }
   async login(c: Context, realm: string): Promise<Row> {
+    if(this.usesCookie(c,realm))this.checkOrigin(c);
     const identifier = String(c.body.identifier).trim().toLowerCase();
     const a = (await this.db.query('SELECT id,password_hash FROM accounts WHERE realm=$1 AND (lower(username)=$2 OR lower(email)=$2)',[realm,identifier]))[0];
     const valid = await argon2.verify(a ? String(a.passwordHash):await this.dummy,String(c.body.password));
@@ -72,8 +77,8 @@ export class AuthService {
     });
   }
   async refresh(c: Context, realm: string): Promise<Row> {
-    if (realm==='STAFF') this.checkOrigin(c);
-    const token = realm==='STAFF' ? c.req.cookies?.refreshToken : c.body.refreshToken;
+    if (this.usesCookie(c,realm)) this.checkOrigin(c);
+    const token = this.usesCookie(c,realm) ? c.req.cookies?.[realm==='STAFF'?'refreshToken':'haloraCustomerRefresh'] : c.body.refreshToken;
     assert(typeof token==='string' && token.length<=256,'UNAUTHENTICATED','Thiếu phiên đăng nhập.',401);
     // A replay revocation must commit even when the HTTP result is 401.
     const result = await this.db.transaction(async()=>{
@@ -103,7 +108,7 @@ export class AuthService {
     if (!a) return generic;
     const token = randomBytes(40).toString('base64url');
     const entry = await this.db.insert('password_reset_tokens',{accountId:a.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+30*60000)});
-    const url = new URL(realm==='STAFF' ? (process.env.STAFF_RESET_URL || 'http://localhost:5173/reset-password') : (process.env.CUSTOMER_RESET_URL || 'halora://reset-password'));
+    const url = new URL(realm==='STAFF' ? (process.env.STAFF_RESET_URL || 'http://localhost:5173/reset-password') : (process.env.CUSTOMER_RESET_URL || 'http://localhost:5174/reset-password'));
     url.searchParams.set('token',token);
     try {
       const transport = nodemailer.createTransport({host:process.env.SMTP_HOST || '127.0.0.1',port:Number(process.env.SMTP_PORT || 1025),secure:false,connectionTimeout:5000});
@@ -166,10 +171,10 @@ export class AuthService {
       routes.add('POST',`${prefix}/forgot-password`,{public:true},c=>this.forgot(c,realm));
       routes.add('POST',`${prefix}/reset-password`,{public:true},c=>this.reset(c,realm));
       routes.add('POST',`${prefix}/logout`,{public:true},async c=>{
-        if(realm==='STAFF') this.checkOrigin(c);
-        const token=realm==='STAFF'?c.req.cookies?.refreshToken:c.body.refreshToken;
+        if(this.usesCookie(c,realm)) this.checkOrigin(c);
+        const token=this.usesCookie(c,realm)?c.req.cookies?.[realm==='STAFF'?'refreshToken':'haloraCustomerRefresh']:c.body.refreshToken;
         if(typeof token==='string') await this.db.query('UPDATE auth_sessions SET revoked_at=now() WHERE refresh_token_hash=$1 AND account_id IN (SELECT id FROM accounts WHERE realm=$2)',[hashToken(token),realm]);
-        if(realm==='STAFF') this.cookie(c,'',true);
+        if(this.usesCookie(c,realm)) this.cookie(c,'',true,realm);
         return {message:'Đã đăng xuất.'};
       });
     }

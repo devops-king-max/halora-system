@@ -23,6 +23,7 @@ const definitions: Resource[] = [
   {path:'promotions/{promotionId}/product-rules',table:'product_promotion_rules',view:'api_product_promotion_rules',fields:['productId','variantId','discountPercent','minQuantity','maxDiscountAmount'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
   {path:'promotions/{promotionId}/order-rules',table:'order_promotion_rules',view:'api_order_promotion_rules',fields:['minOrderAmount','discountPercent','maxDiscountAmount'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
   {path:'promotions/{promotionId}/vouchers',table:'vouchers',view:'api_vouchers',fields:['code','discountPercent','minOrderAmount','maxDiscountAmount','maxUses','perCustomerLimit','status'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
+  {path:'banners',table:'banners',view:'api_banners',fields:['title','subtitle','linkUrl','sortOrder','status','mediaId'],search:['code','title'],permission:'banners',filters:['status']},
 ];
 @Injectable()
 export class CatalogService {
@@ -119,6 +120,7 @@ export class CatalogService {
     const data=this.payload(r,c);
     if(r.table==='promotions'&&data.name!==undefined){data.name=String(data.name).trim();assert(String(data.name).length>0,'VALIDATION_ERROR','Nhập tên chương trình khuyến mãi.',400);}
     if(['brands','products'].includes(r.table)&&data.thumbnailMediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[data.thumbnailMediaId]);
+    if(r.table==='banners'&&data.mediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[data.mediaId]);
     if(old&&r.table==='product_variants'&&data.sku!==undefined) assert(data.sku===old.sku,'INVALID_STATE','Không đổi mã SKU đã cấp.');
     if(old&&r.table==='vouchers'&&data.code!==undefined) assert(data.code===old.code,'INVALID_STATE','Không đổi mã voucher đã cấp.');
     if(r.parent) data[r.parent.column]=c.params[r.parent.param];
@@ -193,6 +195,7 @@ export class CatalogService {
       });
     }
     for(const table of ['categories','brands']) routes.add('GET',`/${table}`,{public:true},c=>this.list(table==='brands'?'api_brands':table,c,['code','name'],[],["status='ACTIVE'"]));
+    routes.add('GET','/banners',{public:true},async c=>({data:await this.db.query("SELECT * FROM api_public_banners ORDER BY sort_order ASC, created_at DESC")}));
     routes.add('GET','/products',{public:true},c=>this.list('api_public_products',c,['code','name'],['categoryId','brandId','isFeatured']));
     routes.add('GET','/products/{id}',{public:true},async c=>{
       const p=await this.db.one('SELECT * FROM api_public_products WHERE id=$1',[c.params.id]);

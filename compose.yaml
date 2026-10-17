@@ -11,7 +11,8 @@ x-api-environment: &api-environment
   JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
   QUOTE_SECRET: ${QUOTE_SECRET:?Set QUOTE_SECRET in .env}
   SHIPPING_FEE: ${SHIPPING_FEE:-30000}
-  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:8080,http://localhost:8082}
+  STOREFRONT_ORIGIN: ${STOREFRONT_ORIGIN:-http://localhost:8082}
   PUBLIC_BASE_URL: ${DEMO_PUBLIC_BASE_URL:-http://localhost:8080}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   TRUST_PROXY: "true"
@@ -19,7 +20,7 @@ x-api-environment: &api-environment
   SMTP_PORT: 1025
   MAIL_FROM: ${MAIL_FROM:-Halora <no-reply@halora.local>}
   STAFF_RESET_URL: ${DEMO_STAFF_RESET_URL:-http://localhost:8080/reset-password}
-  CUSTOMER_RESET_URL: ${CUSTOMER_RESET_URL:-halora://reset-password}
+  CUSTOMER_RESET_URL: ${STOREFRONT_ORIGIN:-http://localhost:8082}/reset-password
   UPLOAD_DIR: /app/.local/uploads
 
 services:
@@ -89,6 +90,24 @@ services:
     restart: unless-stopped
     ports:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    networks: [halora]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'wget --spider --quiet http://127.0.0.1:8080/ && wget --spider --quiet http://127.0.0.1:8080/api/v1/ready']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  storefront:
+    build:
+      context: .
+      dockerfile: infra/docker/storefront.Dockerfile
+      target: runtime
+    restart: unless-stopped
+    ports:
+      - "${STOREFRONT_BIND_HOST:-127.0.0.1}:${STOREFRONT_PORT:-8082}:8080"
     networks: [halora]
     depends_on:
       api: {condition: service_healthy}

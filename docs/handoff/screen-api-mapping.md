@@ -1,6 +1,6 @@
 # Halora — Bản đồ Ánh xạ Màn hình và API (Screen to API Mapping)
 
-Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`apps/admin`)** và **App Khách hàng (`apps/mobile`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
+Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`apps/admin`)** và **Web Khách hàng (`apps/storefront`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
 
 ---
 
@@ -153,58 +153,40 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 ---
 
-## 2. App Khách hàng (`apps/mobile`)
-
-Tất cả các endpoint công khai dùng tiền tố `/api/v1/products`, `/api/v1/categories`, `/api/v1/brands`. Endpoint cá nhân hóa dùng `/api/v1/me/*`. Refresh token khách hàng lưu trong `Expo SecureStore`; Access token lưu trong bộ nhớ (in-memory).
-
-### 2.1. Xác thực & Tài khoản Khách hàng
-
-Màn **Chỉnh sửa thông tin cá nhân** (`app/profile.tsx`) gọi `GET/PATCH /api/v1/auth/profile` qua `apiClient.auth.getProfile/updateProfile`. Input và response giống form web ở trên. Màn hình nằm trong tab Tài khoản; lưu thành công cập nhật hồ sơ khách trên app, chỉ sửa chủ thể của phiên.
+### 1.13. Quản lý Banner & Quảng bá (`/banners`)
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Đăng nhập** (`app/login.tsx`) | Nhập tên đăng nhập hoặc email, mật khẩu | `POST /api/v1/auth/customer/login` | `{ identifier, password }` | `{ accessToken, refreshToken, principal }` | Lưu refreshToken vào SecureStore; lấy hồ sơ từ `/me/profile`; quay lại màn hình trước hoặc trang tài khoản nếu mở từ deep link. |
-| **Đăng ký** (`app/register.tsx`) | Nhập tên đăng nhập, họ tên, email, sđt, mật khẩu | `POST /api/v1/auth/customer/register` sau đó tự động login | `{ fullName, username, email, phone, password }` | `{ customerId, accountId }` | Tự động đăng nhập và lưu token vào SecureStore. |
-| **Quên mật khẩu** (`app/forgot-password.tsx`) | Nhập email yêu cầu đặt lại | `POST /api/v1/auth/customer/forgot-password` | `{ email }` | `{ message }` | Hiển thị thông báo kiểm tra hòm thư và liên kết sang màn reset mật khẩu. |
-| **Đặt lại mật khẩu** (`app/reset-password.tsx`) | Nhập token từ email và mật khẩu mới | `POST /api/v1/auth/customer/reset-password` | `{ token, newPassword }` | `{ message }` | Thông báo thành công và chuyển về màn đăng nhập. |
-| **Hồ sơ tài khoản** (`app/(tabs)/account.tsx`) | Tải thông tin tài khoản | `GET /api/v1/me/profile` | Header `Authorization: Bearer <token>` | `Customer` (fullName, phone, email, code) | Hiển thị avatar, tên, email, các mục quản lý; nếu chưa đăng nhập hiển thị giao diện khách (Guest). |
-| **Đổi mật khẩu** (`app/change-password.tsx`) | Đổi mật khẩu cá nhân | `POST /api/v1/auth/change-password` | `{ currentPassword, newPassword }` | `{ message }` | Thông báo thành công và yêu cầu đăng nhập lại. |
-| **Đăng xuất** (`app/(tabs)/account.tsx`) | Nhấn "Đăng xuất" | `POST /api/v1/auth/customer/logout` | `{ refreshToken }` | `{ message }` | Xóa SecureStore, xóa bộ nhớ cache TanStack Query, đưa về trạng thái khách. |
+| **Danh sách banner** (`/banners`) | Xem danh sách banner, lọc trạng thái, tìm kiếm | `GET /api/v1/admin/banners` | Params: `page, limit, search, status, sortBy, sortOrder` | `{ data: Banner[], meta: PaginationMeta }` | Bảng banner với ảnh thumbnail xem trước, mã `BN01`, tiêu đề, liên kết, thứ tự, switch bật tắt trạng thái `ACTIVE`/`INACTIVE`. |
+| **Tạo banner mới** (`/banners`) | Tải ảnh lên và điền thông điệp, liên kết | `POST /api/v1/admin/banners` | `{ title, subtitle, mediaId, linkUrl, sortOrder, status }` | `{ data: Banner }` | Upload ảnh qua `/admin/media` lấy `mediaId`. Cần quyền `banners.create`. |
+| **Cập nhật banner** (`/banners`) | Chỉnh sửa thông tin, đổi ảnh, thay đổi thứ tự | `PATCH /api/v1/admin/banners/:id` | `{ version, title, subtitle, mediaId, linkUrl, sortOrder, status }` | `{ data: Banner }` | Cập nhật thông tin banner và thứ tự chạy trên web khách hàng. |
+| **Xóa banner** (`/banners`) | Xóa banner khỏi hệ thống | `DELETE /api/v1/admin/banners/:id` | ID banner | `204 No Content` | Cần quyền `banners.delete`. |
 
 ---
 
-### 2.2. Mua sắm & Khám phá Sản phẩm
+## 2. Web khách hàng (`apps/storefront`)
 
-| Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Trang chủ** (`app/(tabs)/index.tsx`) | Xem banner, loại sản phẩm, sản phẩm nổi bật, kéo để làm mới (Pull-to-refresh) | `GET /api/v1/categories?limit=10`<br/>`GET /api/v1/products?limit=10&isFeatured=true` | Params phân trang | `{ data: Category[] }`<br/>`{ data: PublicProductSummary[] }` | Hiển thị lưới sản phẩm với giá VND; ảnh thật từ API hoặc khung "Chưa có ảnh"; nút "Thử lại" khi mất kết nối. |
-| **Loại sản phẩm** (`app/(tabs)/categories.tsx`) | Xem toàn bộ danh sách loại sản phẩm | `GET /api/v1/categories?limit=100` | Không có params | `{ data: Category[] }` | Danh sách loại sản phẩm tiếng Việt; nhấn vào mục để xem sản phẩm theo loại. |
-| **Danh sách sản phẩm** (`app/products/index.tsx`) | Tìm kiếm từ khóa, chọn chip loại sản phẩm | `GET /api/v1/products` | Params: `search, categoryId, brandId, limit=50` | `{ data: PublicProductSummary[], meta }` | Lưới 2 cột; chip lọc loại sản phẩm ngang; empty state "Không tìm thấy sản phẩm nào". |
-| **Chi tiết sản phẩm** (`app/products/[id].tsx`) | Xem chi tiết, chọn phân loại (variant), chọn số lượng | `GET /api/v1/products/:id` | ID sản phẩm | `PublicProductDetail` (variants, images, description, ingredients, benefits) | Slider ảnh; hộp chọn phân loại cập nhật giá và tồn khả dụng; nhãn "Hết hàng" nếu tồn <= 0. |
-| **Thêm vào giỏ hàng** (`app/products/[id].tsx`) | Nhấn "Thêm vào giỏ" | `POST /api/v1/me/cart/items` | `{ variantId, quantity }` | `Cart` | Yêu cầu đăng nhập nếu là khách; hiển thị thông báo đã thêm vào giỏ. |
+Web dùng API client chung, realm CUSTOMER, giao diện tiếng Việt responsive. Chỉ danh sách API thành công và rỗng mới hiển thị empty; lỗi có thông báo/thử lại. Tiền từ backend là chuỗi nguyên VND, hiển thị bằng BigInt; ngày giờ Asia/Ho_Chi_Minh. Route trực tiếp/back/forward được hỗ trợ qua SPA fallback.
 
----
+| Route | API qua `@halora/api-client` | Hành vi |
+|---|---|---|
+| `/` | GET `/banners`, `/categories`, `/brands`, `/products` | Banner Carousel động hiển thị slide ảnh do admin đăng tải; Loại sản phẩm, thương hiệu, sản phẩm nổi bật và mới; không ảnh/dữ liệu giả |
+| `/categories` | GET `/categories` | Phân trang, chuyển sang bộ lọc sản phẩm |
+| `/products` | GET `/products`, `/categories`, `/brands` | Tìm tên/mã/SKU, lọc loại/thương hiệu/nổi bật, sắp xếp và phân trang trong URL |
+| `/products/:id` | GET `/products/:id`; POST `/me/cart/items` | Ảnh thật, mô tả/thành phần/công dụng, chọn SKU và số lượng theo tồn hiện tại; yêu cầu login trước thêm giỏ |
+| `/login` | POST `/auth/customer/login` | Gửi identifier/password/sessionTransport COOKIE; access trong bộ nhớ; cookie HttpOnly do server cấp; next nội bộ được kiểm tra |
+| `/register` | POST `/auth/customer/register` rồi login cookie | Username, tên, email, điện thoại, mật khẩu 10–128 ký tự; tự đăng nhập sau thành công |
+| `/forgot-password`, `/reset-password?token=…` | POST `/auth/customer/forgot-password`, `/reset-password` | SMTP thật, thông báo chung, token dùng một lần; reset xong yêu cầu login lại |
+| Khôi phục phiên / đăng xuất | POST `/auth/customer/refresh`, `/logout` | Body `{sessionTransport:'COOKIE'}`; không token trong JSON; Web Locks điều phối nhiều tab, BroadcastChannel đồng bộ đổi tài khoản/đăng xuất |
+| `/cart` | GET `/me/cart`; POST/PATCH/DELETE `/me/cart/items/*` | Chọn từng món/tất cả, đổi số lượng, xóa món/xóa giỏ có xác nhận; mutation version đúng từ giỏ; 409 tải lại |
+| `/checkout?itemId=…` | GET `/me/addresses`, `/me/cart`; POST `/me/checkout/quote`, `/me/orders` | Chọn địa chỉ, COD/chuyển khoản, voucher, note; lấy quote thật và hiển thị từng khoản giảm/phí; xác nhận giá rồi đặt bằng quoteToken + Idempotency-Key |
+| `/orders`, `/orders/:id` | GET `/me/orders`, `/me/orders/:id` | Lọc trạng thái, phân trang, snapshot sản phẩm/địa chỉ/tiền, thanh toán/hoàn tiền và lịch sử trạng thái |
+| Hủy tại `/orders/:id` | POST `/me/orders/:id/cancel` | Chỉ PENDING_CONFIRMATION, version/reason, form xác nhận; cập nhật sau API thành công |
+| `/account` | GET `/me/profile` | Hồ sơ khách hàng, liên kết đơn/địa chỉ/hồ sơ/mật khẩu và đăng xuất |
+| `/account/profile` | GET/PATCH `/auth/profile` | FullName/email/phone/version; cập nhật tên header sau thành công, không sửa username/vai trò |
+| `/account/change-password` | POST `/auth/change-password` | Mật khẩu hiện tại/mới/xác nhận; thành công thu hồi phiên và chuyển login |
+| `/account/addresses`, `/new`, `/:id` | GET/POST `/me/addresses`; PATCH/DELETE `/me/addresses/:id` | CRUD địa chỉ, đặt mặc định, version khi sửa; thêm từ checkout quay lại checkout |
 
-### 2.3. Giỏ hàng & Thanh toán
+Các endpoint trong bảng có prefix `/api/v1`. Cookie CUSTOMER tên `haloraCustomerRefresh`, path `/api/v1/auth/customer`; STAFF vẫn dùng cookie riêng. Backend kiểm tra Origin/Fetch Metadata với COOKIE login/refresh/logout. TOKEN transport được giữ ở API để tương thích máy khách cũ; repository không còn app native. Web không lưu refresh token hoặc dữ liệu nghiệp vụ ở localStorage/sessionStorage. Chỉ marker không chứa payload/token cho lần đặt chưa rõ kết quả được giữ ở sessionStorage: reload yêu cầu kiểm tra lịch sử trước khi tạo lần đặt mới. Trong cùng màn, retry dùng lại nguyên payload và Idempotency-Key. Sửa input làm quote cũ mất hiệu lực; khi timeout chưa rõ kết quả thì khóa form đến khi xử lý lại lần đặt đó.
 
-| Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Giỏ hàng** (`app/(tabs)/cart.tsx`) | Xem danh sách mặt hàng, tích chọn mua hàng | `GET /api/v1/me/cart` | Header auth | `Cart` (items, version, subtotalAmount) | Checkbox từng món / tất cả; tổng tạm tính; nút "Mua hàng". |
-| **Tăng/giảm số lượng trong giỏ** | Nhấn nút `+` hoặc `-` | `PATCH /api/v1/me/cart/items/:id` | `{ quantity, version }` | `Cart` | Cập nhật số lượng tức thời; vô hiệu hóa nút khi đang gửi yêu cầu. |
-| **Xóa món khỏi giỏ** | Nhấn icon xóa hoặc giảm về 0 | `DELETE /api/v1/me/cart/items/:id?version=:version` | Params version | `204 No Content` | Hộp thoại xác nhận trước khi xóa. |
-| **Tính toán báo giá thanh toán** (`app/checkout.tsx`) | Chọn địa chỉ nhận, phương thức thanh toán, nhập mã voucher | `POST /api/v1/me/checkout/quote` | `{ items: [{ variantId, quantity }], addressId, paymentMethod, voucherCode }` | `CheckoutQuote` (quoteToken, amounts: { subtotalAmount, productDiscountAmount, orderDiscountAmount, voucherDiscountAmount, shippingFee, totalAmount }) | **Backend tính toán toàn bộ phí, ưu đãi và tổng tiền**; frontend chỉ hiển thị bảng bóc tách minh bạch. |
-| **Xác nhận đặt hàng** (`app/checkout.tsx`) | Nhấn nút "Đặt hàng" | `POST /api/v1/me/orders` | Header: `Idempotency-Key`<br/>Body: `{ items, addressId, paymentMethod, voucherCode, note, quoteToken }` | `OrderDetail` | Đặt hàng thành công; bỏ số lượng đã mua khỏi giỏ, giữ các dòng khác; chuyển thẳng sang màn chi tiết đơn hàng `#orderCode`. |
-
----
-
-### 2.4. Đơn hàng của tôi & Sổ địa chỉ
-
-| Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Danh sách đơn của tôi** (`app/orders/index.tsx`) | Xem lịch sử đơn, lọc theo trạng thái | `GET /api/v1/me/orders` | Params: `status, limit=50` | `{ data: OrderSummary[], meta }` | Thẻ đơn hàng: mã đơn, ngày đặt, trạng thái, tổng tiền VND. |
-| **Chi tiết đơn hàng** (`app/orders/[id].tsx`) | Xem địa chỉ nhận, dòng hàng, bảng tiền, trạng thái thanh toán | `GET /api/v1/me/orders/:id` | ID đơn hàng | `OrderDetail` | Hiển thị nút "Hủy đơn hàng" nếu đơn đang ở trạng thái `PENDING_CONFIRMATION`. |
-| **Hủy đơn hàng** (`app/orders/[id].tsx`) | Mở modal nhập lý do và xác nhận hủy | `POST /api/v1/me/orders/:id/cancel` | `{ version, reason }` | `OrderDetail` | Cập nhật trạng thái sang `CANCELLED`. |
-| **Sổ địa chỉ nhận hàng** (`app/addresses/index.tsx`) | Xem danh sách địa chỉ nhận hàng | `GET /api/v1/me/addresses` | Không có params | `{ data: CustomerAddress[] }` | Thẻ địa chỉ với badge "Mặc định", nút sửa, xóa, đặt làm mặc định. |
-| **Thêm địa chỉ** (`app/addresses/new.tsx`) | Nhập form tên, sđt, địa chỉ, tỉnh/thành, quận/huyện | `POST /api/v1/me/addresses` | `{ recipientName, recipientPhone, provinceName, wardName, addressLine, isDefault }` | `{ data: CustomerAddress }` | Validate bằng Zod; lưu và quay lại danh sách địa chỉ. |
-| **Sửa địa chỉ** (`app/addresses/[id].tsx`) | Cập nhật thông tin địa chỉ | `PATCH /api/v1/me/addresses/:id` | `{ recipientName, recipientPhone, provinceName, wardName, addressLine, isDefault, version }` | `{ data: CustomerAddress }` | Cập nhật và quay lại màn hình trước. |
-| **Xóa địa chỉ** (`app/addresses/index.tsx`) | Nhấn xóa địa chỉ | `DELETE /api/v1/me/addresses/:id` | Không có body | `204 No Content` | Xác nhận Alert và xóa khỏi sổ địa chỉ. |
+Trang cá nhân/giỏ/checkout/đơn/địa chỉ yêu cầu CUSTOMER. Backend kiểm tra quyền sở hữu; web quản trị tiếp tục dùng STAFF. Không có thay đổi schema hay nghiệp vụ giữ kho, đối soát hoặc snapshot.

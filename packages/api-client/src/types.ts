@@ -137,7 +137,8 @@ export interface AccountProfileUpdateInput {
 }
 
 export interface CustomerAuthResult extends StaffAuthResult {
-  refreshToken: string;
+  /** Only TOKEN transport returns a refresh token; COOKIE transport keeps it HttpOnly. */
+  refreshToken?: string;
 }
 
 // ================= PRODUCT CATEGORIES =================
@@ -897,3 +898,52 @@ export interface ReportFilterQuery {
   page?: number;
   limit?: number;
 }
+
+// ================= BANNERS =================
+export interface Banner extends EntityMetadata {
+  code: string;
+  title: string;
+  subtitle: string | null;
+  mediaId: UUID;
+  imageUrl: string | null;
+  linkUrl: string | null;
+  sortOrder: number;
+  status: ActiveStatus;
+}
+
+export interface PublicBanner {
+  id: UUID;
+  code: string;
+  title: string;
+  subtitle: string | null;
+  imageUrl: string;
+  linkUrl: string | null;
+  sortOrder: number;
+  status: ActiveStatus;
+}
+
+export interface CreateBannerInput {
+  title: string;
+  subtitle?: string | null;
+  mediaId: UUID;
+  linkUrl?: string | null;
+  sortOrder?: number;
+  status?: ActiveStatus;
+}
+
+export interface UpdateBannerInput {
+  version: number;
+  title?: string;
+  subtitle?: string | null;
+  mediaId?: UUID;
+  linkUrl?: string | null;
+  sortOrder?: number;
+  status?: ActiveStatus;
+}
+
+export interface BannerFilterQuery extends ListQuery {
+  status?: ActiveStatus;
+  sortBy?: "code" | "sortOrder" | "createdAt" | "updatedAt";
+  sortOrder?: "asc" | "desc";
+}
+

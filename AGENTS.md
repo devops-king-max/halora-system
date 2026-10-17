@@ -2,13 +2,13 @@
 
 ## Bối cảnh và phạm vi
 
-Halora là hệ thống bán mỹ phẩm gồm web quản trị, app khách hàng và một backend dùng chung. Hệ thống có 12 nhóm chức năng: tài khoản và phân quyền, khách hàng, loại sản phẩm, sản phẩm và biến thể, giỏ hàng, đơn hàng, khuyến mãi, hóa đơn, nhân viên, nhập hàng, nhà cung cấp và báo cáo.
+Halora là hệ thống bán mỹ phẩm gồm web quản trị, web khách hàng và một backend dùng chung. Hệ thống có 12 nhóm chức năng: tài khoản và phân quyền, khách hàng, loại sản phẩm, sản phẩm và biến thể, giỏ hàng, đơn hàng, khuyến mãi, hóa đơn, nhân viên, nhập hàng, nhà cung cấp và báo cáo.
 
-Phiên bản đầu quản lý một kho theo biến thể/SKU; thanh toán COD hoặc chuyển khoản được nhân viên đối soát; giao hàng cập nhật thủ công. Hóa đơn chỉ lập từ đơn hàng. Android là nền tảng app nghiệm thu trước.
+Phiên bản đầu quản lý một kho theo biến thể/SKU; thanh toán COD hoặc chuyển khoản được nhân viên đối soát; giao hàng cập nhật thủ công. Hóa đơn chỉ lập từ đơn hàng. Web khách hàng responsive là nền tảng nghiệm thu hiện tại.
 
 Hiện repository đã hoàn thành triển khai:
 - Web quản trị (`apps/admin`): React 18, Vite 6, Ant Design 5, React Router 6, TanStack Query, React Hook Form, Zod.
-- App khách hàng (`apps/mobile`): React Native, Expo, Expo Router, React Native Paper, TanStack Query, React Hook Form, Zod, SecureStore.
+- Web khách hàng (`apps/storefront`): React, Vite, React Router, TanStack Query, React Hook Form, Zod; cookie HttpOnly cho CUSTOMER.
 - Package API client dùng chung (`packages/api-client`): TypeScript, native ESM, xử lý token refresh và Idempotency-Key.
 - Hợp đồng OpenAPI 3.0.3 (`docs/api/openapi.yaml`) và tài liệu bàn giao (`docs/handoff/`).
 - Backend NestJS 11, Node.js 24, PostgreSQL 18; migration và bản xuất schema; Docker cho database, migration, API, web và Mailpit.
@@ -19,7 +19,7 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 
 - TypeScript cho toàn bộ mã nguồn ứng dụng; pnpm workspace và lockfile được commit vào repository.
 - `apps/admin`: React, Vite, Ant Design, React Router, TanStack Query, React Hook Form và Zod.
-- `apps/mobile`: React Native, Expo, Expo Router, React Native Paper, TanStack Query và SecureStore.
+- `apps/storefront`: web khách hàng responsive, React/Vite, dùng API client chung.
 - `apps/api`: NestJS trên Node.js 24; controller xử lý HTTP, service xử lý nghiệp vụ, lớp `core/db.ts` truy cập SQL bằng `pg`, tham số hóa và quản lý transaction.
 - `packages/api-client`: kiểu dữ liệu và API client dùng chung cho web/app.
 - `database/migrations`: migration SQL có phiên bản, chạy bằng `node-pg-migrate`.
@@ -58,7 +58,7 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Backend quyết định quyền truy cập, quyền sở hữu dữ liệu, giá, khuyến mãi, phí giao hàng, tiền thu/hoàn và tồn kho. Frontend gửi yêu cầu và hiển thị kết quả.
 - Khuyến mãi: mỗi chương trình bắt buộc chọn duy nhất một `type`: PRODUCT, ORDER hoặc VOUCHER. Chỉ đổi loại khi chưa có điều kiện, chưa từng dùng và chưa kết thúc; backend và khóa ngoại PostgreSQL chặn cấu hình sai loại. Giữ bốn bảng cấu hình chương trình/sản phẩm/hóa đơn/voucher; mã điều kiện KMSP01/KMHD01. Đơn hàng vẫn kết hợp các chương trình khác nhau: chọn một ưu đãi sản phẩm tốt nhất mỗi dòng, một ưu đãi hóa đơn tốt nhất, rồi tối đa một voucher; không giảm phí giao hàng. Snapshot trên đơn cũ bất biến khi sửa cấu hình cho đơn mới. Sổ `promotion_usage` bảo vệ cấu hình từng dùng khỏi bị xóa, kể cả khi đơn chờ được sửa bỏ ưu đãi hoặc điều kiện được migration tách sang chương trình riêng. Voucher HELD khi đặt, USED khi xác nhận, RELEASED khi hủy hợp lệ; khóa và Idempotency-Key chống vượt hoặc tính lặp lượt. Giới hạn/trần bằng 0 khác null.
 - Sản phẩm/thương hiệu dùng `thumbnailMediaId` và `thumbnailUrl` cho ảnh đại diện. Upload qua API client `/admin/media`, lưu bằng PUT `/admin/products/{id}/thumbnail` hoặc `/admin/brands/{id}/thumbnail` với mediaId/version; CRUD input hỗ trợ thumbnailMediaId tùy chọn. Không tự nhập URL ngoài, không tạo ảnh giả; giữ file trong volume uploads. Ảnh đại diện sản phẩm đồng bộ với danh sách/app và cart/quote; không đổi snapshot giao dịch cũ.
-- Refresh token web dùng cookie HttpOnly; app dùng SecureStore. Không lưu refresh token trong localStorage.
+- Refresh token cả web quản trị và khách hàng dùng cookie HttpOnly riêng biệt; transport TOKEN trong API chỉ giữ tương thích với máy khách cũ. CUSTOMER web gửi sessionTransport COOKIE, không nhận refresh token trong JSON. Không lưu refresh token trong localStorage.
 - Chỉ cập nhật trạng thái thành công sau phản hồi API thành công. Xử lý lỗi validation, thiếu quyền, xung đột version và lỗi mạng rõ ràng.
 
 ## Quy tắc nghiệp vụ phải bảo toàn
@@ -87,9 +87,9 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Cài đặt monorepo: `pnpm install`
 - Build package API client: `pnpm --filter @halora/api-client run build`
 - Typecheck và build Web Quản trị: `pnpm --filter @halora/admin run build`
-- Typecheck App Khách hàng: `pnpm --filter @halora/mobile run typecheck`
+- Typecheck Web Khách hàng: `pnpm --filter @halora/storefront run typecheck`
 - Khởi động Web Quản trị: `pnpm --filter @halora/admin run dev`
-- Khởi động App Khách hàng: `pnpm --filter @halora/mobile run start`
+- Khởi động Web Khách hàng: `pnpm dev:storefront`; build: `pnpm --filter @halora/storefront build`.
 - Chuẩn bị cấu hình và thông tin quản trị ngẫu nhiên nếu chưa có: `pnpm setup:local` (không ghi đè file đã có).
 - Khởi động bản build: `docker compose up --build -d`; development: `docker compose -f compose.yaml -f compose.dev.yaml up --build -d`.
 - Chỉ chạy hạ tầng cho code chạy host: `docker compose -f compose.yaml -f compose.dev.yaml up -d db mailpit`.
@@ -98,10 +98,8 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Build server/web/client: `pnpm build`; kiểm tra kiểu: `pnpm typecheck`; lint hiện là TypeScript: `pnpm lint`.
 - Kiểm thử: `pnpm test`; tích hợp cần `TEST_DATABASE_URL` trên PostgreSQL 18 cho phép tạo database riêng. `HALORA_BROWSER_TEST=true` bật trình duyệt thật; `MAILPIT_TEST_URL` bật kiểm tra SMTP thật.
 - Đối chiếu schema: `pnpm db:verify-schema`; xuất schema: `pnpm db:export-schema` trên database sạch đã migrate.
-- Đóng gói JS Android: `pnpm --filter @halora/mobile exec expo export --platform android --output-dir ../../.local/mobile-export`.
-- APK máy ảo Windows: `pnpm android:build:local`; cài/cập nhật: `pnpm android:install:local`; chạy lần sau: `pnpm android:run:local`. Script dùng SDK/JDK17/Gradle cache tại D:\Android, có tham số đổi đường dẫn. APK x86_64 kèm bundle JS, ký debug để test cục bộ, dùng adb reverse 8081; không dùng làm bản phát hành. Native folders android/ios được Expo prebuild sinh và bỏ qua Git. Plugin chỉ cho HTTP ở localhost/127.0.0.1/10.0.2.2; host khác phải HTTPS.
 - Backup: `pnpm db:backup:docker`; thử restore riêng: `pnpm db:restore-check:docker <đường-dẫn-tuyệt-đối-file.dump>`.
 - Kiểm tra cấu hình Docker: `docker compose config --quiet`
 - Dừng Docker: `docker compose stop`
 
-Khi bàn giao, cập nhật README và tài liệu kiến trúc; ghi rõ kiểm tra đã chạy, trạng thái Docker, Android bundle/APK và giới hạn môi trường. Không tuyên bố APK hay container đã chạy nếu chỉ kiểm tra TypeScript/cấu hình.
+Khi bàn giao, cập nhật README và tài liệu kiến trúc; ghi rõ kiểm tra đã chạy, trạng thái Docker và giới hạn môi trường. Không tuyên bố container đã chạy nếu chỉ kiểm tra TypeScript/cấu hình.

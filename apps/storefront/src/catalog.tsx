@@ -1,0 +1,64 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { api, queryClient } from './api';
+import { useAuth } from './auth';
+import { ErrorNotice, money, Pager, Photo, ProductCard, State, Title } from './ui';
+import { BannerCarousel, ValuePropositions } from './banner';
+
+export function Home() {
+  const categories = useQuery({ queryKey: ['categories', 1], queryFn: () => api.categories.listPublic({ limit: 8 }) });
+  const featured = useQuery({ queryKey: ['featured'], queryFn: () => api.products.listPublic({ isFeatured: true, limit: 8 }) });
+  const latest = useQuery({ queryKey: ['new-products'], queryFn: () => api.products.listPublic({ limit: 8, sortBy: 'createdAt', sortOrder: 'desc' }) });
+  const brands = useQuery({ queryKey: ['brands-home'], queryFn: () => api.brands.listPublic({ limit: 12 }) });
+  return <>
+    <BannerCarousel />
+    <ValuePropositions />
+    <section><div className="section-heading"><h2>Loại sản phẩm</h2><Link to="/categories">Xem tất cả →</Link></div><State loading={categories.isPending} error={categories.error} retry={categories.refetch} empty={categories.data?.data.length === 0 && 'Chưa có loại sản phẩm.'}><div className="category-grid">{categories.data?.data.map(c => <Link className="category-card" key={c.id} to={`/products?categoryId=${c.id}`}><span>{c.code}</span><h3>{c.name}</h3><span aria-hidden="true">↗</span></Link>)}</div></State></section>
+    <section><div className="section-heading"><h2>Sản phẩm nổi bật</h2><Link to="/products?isFeatured=true">Xem tất cả →</Link></div><State loading={featured.isPending} error={featured.error} retry={featured.refetch} empty={featured.data?.data.length === 0 && 'Chưa có sản phẩm nổi bật.'}><div className="product-grid">{featured.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div></State></section>
+    <section><div className="section-heading"><h2>Mới tại Halora</h2><Link to="/products">Xem tất cả →</Link></div><State loading={latest.isPending} error={latest.error} retry={latest.refetch} empty={latest.data?.data.length === 0 && 'Chưa có sản phẩm.'}><div className="product-grid">{latest.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div></State></section>
+    <section><div className="section-heading"><h2>Thương hiệu đồng hành</h2></div><State loading={brands.isPending} error={brands.error} retry={brands.refetch} empty={brands.data?.data.length === 0 && 'Chưa có thương hiệu.'}><div className="brand-list">{brands.data?.data.map(b => <Link className="brand-card" key={b.id} to={`/products?brandId=${b.id}`}>{b.thumbnailUrl && <img src={b.thumbnailUrl} alt="" loading="lazy" />}<strong>{b.name}</strong></Link>)}</div></State></section>
+  </>;
+}
+
+export function Categories() {
+  const [params, setParams] = useSearchParams();
+  const page = Number(params.get('page')) || 1;
+  const q = useQuery({ queryKey: ['categories', page], queryFn: () => api.categories.listPublic({ page, limit: 24 }) });
+  return <><Title>Loại sản phẩm</Title><State loading={q.isPending} error={q.error} retry={q.refetch} empty={q.data?.data.length === 0 && 'Chưa có loại sản phẩm.'}><div className="category-grid">{q.data?.data.map(c => <Link className="category-card" key={c.id} to={`/products?categoryId=${c.id}`}><span>{c.code}</span><h2>{c.name}</h2>{c.description && <p>{c.description}</p>}<span>Khám phá →</span></Link>)}</div><Pager meta={q.data?.meta} onPage={p => setParams({ page: String(p) })} /></State></>;
+}
+
+export function Products() {
+  const [params, setParams] = useSearchParams();
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const query = { search: params.get('search') || undefined, categoryId: params.get('categoryId') || undefined, brandId: params.get('brandId') || undefined,
+    isFeatured: params.get('isFeatured') === 'true' ? true : undefined, page, limit: 16,
+    sortBy: params.get('sortBy') || 'createdAt', sortOrder: params.get('sortOrder') === 'asc' ? 'asc' as const : 'desc' as const };
+  const [search, setSearch] = useState(query.search || '');
+  useEffect(() => setSearch(params.get('search') || ''), [params]);
+  const categories = useQuery({ queryKey: ['category-options'], queryFn: () => api.categories.listPublic({ limit: 100 }) });
+  const brands = useQuery({ queryKey: ['brand-options'], queryFn: () => api.brands.listPublic({ limit: 100 }) });
+  const q = useQuery({ queryKey: ['products', query], queryFn: () => api.products.listPublic(query) });
+  function update(key: string, value: string) { const next = new URLSearchParams(params); value ? next.set(key, value) : next.delete(key); next.delete('page'); setParams(next); }
+  return <><Title subtitle="Tìm sản phẩm theo nhu cầu và thương hiệu yêu thích.">Khám phá mỹ phẩm</Title><div className="catalog-layout"><aside className="panel filters"><h2>Bộ lọc</h2><form onSubmit={e => { e.preventDefault(); update('search', search.trim()); }}><label>Tìm sản phẩm<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tên hoặc mã sản phẩm" /></label><button className="secondary">Tìm kiếm</button></form>
+    <ErrorNotice error={categories.error} retry={categories.refetch} /><label>Loại sản phẩm<select aria-label="Loại sản phẩm" value={query.categoryId || ''} disabled={categories.isPending || !!categories.error} onChange={e => update('categoryId', e.target.value)}><option value="">Tất cả</option>{categories.data?.data.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    <ErrorNotice error={brands.error} retry={brands.refetch} /><label>Thương hiệu<select aria-label="Thương hiệu" value={query.brandId || ''} disabled={brands.isPending || !!brands.error} onChange={e => update('brandId', e.target.value)}><option value="">Tất cả</option>{brands.data?.data.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    <label className="check"><input type="checkbox" checked={!!query.isFeatured} onChange={e => update('isFeatured', e.target.checked ? 'true' : '')} />Sản phẩm nổi bật</label><button className="text-button" onClick={() => setParams({})}>Xóa bộ lọc</button></aside><div><div className="catalog-toolbar"><span className="muted">{q.data && !q.error ? `${q.data.meta.total} sản phẩm` : 'Danh sách sản phẩm'}</span><label>Sắp xếp<select aria-label="Sắp xếp sản phẩm" value={`${query.sortBy}:${query.sortOrder}`} onChange={e => { const [sortBy, sortOrder] = e.target.value.split(':'); const next = new URLSearchParams(params); next.set('sortBy', sortBy); next.set('sortOrder', sortOrder); next.delete('page'); setParams(next); }}><option value="createdAt:desc">Mới nhất</option><option value="name:asc">Tên A → Z</option><option value="priceFrom:asc">Giá tăng dần</option><option value="priceFrom:desc">Giá giảm dần</option></select></label></div><State loading={q.isPending} error={q.error} retry={q.refetch} empty={q.data?.data.length === 0 && 'Không tìm thấy sản phẩm phù hợp.'}><div className="product-grid catalog-products">{q.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div><Pager meta={q.data?.meta} onPage={p => { const next = new URLSearchParams(params); next.set('page', String(p)); setParams(next); }} /></State></div></div></>;
+}
+
+export function ProductDetail() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const auth = useAuth();
+  const [variantId, setVariantId] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [image, setImage] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ['product', id], queryFn: () => api.products.getPublic(id) });
+  const p = q.data;
+  const variant = p?.variants.find(v => v.id === variantId) || (p?.variants.length === 1 ? p.variants[0] : undefined);
+  const add = useMutation({ mutationFn: () => { if (!variant) throw new Error('Vui lòng chọn biến thể sản phẩm.'); return api.cart.addItem(variant.id, quantity); }, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cart'] }) });
+  useEffect(() => { setVariantId(''); setQuantity(1); setImage(null); add.reset(); }, [id]);
+  function submit(e: FormEvent) { e.preventDefault(); if (!auth.user) { navigate(`/login?next=${encodeURIComponent(`/products/${id}`)}`); return; } add.mutate(); }
+  const images = p ? [...new Set([p.thumbnailUrl, ...p.images.map(i => i.url)].filter((url): url is string => !!url))] : [];
+  return <State loading={q.isPending} error={q.error} retry={q.refetch}>{p && <><nav className="breadcrumbs"><Link to="/products">Sản phẩm</Link><span>/</span><Link to={`/products?categoryId=${p.categoryId}`}>{p.categoryName}</Link></nav><div className="product-detail"><div><div className="detail-image"><Photo url={image || images[0] || null} name={p.name} /></div>{images.length > 1 && <div className="gallery">{images.map((url, i) => <button key={url} className={image === url ? 'selected' : 'secondary'} aria-label={`Xem ảnh ${i + 1}`} onClick={() => setImage(url)}><img src={url} alt={`${p.name} — ảnh ${i + 1}`} /></button>)}</div>}</div><div className="detail-copy"><Link className="eyebrow" to={`/products?brandId=${p.brandId}`}>{p.brandName}</Link><h1>{p.name}</h1><p className="muted">{p.code} · {p.categoryName}</p><p className="detail-price">{variant ? money(variant.salePrice) : p.priceFrom === null ? 'Chưa có giá bán' : `Từ ${money(p.priceFrom)}`}</p><form onSubmit={submit}><fieldset><legend>Chọn phiên bản</legend><div className="variant-list">{p.variants.map(v => <label className={`variant ${variant?.id === v.id ? 'selected' : ''}`} key={v.id}><input type="radio" name="variant" checked={variant?.id === v.id} onChange={() => { setVariantId(v.id); setQuantity(1); add.reset(); }} /><strong>{v.name}</strong><small>{v.sku}{v.color && ` · ${v.color}`}{v.volumeMl !== null && ` · ${v.volumeMl} ml`}{v.weightGrams !== null && ` · ${v.weightGrams} g`}</small><small>{v.stockQuantity > 0 ? `Còn ${v.stockQuantity}` : 'Hết hàng'}</small></label>)}</div></fieldset>{p.variants.length === 0 && <p>Chưa có phiên bản đang bán.</p>}<label>Số lượng<input type="number" min={1} max={variant?.stockQuantity || 1} step={1} value={quantity} onChange={e => setQuantity(Number(e.target.value))} required /></label><ErrorNotice error={add.error} retry={q.refetch} />{add.isSuccess && <p className="notice success" role="status">Đã thêm sản phẩm vào giỏ. <Link to="/cart">Xem giỏ hàng →</Link></p>}<button disabled={add.isPending || !variant || variant.stockQuantity < 1 || !Number.isInteger(quantity) || quantity < 1 || quantity > variant.stockQuantity}>{add.isPending ? 'Đang thêm…' : 'Thêm vào giỏ hàng'}</button></form><p className="muted">Tổng thanh toán và ưu đãi được xác nhận ở bước thanh toán.</p></div></div><section className="product-information">{([['Thông tin sản phẩm', p.description], ['Thành phần', p.ingredients], ['Công dụng', p.benefits]] as const).map(([title, text]) => text && <article key={title}><h2>{title}</h2><p className="pre-wrap">{text}</p></article>)}</section></>}</State>;
+}

@@ -1,11 +1,11 @@
 # Halora
 
-Web quản trị, app khách hàng Android và API dùng chung cho hệ thống bán mỹ phẩm. Backend triển khai 12 nhóm chức năng theo [OpenAPI](docs/api/openapi.yaml), không tự tạo dữ liệu nghiệp vụ khi khởi động.
+Web quản trị, web khách hàng và API dùng chung cho hệ thống bán mỹ phẩm. Backend triển khai 12 nhóm chức năng theo [OpenAPI](docs/api/openapi.yaml), không tự tạo dữ liệu nghiệp vụ khi khởi động.
 
 | Thành phần | Công nghệ / vị trí |
 |---|---|
 | Web quản trị | React 18, Vite 6, Ant Design 5 — `apps/admin` |
-| App khách hàng | React Native 0.76, Expo 52, Expo Router — `apps/mobile` |
+| Web khách hàng | React 18, Vite 6, React Router, responsive — `apps/storefront` |
 | API | NestJS 11, Node.js 24, TypeScript, SQL tham số hóa — `apps/api` |
 | API client chung | TypeScript ESM — `packages/api-client` |
 | Database | PostgreSQL 18 — `database/migrations`, `database/schema.sql` |
@@ -13,7 +13,9 @@ Web quản trị, app khách hàng Android và API dùng chung cho hệ thống 
 
 Quy ước trong [AGENTS.md](AGENTS.md); ERD và từ điển dữ liệu trong [database.md](docs/architecture/database.md); nghiệp vụ, bảo mật và báo cáo trong [backend.md](docs/architecture/backend.md).
 
-Mỗi tài khoản, gồm quản trị viên, nhân viên và khách hàng, có thể sửa họ tên, email và số điện thoại của chính mình. Web: mở menu tài khoản → **Hồ sơ tài khoản**; app: tab **Tài khoản** → **Chỉnh sửa thông tin cá nhân**. Lưu thành công cập nhật tên hiển thị; tên đăng nhập, vai trò và trạng thái không thuộc form này. Trang hồ sơ không hiển thị danh sách mã quyền.
+Web khách hàng đã triển khai tại `apps/storefront`, dùng lại API và dữ liệu hiện có. Xem [kiến trúc và phạm vi chuyển đổi](docs/architecture/customer-web-migration.md), [mapping màn hình/API](docs/handoff/screen-api-mapping.md) và [kết quả kiểm chứng](docs/handoff/verification.md). Mã nguồn native, script Android/Expo, tham chiếu Docker/CI và dependency mobile đã được gỡ. Workspace dùng pnpm isolated và chỉ còn API, hai web cùng API client.
+
+Mỗi tài khoản, gồm quản trị viên, nhân viên và khách hàng, có thể sửa họ tên, email và số điện thoại của chính mình. Web: mở menu tài khoản → **Hồ sơ tài khoản**; web khách hàng: **Tài khoản** → **Thông tin cá nhân**. Lưu thành công cập nhật tên hiển thị; tên đăng nhập, vai trò và trạng thái không thuộc form này. Trang hồ sơ không hiển thị danh sách mã quyền.
 
 ## Chạy hằng ngày trên máy hiện tại (Windows)
 
@@ -36,26 +38,30 @@ docker compose up --build -d --wait
 
 Sau khi cập nhật giao diện, nhấn **Ctrl + F5** trên trình duyệt. Có thể kiểm tra dịch vụ bằng `docker compose ps -a`; `migrate` kết thúc với mã 0 là bình thường.
 
-### Chạy app trên Android Emulator
+### Chạy web khách hàng
 
-Chạy Docker theo bước trên để có backend/database. Máy cần cài Android Studio, Android SDK, tạo máy ảo Android và cài Expo Go tương thích **SDK 52** trong máy ảo. Mở máy ảo từ Device Manager trước, rồi mở PowerShell tại thư mục project:
+Sau khi Docker Engine sẵn sàng, tại thư mục project:
 
 ```powershell
-cd "C:\Users\anhxu\OneDrive\Desktop\halora-system"
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-& "$env:ANDROID_HOME\platform-tools\adb.exe" reverse tcp:8081 tcp:8081
-
-$env:EXPO_PUBLIC_API_BASE_URL = "http://127.0.0.1:8081/api/v1"
-pnpm --filter @halora/mobile exec expo start --port 8082 --android
+docker compose up --build -d --wait
 ```
 
-Nếu SDK được cài ở nơi khác, thay `ANDROID_HOME` bằng đường dẫn đó. `adb reverse` chuyển yêu cầu tới cổng 8081 trong máy ảo về backend trên máy tính; chạy lại sau khi khởi động lại máy ảo. Expo dùng cổng **8082** vì cổng 8081 đang phục vụ Halora. Biến `EXPO_PUBLIC_API_BASE_URL` ở trên chỉ áp dụng cho cửa sổ PowerShell hiện tại; chạy lại cả nhóm lệnh mỗi lần mở cửa sổ mới.
+Mở [web khách hàng](http://localhost:8082). Đăng ký hoặc đăng nhập bằng tài khoản CUSTOMER hiện có. Biểu tượng giỏ hàng trên thanh đầu trang mở giỏ và hiển thị số lượng sau đăng nhập. Web hỗ trợ sản phẩm/SKU, tìm/lọc/phân trang, giỏ hàng và chọn từng mặt hàng, địa chỉ, voucher, báo giá, đặt COD/chuyển khoản, xem/hủy đơn chờ, hồ sơ và mật khẩu. Tài khoản nhân viên đăng nhập ở web quản trị.
 
-Giữ cửa sổ chạy Expo mở trong lúc dùng app. App dành cho khách hàng: đăng ký hoặc đăng nhập bằng tài khoản khách hàng; tài khoản quản trị dùng ở web. Hướng dẫn này dành cho máy ảo; cấu hình điện thoại thật và đóng gói được ghi ở phần [App Android](#app-android).
+Cổng khách hàng được đặt qua `STOREFRONT_PORT` (mặc định 8082). `STOREFRONT_ORIGIN` phải khớp địa chỉ trình duyệt; Compose dùng origin này cho CORS và link reset mật khẩu. Chạy bằng HTTPS khi triển khai thật và đặt `COOKIE_SECURE=true`. Trình duyệt cần Web Locks (Chrome/Edge/Safari hiện đại) để điều phối phiên nhiều tab; HTTP chỉ dùng trên localhost khi phát triển.
+
+Chạy code trên host khi API đã có ở cổng 3000:
+
+```powershell
+pnpm --filter @halora/api-client build
+pnpm dev:storefront
+```
+
+Mở [web khách hàng development](http://localhost:5174). Vite proxy API/media; không cần Expo, máy ảo hay adb. Nếu `.env` cũ còn `CUSTOMER_RESET_URL=halora://reset-password`, đổi thành `http://localhost:5174/reset-password` khi chạy API trên host; Compose đã dùng URL web theo `STOREFRONT_ORIGIN`.
 
 ### Dừng khi dùng xong
 
-Nhấn **Ctrl + C** ở cửa sổ chạy Expo để dừng app development. Tại thư mục project, dừng các dịch vụ Docker bằng:
+Nhấn **Ctrl + C** ở cửa sổ chạy Vite để dừng web development. Tại thư mục project, dừng các dịch vụ Docker bằng:
 
 ```powershell
 docker compose stop
@@ -81,6 +87,7 @@ pnpm db:bootstrap:docker
 | Dịch vụ | Địa chỉ |
 |---|---|
 | Web quản trị (cổng mặc định) | http://localhost:8080 |
+| Web khách hàng (cổng mặc định) | http://localhost:8082 |
 | Swagger (cổng mặc định) | http://localhost:8080/api/docs |
 | Liveness / readiness | `/api/v1/health`, `/api/v1/ready` trên cổng web |
 | Mailpit xem email reset | http://localhost:8025 |
@@ -127,7 +134,7 @@ Mật khẩu trong lần nạp đầu là **`123456`**, gồm cả admin hiện 
 | Bán hàng | `banhang01`, `banhang02`, `banhang03` | Web quản trị |
 | Kho | `kho01`, `kho02`, `kho03` | Web quản trị |
 | Kế toán | `ketoan01`, `ketoan02`, `ketoan03` | Web quản trị |
-| Khách hàng | `khachhang01`, `khachhang02`, `khachhang03` | App khách hàng |
+| Khách hàng | `khachhang01`, `khachhang02`, `khachhang03` | Web khách hàng |
 
 Database cần có đúng một admin đã bootstrap và admin đang hoạt động. Lần nạp đầu thu hồi phiên cũ của admin sau khi đổi mật khẩu; đăng nhập lại bằng `123456`. Lệnh pnpm đồng bộ mật khẩu trong file quản trị cục bộ nếu file tồn tại. Tổng bộ mẫu là **13 tài khoản**, gồm 1 admin đã có và 12 tài khoản mới; các tài khoản khác có sẵn được giữ nguyên.
 
@@ -152,16 +159,53 @@ Nginx dùng DNS nội bộ Docker và tự cập nhật địa chỉ API khi con
 
 ## Docker Desktop chưa chạy trên Windows
 
-Nếu `docker compose` báo `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`, hãy khởi động Docker Desktop và chờ Linux Engine sẵn sàng:
+Nếu `docker compose` báo `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`, mở Docker Desktop từ **Start Menu** và chờ Linux Engine sẵn sàng. Khi chạy từ Codex trên Windows, dùng Windows Explorer để mở ứng dụng theo ngữ cảnh Windows thông thường:
 
 ```powershell
-docker desktop start
+$dockerApp = Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe'
+Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList ('"' + $dockerApp + '"') -WindowStyle Hidden
+# Chờ Docker Desktop báo Engine running, rồi kiểm tra:
 docker version
 ```
 
-Chỉ chạy lại `docker compose up --build -d` khi `docker version` hiển thị cả **Client** và **Server**. Nếu CLI không hỗ trợ `docker desktop start`, mở Docker Desktop từ Start Menu và chờ trạng thái Engine running. Sau đó kiểm tra `docker compose ps -a`; lỗi thiếu pipe không cần reset database hoặc xóa volume.
+Đường dẫn trên dành cho bản Docker cài theo user trên máy hiện tại; bản cài toàn máy thường ở `C:\Program Files\Docker\Docker\Docker Desktop.exe`. Chỉ chạy lại `docker compose up --build -d` khi `docker version` hiển thị cả **Client** và **Server**. Sau đó kiểm tra `docker compose ps -a`; lỗi thiếu pipe không cần reset database hoặc xóa volume.
+
+Lỗi đã xử lý trên máy này ngày 17/10/2026: backend dừng ở `sailor-ingest.sock` với thông báo `The file cannot be accessed by the system`, còn tiến trình cũ khiến lần mở tiếp theo chỉ gửi lệnh cho backend đang kẹt. Đóng các tiến trình Docker Desktop/backend cũ rồi mở lại qua Explorer đã khôi phục Engine; không sửa socket, WSL registration hoặc file VHDX. Có [báo cáo cùng hiện tượng khi khởi chạy từ Codex](https://github.com/openai/codex/issues/52698); đây là workaround đã kiểm tra tại máy, không phải yêu cầu cài lại Docker.
 
 ## Phát triển
+
+### Chạy trực tiếp trên Windows, không dùng Docker
+
+Project giữ pnpm workspace và lockfile; có thể dùng `npm run dev` làm lệnh khởi động. Cần Node.js 24, pnpm theo phiên bản trong `package.json`, PostgreSQL 18 và SMTP thật để gửi email đặt lại mật khẩu. Không dùng `npm install` hoặc tạo thêm `package-lock.json`; cài dependency bằng `pnpm install --frozen-lockfile`.
+
+1. Tạo database và tài khoản PostgreSQL riêng bằng pgAdmin hoặc psql. Không dùng tài khoản PostgreSQL quản trị cho API. Máy bàn giao đã có dịch vụ PostgreSQL 18 ở cổng 5432; đây là instance khác với database trong Docker.
+2. Chạy `npm run setup:local` nếu chưa có `.env`, rồi sửa kết nối trong `.env` để khớp PostgreSQL trên máy:
+
+   ```dotenv
+   DB_HOST=127.0.0.1
+   POSTGRES_PORT=5432
+   POSTGRES_DB=halora
+   POSTGRES_USER=halora_app
+   POSTGRES_PASSWORD=<mật khẩu tài khoản PostgreSQL trên máy>
+   PUBLIC_BASE_URL=http://localhost:3000
+   STAFF_RESET_URL=http://localhost:5173/reset-password
+   CUSTOMER_RESET_URL=http://localhost:5174/reset-password
+   COOKIE_SECURE=false
+   ```
+
+   Nếu có `DATABASE_URL`, backend ưu tiên giá trị này; cập nhật hoặc bỏ giá trị cũ để các biến PostgreSQL phía trên có hiệu lực. Giữ secrets JWT/quote đã tạo. Backend hiện cấu hình SMTP bằng `SMTP_HOST`, `SMTP_PORT`, không có cấu hình tài khoản hoặc TLS trong transport; khi phát triển có thể dùng Mailpit chạy trực tiếp trên máy tại 127.0.0.1:1025. Nhà cung cấp SMTP yêu cầu xác thực cần bổ sung tích hợp hoặc relay phù hợp. Không có SMTP thì chức năng gửi email chưa hoạt động.
+3. Với database mới hoặc cần nâng cấp, chạy `npm run db:migrate`. Chỉ chạy `npm run db:bootstrap` khi cần tạo quản trị lần đầu; thông tin lấy từ `.local/bootstrap-admin.env`, không tự đổi mật khẩu tài khoản hiện có. Migration không nạp sản phẩm/đơn hàng.
+4. Khởi động từ thư mục gốc:
+
+   ```powershell
+   npm run dev
+   ```
+
+Lệnh build API client trước, sau đó chạy API bằng tsx watch và hai web bằng Vite cùng lúc. Web quản trị: http://localhost:5173; khách hàng: http://localhost:5174; API: http://localhost:3000/api/v1. Nhấn Ctrl+C để dừng. Khi sửa package API client, chạy lại `npm run dev` để build lại package dùng chung. Các lệnh riêng `npm run dev:api`, `npm run dev:admin`, `npm run dev:storefront` vẫn dùng được.
+
+Lệnh dev không khởi động/dừng Docker, tự tạo database, migrate, bootstrap hay chuyển dữ liệu. Dữ liệu hiện tại trong volume Docker không tự xuất hiện trên PostgreSQL Windows; cần backup/restore riêng nếu muốn dùng tiếp. Ảnh Docker cũng cần được sao chép riêng vào `.local/uploads` hoặc `UPLOAD_DIR`; không sửa URL/snapshot giao dịch để thay cho việc chuyển file. Trong lượt thêm lệnh dev này chưa chuyển dữ liệu/ảnh hoặc thay đổi `.env`.
+
+### Chạy bằng Docker
 
 Chạy toàn bộ dịch vụ có hot reload:
 
@@ -170,7 +214,7 @@ docker compose -f compose.yaml -f compose.dev.yaml config --quiet
 docker compose -f compose.yaml -f compose.dev.yaml up --build -d
 ```
 
-Vite tại http://localhost:5173, API tại http://localhost:3000/api/v1, PostgreSQL tại `127.0.0.1:5433`, SMTP tại `127.0.0.1:1025`. Tài khoản/database lấy từ `.env`. Kết nối SQL trong container không đưa mật khẩu lên dòng lệnh:
+Web quản trị tại http://localhost:5173, web khách hàng tại http://localhost:5174, API tại http://localhost:3000/api/v1, PostgreSQL tại `127.0.0.1:5433`, SMTP tại `127.0.0.1:1025`. Tài khoản/database lấy từ `.env`. Kết nối SQL trong container không đưa mật khẩu lên dòng lệnh:
 
 ```powershell
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
@@ -185,6 +229,8 @@ pnpm db:bootstrap
 pnpm dev:api
 # Terminal riêng
 pnpm dev:admin
+# Terminal riêng
+pnpm dev:storefront
 ```
 
 Web mặc định gọi `/api/v1` cùng origin; Vite proxy tới `http://127.0.0.1:3000`. Trong Docker proxy tới `http://api:3000`. Chỉ đặt `VITE_API_BASE_URL` khi cố ý tách origin và đã cấu hình CORS. Không chứa secret trong biến `VITE_*`/`EXPO_PUBLIC_*`.
@@ -249,34 +295,3 @@ pnpm db:verify-schema
 ```
 
 Chrome cần cài trên máy; Linux CI dùng Playwright Chromium. Kiểm thử bao gồm bootstrap, cookie refresh/replay, quyền và sở hữu, SMTP reset một lần, tính tiền, voucher/SKU cuối đồng thời, snapshot lịch sử, nhập/xuất/hủy lặp, thanh toán/hoàn tiền, hóa đơn, báo cáo, PDF/XLSX, upload và web gọi API thật. Kết quả thực tế ghi tại [verification.md](docs/handoff/verification.md).
-
-## App Android
-
-Để chạy hằng ngày với bản Docker cổng 8081 trên máy hiện tại, dùng phần [Chạy app trên Android Emulator](#chạy-app-trên-android-emulator) ở trên. Phần dưới dành cho cấu hình API development cổng 3000, điện thoại thật và đóng gói.
-
-Khi chạy API development cổng 3000, tạo `apps/mobile/.env`:
-
-```dotenv
-# API development cổng 3000; bản Docker build dùng cổng 8080
-EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000/api/v1
-```
-
-`10.0.2.2` là host từ Android Emulator. Điện thoại thật dùng IP LAN; cần mở API chủ động bằng `DEV_BIND_HOST=0.0.0.0`, đặt `DEV_PUBLIC_BASE_URL=http://<IP-LAN>:3000` để ảnh truy cập được. Bản Docker build dùng `WEB_BIND_HOST=0.0.0.0`, `DEMO_PUBLIC_BASE_URL=http://<IP-LAN>:8080` và app trỏ cùng IP/cổng. Chỉ mở LAN trong mạng phát triển tin cậy.
-
-```powershell
-pnpm --filter @halora/mobile exec expo start --port 8082
-pnpm --filter @halora/mobile typecheck
-pnpm --filter @halora/mobile exec expo export --platform android --output-dir ../../.local/mobile-export
-```
-
-Export tạo bundle JS/Hermes, **không tạo APK**. Expo 52 cần Expo Go tương thích SDK 52 hoặc development build; không mặc định Expo Go mới nhất chạy được dự án cũ. Workspace dùng `nodeLinker: hoisted` để Metro/Expo 52 phân giải dependency.
-
-`apps/mobile/eas.json` có profile `preview` xuất APK, `production` xuất AAB. Build sau khi cấu hình URL API truy cập được từ thiết bị và tài khoản/project Expo:
-
-```powershell
-cd apps/mobile
-pnpm dlx eas-cli login
-pnpm dlx eas-cli build --platform android --profile preview
-```
-
-Build/ký APK, cài thiết bị và nghiệm thu trọn luồng cần tài khoản EAS hoặc Android SDK/JDK phù hợp. Các bước này không được thay bằng tuyên bố typecheck đã nghiệm thu Android.

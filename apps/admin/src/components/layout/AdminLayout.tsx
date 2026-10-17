@@ -30,7 +30,10 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  PictureOutlined,
+  GlobalOutlined,
 } from "@ant-design/icons";
+import { Breadcrumb } from "antd";
 import { useAuth } from "../../context/AuthContext";
 
 const { Header, Sider, Content } = Layout;
@@ -91,6 +94,11 @@ export const AdminLayout: React.FC = () => {
           key: "/customers",
           icon: <UserOutlined />,
           label: <Link to="/customers">Khách hàng</Link>,
+        },
+        hasPermission("banners.read") && {
+          key: "/banners",
+          icon: <PictureOutlined />,
+          label: <Link to="/banners">Banner quảng bá</Link>,
         },
         hasPermission("promotions.read") && {
           key: "/promotions",
@@ -183,6 +191,41 @@ export const AdminLayout: React.FC = () => {
   // Selected menu key based on current location
   const selectedKey = "/" + location.pathname.split("/")[1];
 
+  const breadcrumbNameMap: Record<string, string> = {
+    "/": "Tổng quan",
+    "/orders": "Đơn hàng",
+    "/invoices": "Hóa đơn",
+    "/customers": "Khách hàng",
+    "/banners": "Banner quảng bá",
+    "/promotions": "Khuyến mãi & Voucher",
+    "/categories": "Loại sản phẩm",
+    "/brands": "Thương hiệu",
+    "/products": "Sản phẩm",
+    "/inventory": "Tồn kho & Lịch sử",
+    "/goods-receipts": "Phiếu nhập hàng",
+    "/inventory-adjustments": "Điều chỉnh kho",
+    "/suppliers": "Nhà cung cấp",
+    "/reports": "Báo cáo thống kê",
+    "/employees": "Nhân viên",
+    "/accounts": "Tài khoản",
+    "/roles": "Phân quyền",
+    "/profile": "Hồ sơ tài khoản",
+  };
+
+  const pathSnippets = location.pathname.split("/").filter((i) => i);
+  const breadcrumbItems = [
+    {
+      title: <Link to="/">Trang chủ</Link>,
+    },
+    ...pathSnippets.map((_, index) => {
+      const url = `/${pathSnippets.slice(0, index + 1).join("/")}`;
+      const name = breadcrumbNameMap[url] || pathSnippets[index];
+      return {
+        title: index === pathSnippets.length - 1 ? name : <Link to={url}>{name}</Link>,
+      };
+    }),
+  ];
+
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
@@ -253,12 +296,26 @@ export const AdminLayout: React.FC = () => {
             borderBottom: "1px solid #f0f0f0",
           }}
         >
-          <Button
-            type="text"
-            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-            onClick={() => setCollapsed(!collapsed)}
-            style={{ fontSize: "16px", width: 48, height: 48, flexShrink: 0 }}
-          />
+          <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
+            <Button
+              type="text"
+              icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+              onClick={() => setCollapsed(!collapsed)}
+              style={{ fontSize: "16px", width: 40, height: 40, flexShrink: 0 }}
+            />
+            <Breadcrumb items={breadcrumbItems} style={{ fontSize: 13 }} />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <Button
+              type="dashed"
+              icon={<GlobalOutlined />}
+              href="http://localhost:8082"
+              target="_blank"
+              style={{ fontSize: 13 }}
+            >
+              Xem Web Khách hàng
+            </Button>
 
             <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={["click"]} arrow>
               <button
@@ -300,6 +357,7 @@ export const AdminLayout: React.FC = () => {
                 </div>
               </button>
             </Dropdown>
+          </div>
         </Header>
 
         <Content style={{ margin: "24px 24px 0", overflow: "initial" }}>

@@ -25,7 +25,11 @@ export function databaseUrl(): string {
 }
 export const settings = {
   port: Number(process.env.PORT || 3000),
-  origins: (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080').split(',').map(s => s.trim()),
+  origins: [...new Set([
+    ...(process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080').split(',').map(s => s.trim()),
+    process.env.STOREFRONT_ORIGIN || 'http://localhost:5174',
+    ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5174', 'http://127.0.0.1:5174']),
+  ])],
   publicBaseUrl: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
   uploadDir: resolve(process.env.UPLOAD_DIR || resolve(root, '.local/uploads')),
   production: process.env.NODE_ENV === 'production',

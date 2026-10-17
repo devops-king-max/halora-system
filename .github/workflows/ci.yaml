@@ -41,12 +41,13 @@ jobs:
       - run: pnpm --filter @halora/api exec playwright install --with-deps chromium
       - run: pnpm test
       - run: pnpm db:verify-schema
-      - run: pnpm --filter @halora/mobile exec expo export --platform android --output-dir ../../.local/mobile-export
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: admin-integration-screenshot
-          path: .local/admin-integration.png
+          name: frontend-integration-screenshots
+          path: |
+            .local/admin-integration.png
+            .local/storefront-*-integration.png
           include-hidden-files: true
 
   docker:

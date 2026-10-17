@@ -9,6 +9,11 @@ import type {
   ApiError,
   ApiErrorResponse,
   ApiResponse,
+  Banner,
+  BannerFilterQuery,
+  CreateBannerInput,
+  UpdateBannerInput,
+  PublicBanner,
   Brand,
   BrandInput,
   Cart,
@@ -101,6 +106,8 @@ export class ApiClientError extends Error {
 export interface ApiClientConfig {
   baseUrl: string;
   realm?: AccountRealm;
+  customerSessionTransport?: "TOKEN" | "COOKIE";
+  customerSessionLock?: (action: () => Promise<CustomerAuthResult>) => Promise<CustomerAuthResult>;
   getAccessToken?: () => string | null;
   setAccessToken?: (token: string | null) => void;
   getRefreshToken?: () => Promise<string | null> | string | null;
@@ -122,6 +129,8 @@ interface RequestOptions {
 export class HaloraApiClient {
   private readonly baseUrl: string;
   private readonly realm: AccountRealm;
+  private readonly customerSessionTransport: "TOKEN" | "COOKIE";
+  private readonly customerSessionLock?: ApiClientConfig["customerSessionLock"];
   private inMemoryAccessToken: string | null = null;
   private readonly getAccessTokenFn?: () => string | null;
   private readonly setAccessTokenFn?: (token: string | null) => void;
@@ -136,6 +145,8 @@ export class HaloraApiClient {
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.realm = config.realm || "STAFF";
+    this.customerSessionTransport = config.customerSessionTransport || "TOKEN";
+    this.customerSessionLock = config.customerSessionLock;
     this.getAccessTokenFn = config.getAccessToken;
     this.setAccessTokenFn = config.setAccessToken;
     this.getRefreshTokenFn = config.getRefreshToken;
@@ -194,7 +205,10 @@ export class HaloraApiClient {
         if (this.realm === "STAFF") {
           return (await this.auth.staffRefresh()).accessToken;
         } else {
-          // Customer refresh uses stored refreshToken
+          if (this.customerSessionTransport === "COOKIE") {
+            return (await this.auth.customerWebRefresh()).accessToken;
+          }
+          // Native customers use stored refreshToken.
           const refreshToken = await this.getRefreshToken();
           if (!refreshToken) {
             throw new Error("No refresh token available");
@@ -202,6 +216,8 @@ export class HaloraApiClient {
           return (await this.auth.customerRefresh(refreshToken)).accessToken;
         }
       } catch (err) {
+        // A temporary network/server failure is not a revoked browser session.
+        if (this.realm === "CUSTOMER" && this.customerSessionTransport === "COOKIE" && !(err instanceof ApiClientError && err.status === 401)) throw err;
         this.setAccessToken(null);
         await this.setRefreshToken(null);
         if (this.onUnauthenticatedFn) {
@@ -339,6 +355,7 @@ export class HaloraApiClient {
         requiresAuth: false,
       });
       this.setAccessToken(res.data.accessToken);
+      if (!res.data.refreshToken) throw new Error("API không trả phiên đăng nhập thiết bị.");
       await this.setRefreshToken(res.data.refreshToken);
       return res.data;
     },
@@ -397,6 +414,33 @@ export class HaloraApiClient {
       } finally {
         this.setAccessToken(null);
       }
+    },
+
+    customerWebLogin: async (identifier: string, password: string): Promise<CustomerAuthResult> => {
+      const res = await this.request<ApiResponse<CustomerAuthResult>>("/auth/customer/login", {
+        method: "POST", body: { identifier, password, sessionTransport: "COOKIE" }, requiresAuth: false,
+      });
+      this.setAccessToken(res.data.accessToken);
+      return res.data;
+    },
+
+    customerWebRefresh: async (): Promise<CustomerAuthResult> => {
+      if (this.customerRefreshPromise) return this.customerRefreshPromise;
+      const execute = () => this.request<ApiResponse<CustomerAuthResult>>("/auth/customer/refresh", {
+        method: "POST", body: { sessionTransport: "COOKIE" }, requiresAuth: false,
+      }).then(res => res.data);
+      this.customerRefreshPromise = (this.customerSessionLock ? this.customerSessionLock(execute) : execute())
+        .then(result => { this.setAccessToken(result.accessToken); return result; })
+        .finally(() => { this.customerRefreshPromise = null; });
+      return this.customerRefreshPromise;
+    },
+
+    customerWebLogout: async (): Promise<{ message: string }> => {
+      const res = await this.request<ApiResponse<{ message: string }>>("/auth/customer/logout", {
+        method: "POST", body: { sessionTransport: "COOKIE" }, requiresAuth: false,
+      });
+      this.setAccessToken(null);
+      return res.data;
     },
 
     customerLogout: async (refreshToken: string): Promise<{ message: string }> => {
@@ -472,6 +516,42 @@ export class HaloraApiClient {
       });
       return res.data;
     },
+  };
+
+  // ================= BANNERS =================
+  public readonly banners = {
+    listPublic: (query?: ListQuery) =>
+      this.request<ApiResponse<PublicBanner[]>>("/banners", {
+        method: "GET",
+        params: query as Record<string, unknown>,
+        requiresAuth: false,
+      }).then((r) => r.data),
+
+    listAdmin: (query?: BannerFilterQuery) =>
+      this.request<PaginatedResponse<Banner>>("/admin/banners", {
+        method: "GET",
+        params: query as Record<string, unknown>,
+      }),
+
+    getAdmin: (id: UUID) =>
+      this.request<ApiResponse<Banner>>(`/admin/banners/${id}`, {
+        method: "GET",
+      }).then((r) => r.data),
+
+    createAdmin: (input: CreateBannerInput) =>
+      this.request<ApiResponse<Banner>>("/admin/banners", {
+        method: "POST",
+        body: input,
+      }).then((r) => r.data),
+
+    updateAdmin: (id: UUID, input: UpdateBannerInput) =>
+      this.request<ApiResponse<Banner>>(`/admin/banners/${id}`, {
+        method: "PATCH",
+        body: input,
+      }).then((r) => r.data),
+
+    deleteAdmin: (id: UUID) =>
+      this.request<void>(`/admin/banners/${id}`, { method: "DELETE" }),
   };
 
   // ================= CATEGORIES =================

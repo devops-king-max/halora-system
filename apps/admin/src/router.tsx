@@ -39,6 +39,7 @@ import { InventoryAdjustmentDetailPage } from "./pages/inventory-adjustments/Inv
 // Commercial & Sales
 import { PromotionsPage } from "./pages/promotions/PromotionsPage";
 import { PromotionDetailPage } from "./pages/promotions/PromotionDetailPage";
+import { BannersPage } from "./pages/banners/BannersPage";
 import { OrdersPage } from "./pages/orders/OrdersPage";
 import { OrderDetailPage } from "./pages/orders/OrderDetailPage";
 import { InvoicesPage } from "./pages/invoices/InvoicesPage";
@@ -204,6 +205,10 @@ export const router = createBrowserRouter([
       {
         path: "promotions/:id",
         element: <PromotionDetailPage />,
+      },
+      {
+        path: "banners",
+        element: <BannersPage />,
       },
       {
         path: "orders",

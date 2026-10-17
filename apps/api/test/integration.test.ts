@@ -14,6 +14,7 @@ import { Database, Row } from '../src/core/db';
 import { hashPassword } from '../src/auth/auth.service';
 import { StockService } from '../src/inventory/stock.service';
 import { Contract } from '../src/core/contract';
+import { startSmtpCapture, smtpText } from './smtp-capture';
 
 config({path:resolve(root,'.env.test.local'),quiet:true});
 const configured=process.env.TEST_DATABASE_URL;
@@ -440,6 +441,31 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     await data('POST',`/me/orders/${pending.id}/cancel`,{version:unfinished.version,reason:'Kết thúc ca kiểm thử'},customerToken,randomUUID());
   });
 
+  it('supports isolated customer HttpOnly cookies, origin checks, rotation and logout without exposing refresh tokens',async()=>{
+    const origin='http://localhost:5174';if(!settings.origins.includes(origin))settings.origins.push(origin);
+    await data('POST','/auth/customer/register',{fullName:'Khách kiểm tra cookie',username:'integration_cookie',email:`cookie-${name}@example.test`,phone:'0900000011',password},'');
+    const login=await endpoint('POST','/auth/customer/login',{identifier:'integration_cookie',password,sessionTransport:'COOKIE'},'').set('Origin',origin);
+    expect(login.status).toBe(200);expect(login.body.data.refreshToken).toBeUndefined();
+    const cookie=String(login.headers['set-cookie'][0]);
+    expect(cookie).toContain('haloraCustomerRefresh=');expect(cookie).toContain('HttpOnly');expect(cookie).toContain('SameSite=Lax');expect(cookie).toContain('Path=/api/v1/auth/customer');
+    const pair=cookie.split(';')[0];
+    for(const action of ['login','refresh','logout']){
+      const body=action==='login'?{identifier:'integration_cookie',password,sessionTransport:'COOKIE'}:{sessionTransport:'COOKIE'};
+      expect((await endpoint('POST',`/auth/customer/${action}`,body,'').set('Cookie',pair).set('Origin','https://untrusted.example')).status).toBe(403);
+      expect((await endpoint('POST',`/auth/customer/${action}`,body,'').set('Cookie',pair).set('Origin',origin).set('Sec-Fetch-Site','cross-site')).status).toBe(403);
+    }
+    expect((await endpoint('POST','/auth/customer/refresh',{sessionTransport:'COOKIE'},'').set('Cookie',staffCookie).set('Origin',origin)).status).toBe(401);
+    const rotated=await endpoint('POST','/auth/customer/refresh',{sessionTransport:'COOKIE'},'').set('Cookie',pair).set('Origin',origin);
+    expect(rotated.status).toBe(200);expect(rotated.body.data.refreshToken).toBeUndefined();
+    const current=String(rotated.headers['set-cookie'][0]).split(';')[0];expect(current).not.toBe(pair);
+    expect((await endpoint('GET','/me/profile',undefined,rotated.body.data.accessToken)).status).toBe(200);
+    expect((await endpoint('GET','/admin/accounts',undefined,rotated.body.data.accessToken)).status).toBe(403);
+    const logout=await endpoint('POST','/auth/customer/logout',{sessionTransport:'COOKIE'},'').set('Cookie',current).set('Origin',origin);
+    expect(logout.status).toBe(200);expect(String(logout.headers['set-cookie'][0])).toContain('Expires=Thu, 01 Jan 1970');
+    expect((await endpoint('GET','/me/profile',undefined,rotated.body.data.accessToken)).status).toBe(401);
+    expect((await endpoint('POST','/auth/customer/refresh',{sessionTransport:'COOKIE'},'').set('Cookie',current).set('Origin',origin)).status).toBe(401);
+  });
+
   it('rotates refresh tokens, revokes replays and rejects staff cookie requests from other origins',async()=>{
     const refreshed=await endpoint('POST','/auth/staff/refresh',undefined,'').set('Cookie',staffCookie).set('Origin','http://localhost:5173');expect(refreshed.status).toBe(200);
     expect((await endpoint('POST','/auth/staff/refresh',undefined,'').set('Cookie',staffCookie).set('Origin','https://untrusted.example')).status).toBe(403);
@@ -455,13 +481,124 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     const messages=await (await fetch(`${process.env.MAILPIT_TEST_URL}/api/v1/messages`)).json() as {messages:{ID:string;To:{Address:string}[]}[]};
     const entry=messages.messages.find(m=>m.To.some(to=>to.Address===email));expect(entry).toBeDefined();
     const message=await (await fetch(`${process.env.MAILPIT_TEST_URL}/api/v1/message/${entry!.ID}`)).json() as {Text:string};
-    const match=message.Text.match(/halora:\/\/reset-password\?token=([^\s]+)/);expect(match).not.toBeNull();
+    const match=message.Text.match(/https?:\/\/[^\s]+\/reset-password\?token=([^\s]+)/);expect(match).not.toBeNull();
     const token=decodeURIComponent(match![1]),nextPassword=randomUUID()+'X1!';
     expect((await endpoint('POST','/auth/customer/reset-password',{token,newPassword:nextPassword},'')).status).toBe(200);
     expect((await endpoint('POST','/auth/customer/reset-password',{token,newPassword:nextPassword},'')).status).toBe(400);
     expect((await endpoint('GET','/auth/me',undefined,customerToken)).status).toBe(401);
     expect((await endpoint('POST','/auth/customer/login',{identifier:'integration_customer1',password:nextPassword},'')).status).toBe(200);
   });
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('shops through the real customer web, preserves cookie sessions across tabs and supports account/address/order actions',async()=>{
+    const serverAddress=app.getHttpServer().address() as {port:number};
+    const origin='http://127.0.0.1:5176';settings.origins.push(origin);
+    const smtp=await startSmtpCapture();
+    const previousMail={host:process.env.SMTP_HOST,port:process.env.SMTP_PORT,reset:process.env.CUSTOMER_RESET_URL};
+    process.env.SMTP_HOST='127.0.0.1';process.env.SMTP_PORT=String(smtp.port);process.env.CUSTOMER_RESET_URL=`${origin}/reset-password`;
+    const item=await data('POST','/admin/products',{name:'Mỹ phẩm kiểm tra website',slug:`web-${name}`,categoryId:category.id,brandId:brand.id,description:'Thông tin sản phẩm kiểm tra website',ingredients:'Thành phần kiểm chứng',benefits:'Công dụng kiểm chứng',isFeatured:true,status:'ACTIVE'});
+    const sku=await data('POST',`/admin/products/${item.id}/variants`,{...variantInput,sku:undefined,name:'Phiên bản website'});
+    const receipt=await data('POST','/admin/inventory-adjustments',{reason:'Tồn đầu cho kiểm thử web',items:[{variantId:sku.id,quantityDelta:20}]});
+    await data('POST',`/admin/inventory-adjustments/${receipt.id}/post`,{version:receipt.version},adminToken,randomUUID());
+    const promotion=await data('POST','/admin/promotions',{type:'VOUCHER',name:'Ưu đãi kiểm tra website',description:null,startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),status:'ACTIVE'});
+    const voucher=await data('POST',`/admin/promotions/${promotion.id}/vouchers`,{discountPercent:'5.00',minOrderAmount:'0',maxDiscountAmount:null,maxUses:5,perCustomerLimit:5,status:'ACTIVE'});
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/storefront')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5176','--strictPort'],{cwd:resolve(root,'apps/storefront'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${serverAddress.port}`},stdio:'ignore',windowsHide:true});
+    const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
+    try{
+      for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
+      const context=await browser.newContext();const page=await context.newPage();const errors:string[]=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Storefront browser error: '+e.message);});
+      const loginName='integration_web';
+      await page.goto(`${origin}/register`);
+      await page.getByLabel('Họ và tên',{exact:true}).fill('Khách mua qua website');
+      await page.getByLabel('Tên đăng nhập',{exact:true}).fill(loginName);
+      await page.getByLabel('Số điện thoại',{exact:true}).fill('0900000033');
+      await page.getByLabel('Email',{exact:true}).fill(`web-${name}@example.test`);
+      await page.getByLabel('Mật khẩu',{exact:true}).fill(password);
+      await page.getByRole('button',{name:'Đăng ký',exact:true}).click();
+      await page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor();
+      const cookies=await context.cookies();expect(cookies.find(c=>c.name==='haloraCustomerRefresh')).toMatchObject({httpOnly:true,sameSite:'Lax',path:'/api/v1/auth/customer'});
+      expect(await page.evaluate(()=>({local:localStorage.length,session:sessionStorage.length}))).toEqual({local:0,session:0});
+      const second=await context.newPage();
+      await Promise.all([page.reload(),second.goto(`${origin}/account`)]);
+      await Promise.all([page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor(),second.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor()]);
+      await second.close();
+      await page.goto(`${origin}/account/addresses/new`);
+      async function fillAddress(recipient:string){
+        await page.getByLabel('Tên người nhận',{exact:true}).fill(recipient);
+        await page.getByLabel('Số điện thoại',{exact:true}).fill('0900000033');
+        await page.getByLabel('Số nhà, tên đường',{exact:true}).fill('12 Đường kiểm chứng');
+        await page.getByLabel('Tỉnh/Thành phố',{exact:true}).fill('Thành phố Hồ Chí Minh');
+        await page.getByLabel('Phường/Xã',{exact:true}).fill('Phường kiểm chứng');
+      }
+      await fillAddress('Người nhận website');await page.getByLabel('Đặt làm địa chỉ mặc định').check();
+      await page.getByRole('button',{name:'Lưu địa chỉ',exact:true}).click();
+      await page.getByRole('heading',{name:'Sổ địa chỉ nhận hàng',exact:true}).waitFor();
+      await page.getByRole('link',{name:'Chỉnh sửa',exact:true}).click();
+      await page.getByLabel('Số nhà, tên đường',{exact:true}).fill('34 Đường đã chỉnh sửa');
+      await page.getByRole('button',{name:'Lưu địa chỉ',exact:true}).click();await page.getByText('34 Đường đã chỉnh sửa',{exact:false}).waitFor();
+      await page.getByRole('link',{name:'Thêm địa chỉ',exact:true}).click();await fillAddress('Địa chỉ tạm kiểm tra xóa');
+      await page.getByRole('button',{name:'Lưu địa chỉ',exact:true}).click();
+      const temp=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Địa chỉ tạm kiểm tra xóa',exact:true})});await temp.waitFor();
+      page.once('dialog',d=>void d.accept());await temp.getByRole('button',{name:'Xóa',exact:true}).click();await temp.waitFor({state:'detached'});
+      await page.goto(`${origin}/products?search=${encodeURIComponent('Mỹ phẩm kiểm tra website')}`);
+      await page.getByRole('heading',{name:'Mỹ phẩm kiểm tra website',exact:true}).click();
+      await page.getByRole('heading',{name:'Mỹ phẩm kiểm tra website',exact:true}).waitFor();
+      await page.getByLabel('Số lượng',{exact:true}).fill('2');
+      await page.getByRole('button',{name:'Thêm vào giỏ hàng',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã thêm sản phẩm'}).waitFor();
+      await page.goto(`${origin}/cart`);await page.getByRole('heading',{name:'Giỏ hàng của bạn',exact:true}).waitFor();
+      await page.getByLabel('Chọn tất cả',{exact:true}).check();
+      await page.getByRole('button',{name:'Tăng số lượng Mỹ phẩm kiểm tra website',exact:true}).click();
+      await page.getByRole('button',{name:'Giảm số lượng Mỹ phẩm kiểm tra website',exact:true}).click();
+      await page.getByRole('button',{name:'Tiến hành thanh toán',exact:true}).click();
+      await page.getByRole('heading',{name:'Thanh toán đơn hàng',exact:true}).waitFor();
+      await page.screenshot({path:resolve(root,'.local/storefront-checkout-integration.png'),fullPage:true});
+      await page.getByLabel('Phương thức thanh toán',{exact:true}).selectOption('BANK_TRANSFER');
+      await page.getByLabel('Mã voucher',{exact:true}).fill(String(voucher.code));
+      await page.getByLabel('Ghi chú cho đơn hàng',{exact:true}).fill('Ghi chú từ website');
+      const quoteResponse=page.waitForResponse(r=>r.url().endsWith('/checkout/quote')&&r.request().method()==='POST');
+      await page.getByRole('button',{name:'Lấy báo giá',exact:true}).click();expect((await quoteResponse).status()).toBe(200);
+      await page.getByLabel('Ghi chú cho đơn hàng',{exact:true}).fill('Ghi chú từ website đã xác nhận');
+      expect(await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).isDisabled()).toBe(true);
+      await page.getByRole('button',{name:'Lấy báo giá',exact:true}).click();
+      await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();
+      await page.getByRole('heading',{name:'Chi tiết đơn hàng',exact:true}).waitFor();
+      const firstOrder=page.url().split('/').pop()!;
+      const stored=await db.one('SELECT status,payment_method,note FROM orders WHERE id=$1',[firstOrder]);expect(stored).toMatchObject({status:'PENDING_CONFIRMATION',paymentMethod:'BANK_TRANSFER',note:'Ghi chú từ website đã xác nhận'});
+      expect((await db.one('SELECT count(*)::int AS n FROM order_items WHERE order_id=$1',[firstOrder])).n).toBe(1);
+      await page.getByRole('button',{name:'Hủy đơn hàng',exact:true}).click();await page.getByLabel('Lý do hủy',{exact:true}).fill('Hủy từ trình duyệt');
+      await page.getByRole('button',{name:'Xác nhận hủy đơn',exact:true}).click();
+      await page.getByText('Lý do hủy: Hủy từ trình duyệt',{exact:true}).waitFor();
+      expect((await db.one('SELECT status FROM orders WHERE id=$1',[firstOrder])).status).toBe('CANCELLED');
+      await page.goto(`${origin}/products/${item.id}`);await page.getByRole('button',{name:'Thêm vào giỏ hàng',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã thêm sản phẩm'}).waitFor();
+      await page.goto(`${origin}/checkout`);await page.getByRole('button',{name:'Lấy báo giá',exact:true}).click();await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();
+      await page.getByRole('heading',{name:'Chi tiết đơn hàng',exact:true}).waitFor();
+      const secondOrder=page.url().split('/').pop()!;expect((await db.one('SELECT payment_method FROM orders WHERE id=$1',[secondOrder])).paymentMethod).toBe('COD');
+      await page.setViewportSize({width:390,height:844});await page.goto(origin);await page.getByRole('heading',{name:'Sản phẩm nổi bật',exact:true}).waitFor();
+      await page.locator('.brand-list .brand-card').first().waitFor();
+      await page.screenshot({path:resolve(root,'.local/storefront-mobile-integration.png'),fullPage:true});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+      await page.setViewportSize({width:1440,height:1000});await page.goto(`${origin}/products`);await page.getByRole('heading',{name:'Khám phá mỹ phẩm',exact:true}).waitFor();
+      await page.screenshot({path:resolve(root,'.local/storefront-desktop-integration.png'),fullPage:true});
+      await page.goto(`${origin}/account/profile`);await page.getByLabel('Họ và tên',{exact:true}).fill('Khách website đã cập nhật');await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await page.getByText('Đã cập nhật thông tin cá nhân.',{exact:true}).waitFor();
+      await page.reload();await page.waitForFunction(()=>document.querySelector<HTMLInputElement>('input[name="fullName"]')?.value==='Khách website đã cập nhật');
+      await page.goto(`${origin}/account/change-password`);await page.getByLabel('Mật khẩu hiện tại',{exact:true}).fill(password);await page.getByLabel('Mật khẩu mới',{exact:true}).fill(password+'new');await page.getByLabel('Xác nhận mật khẩu mới',{exact:true}).fill(password+'new');await page.getByRole('button',{name:'Lưu mật khẩu mới',exact:true}).click();
+      await page.getByRole('heading',{name:'Chào mừng trở lại',exact:true}).waitFor();await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(loginName);await page.getByLabel('Mật khẩu',{exact:true}).fill(password+'new');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();await page.getByRole('heading',{name:'Đổi mật khẩu',exact:true}).waitFor();
+      await page.goto(`${origin}/account`);await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();await page.getByRole('heading',{name:'Chào mừng trở lại',exact:true}).waitFor();
+      await page.goto(`${origin}/orders`);await page.getByRole('heading',{name:'Chào mừng trở lại',exact:true}).waitFor();
+      await page.goto(`${origin}/forgot-password`);await page.getByLabel('Email',{exact:true}).fill(`web-${name}@example.test`);
+      await page.getByRole('button',{name:'Gửi hướng dẫn',exact:true}).click();await page.getByRole('status').filter({hasText:'Nếu email hợp lệ'}).waitFor();
+      expect(smtp.messages.length).toBe(1);
+      const link=smtpText(smtp.messages[0]).match(/http:\/\/127\.0\.0\.1:5176\/reset-password\?token=[A-Za-z0-9_-]+/)?.[0];expect(link).toBeDefined();
+      await page.goto(link!);await page.getByLabel('Mật khẩu mới',{exact:true}).fill(password+'reset');await page.getByRole('button',{name:'Lưu mật khẩu mới',exact:true}).click();
+      await page.getByRole('status').filter({hasText:'Mật khẩu đã được cập nhật'}).waitFor();
+      expect((await endpoint('POST','/auth/customer/reset-password',{token:new URL(link!).searchParams.get('token'),newPassword:password+'reset'},'')).status).toBe(400);
+      await page.goto(`${origin}/login`);await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(loginName);await page.getByLabel('Mật khẩu',{exact:true}).fill(password+'reset');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();await page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor();
+      expect(errors).toEqual([]);
+    }finally{
+      await browser.close();server.kill();await smtp.close();
+      for(const [key,value] of Object.entries({SMTP_HOST:previousMail.host,SMTP_PORT:previousMail.port,CUSTOMER_RESET_URL:previousMail.reset})) { if(value===undefined)delete process.env[key];else process.env[key]=value; }
+    }
+  },150000);
+
   (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('logs into the actual admin UI, reads API data and restores the cookie session',async()=>{
     const address=app.getHttpServer().address() as {port:number};
     const origin='http://127.0.0.1:5175';settings.origins.push(origin);

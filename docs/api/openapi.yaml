@@ -36,6 +36,8 @@ paths:
                 $ref: '#/components/schemas/StaffAuthResultResponse'
         '401':
           $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
 
   /auth/customer/login:
     post:
@@ -49,6 +51,11 @@ paths:
               type: object
               required: [identifier, password]
               properties:
+                sessionTransport:
+                  type: string
+                  enum: [TOKEN, COOKIE]
+                  default: TOKEN
+                  description: COOKIE uses a dedicated HttpOnly customer cookie; TOKEN supports native clients.
                 identifier:
                   type: string
                   description: Username or email
@@ -64,6 +71,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CustomerAuthResultResponse'
         '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
           $ref: '#/components/responses/ErrorResponse'
 
   /auth/customer/register:
@@ -130,15 +139,28 @@ paths:
   /auth/customer/refresh:
     post:
       tags: [Auth]
-      summary: Refresh customer access token using refresh token
+      summary: Refresh customer access token using token body or HttpOnly cookie
+      security:
+        - customerCookieAuth: []
+        - {}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [refreshToken]
+              anyOf:
+                - required: [refreshToken]
+                - required: [sessionTransport]
+                  properties:
+                    sessionTransport:
+                      enum: [COOKIE]
               properties:
+                sessionTransport:
+                  type: string
+                  enum: [TOKEN, COOKIE]
+                  default: TOKEN
+                  description: COOKIE uses a dedicated HttpOnly customer cookie; TOKEN supports native clients.
                 refreshToken:
                   type: string
       responses:
@@ -149,6 +171,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CustomerAuthResultResponse'
         '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
           $ref: '#/components/responses/ErrorResponse'
 
   /auth/staff/logout:
@@ -172,14 +196,25 @@ paths:
       summary: Customer logout
       security:
         - bearerAuth: []
+        - customerCookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [refreshToken]
+              anyOf:
+                - required: [refreshToken]
+                - required: [sessionTransport]
+                  properties:
+                    sessionTransport:
+                      enum: [COOKIE]
               properties:
+                sessionTransport:
+                  type: string
+                  enum: [TOKEN, COOKIE]
+                  default: TOKEN
+                  description: COOKIE uses a dedicated HttpOnly customer cookie; TOKEN supports native clients.
                 refreshToken:
                   type: string
       responses:
@@ -189,6 +224,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
 
   /auth/me:
     get:
@@ -3716,6 +3753,126 @@ paths:
                 type: string
                 format: binary
 
+  /banners:
+    get:
+      tags: [Storefront]
+      summary: List active banners for customer storefront
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: List of active banners
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicBannerListResponse'
+
+  /admin/banners:
+    get:
+      tags: [Admin Banners]
+      summary: Admin list banners
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ActiveStatus'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [code, sortOrder, createdAt, updatedAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerPaginatedResponse'
+    post:
+      tags: [Admin Banners]
+      summary: Admin create banner
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BannerInput'
+      responses:
+        '201':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerResponse'
+
+  /admin/banners/{id}:
+    get:
+      tags: [Admin Banners]
+      summary: Admin get banner detail
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerResponse'
+    patch:
+      tags: [Admin Banners]
+      summary: Admin update banner
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BannerUpdateInput'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerResponse'
+    delete:
+      tags: [Admin Banners]
+      summary: Admin delete banner
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        '204':
+          description: Banner deleted
+
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3726,6 +3883,10 @@ components:
       type: apiKey
       in: cookie
       name: refreshToken
+    customerCookieAuth:
+      type: apiKey
+      in: cookie
+      name: haloraCustomerRefresh
 
   parameters:
     PageQuery:
@@ -4057,10 +4218,10 @@ components:
           $ref: '#/components/schemas/StaffAuthResult'
 
     CustomerAuthResult:
+      description: COOKIE transport omits refreshToken; TOKEN transport returns it for native secure storage.
       allOf:
         - $ref: '#/components/schemas/StaffAuthResult'
         - type: object
-          required: [refreshToken]
           properties:
             refreshToken:
               type: string
@@ -6148,3 +6309,121 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/ReportData'
+
+    Banner:
+      allOf:
+        - $ref: '#/components/schemas/EntityMetadata'
+        - type: object
+          required: [code, title, mediaId, status, sortOrder]
+          properties:
+            code:
+              type: string
+            title:
+              type: string
+            subtitle:
+              type: string
+              nullable: true
+            mediaId:
+              $ref: '#/components/schemas/UUID'
+            imageUrl:
+              type: string
+              nullable: true
+            linkUrl:
+              type: string
+              nullable: true
+            sortOrder:
+              type: integer
+            status:
+              $ref: '#/components/schemas/ActiveStatus'
+
+    PublicBanner:
+      type: object
+      required: [id, code, title, imageUrl, sortOrder, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        code:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        imageUrl:
+          type: string
+        linkUrl:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+
+    BannerInput:
+      type: object
+      required: [title, mediaId, status]
+      properties:
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        mediaId:
+          $ref: '#/components/schemas/UUID'
+        linkUrl:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+
+    BannerUpdateInput:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        mediaId:
+          $ref: '#/components/schemas/UUID'
+        linkUrl:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+
+    BannerResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/Banner'
+
+    BannerPaginatedResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Banner'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PublicBannerListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicBanner'
+

@@ -2,19 +2,16 @@
   "name": "halora-monorepo",
   "version": "1.0.0",
   "private": true,
-  "description": "Halora Cosmetics - Admin, Mobile, NestJS API and PostgreSQL",
+  "description": "Halora Cosmetics - Admin, Customer Web, NestJS API and PostgreSQL",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
+    "dev": "pnpm --filter @halora/api-client build && pnpm --parallel --filter @halora/api --filter @halora/admin --filter @halora/storefront run dev",
     "setup:local": "node infra/scripts/setup-local.mjs",
-    "build": "pnpm -r --filter=!./apps/mobile run build",
+    "build": "pnpm -r run build",
     "build:all": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
     "lint": "pnpm -r run lint",
     "dev:admin": "pnpm --filter @halora/admin dev",
-    "dev:mobile": "pnpm --filter @halora/mobile start",
-    "android:build:local": "node infra/scripts/android-local.mjs build",
-    "android:run:local": "node infra/scripts/android-local.mjs run",
-    "android:install:local": "node infra/scripts/android-local.mjs install",
     "dev:api": "pnpm --filter @halora/api dev",
     "db:migrate": "pnpm --filter @halora/api db:migrate",
     "db:bootstrap": "pnpm --filter @halora/api db:bootstrap",
@@ -24,7 +21,8 @@
     "db:backup:docker": "pnpm --filter @halora/api db:backup:docker",
     "db:seed:demo:docker": "pnpm --filter @halora/api db:seed:demo:docker",
     "db:restore-check:docker": "pnpm --filter @halora/api db:restore-check:docker",
-    "test": "pnpm --filter @halora/api test"
+    "test": "pnpm --filter @halora/api test",
+    "dev:storefront": "pnpm --filter @halora/storefront dev"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

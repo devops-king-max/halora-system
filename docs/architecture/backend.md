@@ -2,6 +2,10 @@
 
 API NestJS dùng PostgreSQL thật, theo `docs/api/openapi.yaml` và `packages/api-client`. Tên trường, endpoint và enum giữ đúng hợp đồng. Không có mock API hoặc dữ liệu nghiệp vụ tự tạo khi khởi động.
 
+Ngoài Compose, `npm run dev` tại root build API client rồi chạy song song API (tsx watch), admin (Vite 5173) và storefront (Vite 5174) trên máy. Lệnh dùng pnpm workspace hiện có, không tự khởi động Docker/migrate/bootstrap hoặc chuyển dữ liệu. API nạp `.env` tại root; `DATABASE_URL` ưu tiên hơn các biến PostgreSQL rời. PostgreSQL và SMTP phải được cung cấp riêng; ảnh trên host mặc định ở `.local/uploads` hoặc `UPLOAD_DIR`. Hướng dẫn cấu hình Windows và giới hạn dữ liệu/ảnh Docker nằm trong README.
+
+Web khách hàng `apps/storefront` đã được triển khai theo [customer-web-migration.md](customer-web-migration.md) (17/10/2026), dùng lại backend/database và API client. CUSTOMER login/refresh/logout chấp nhận body `sessionTransport: COOKIE` để dùng cookie HttpOnly `haloraCustomerRefresh`, path `/api/v1/auth/customer`; response không có refreshToken. TOKEN mặc định vẫn phục vụ máy khách tương thích cũ, response có refreshToken; repository không còn app native. Cookie login/refresh/logout kiểm tra Origin/Fetch Metadata; không thay cookie STAFF. Web dùng access token trong bộ nhớ, Web Locks điều phối nhiều tab và BroadcastChannel đồng bộ đổi tài khoản/đăng xuất. Docker dùng `STOREFRONT_ORIGIN` cho CORS và reset URL; API trên host dùng `CUSTOMER_RESET_URL` mặc định URL web cổng 5174. Không thay schema hoặc nghiệp vụ kho/đơn hàng.
+
 ## Luồng xử lý
 
 `api.controller.ts` ghép từng operation OpenAPI với handler đã đăng ký; thiếu hoặc thừa handler khiến startup thất bại. Adapter kiểm tra path/query/body/header bằng Ajv, xác thực, quyền, transaction và envelope. `VALIDATE_RESPONSES=true` bật kiểm tra response theo hợp đồng, được dùng trong bộ tích hợp.
@@ -24,7 +28,7 @@ Vai trò ADMIN/SALES/WAREHOUSE/ACCOUNTANT/CUSTOMER có bộ quyền cố định
 
 Mã nghiệp vụ dùng bảng `business_code_counters`, hàm `halora_code` cấp số theo tiền tố trong transaction và trigger theo dõi mã nhập hợp lệ để tránh trùng lần cấp sau. Lpad tối thiểu hai chữ số, không cắt phần số khi vượt 99. Migration 003 đổi mã hiện có bằng bảng ánh xạ tạm, cập nhật snapshot SKU/mã đơn/voucher theo UUID và tạo check format. Khóa UUID, số tiền, số lượng, mật khẩu và bút toán kho giữ nguyên. Account hiển thị TK01; các tiền tố còn lại ghi trong README. SKU/voucher mới có thể bỏ trống để database cấp mã, mã đã cấp không sửa qua API.
 
-- STAFF dùng refresh cookie HttpOnly, SameSite=Lax; CUSTOMER trả refresh token cho SecureStore. Access token sống 15 phút; refresh sống 30 ngày, server chỉ lưu SHA-256 hash.
+- STAFF và CUSTOMER web dùng refresh cookie HttpOnly riêng, SameSite=Lax; CUSTOMER TOKEN trả refresh token cho máy khách tương thích cũ. Access token sống 15 phút; refresh sống 30 ngày, server chỉ lưu SHA-256 hash.
 - Refresh xoay vòng và nhận diện lần dùng lại token trước; thu hồi phiên phải commit kể cả response 401. Client chia sẻ một Promise refresh mỗi realm, gồm cả khôi phục phiên sau reload.
 - Mỗi request kiểm tra trạng thái account, hồ sơ, authVersion, phiên chưa thu hồi và quyền hiện tại. Khóa tài khoản/đổi quyền/đổi mật khẩu thu hồi phiên liên quan. Bảo vệ quản trị viên hoạt động cuối cùng.
 - Cookie refresh/logout kiểm tra Origin và Fetch Metadata. CORS chỉ cho origin cấu hình; mật khẩu Argon2id, auth/media rate limit, helmet và giới hạn body/file.
@@ -103,8 +107,4 @@ Nginx bản build dùng upstream có shared zone và `resolve`, truy vấn DNS n
 
 Trên Windows, Docker Compose cần Docker Desktop với Linux Engine đang chạy. Lỗi thiếu pipe `dockerDesktopLinuxEngine` xảy ra trước khi Compose có thể truy cập container; khởi động Desktop bằng `docker desktop start` hoặc Start Menu, chờ `docker version` có phần Server rồi chạy lại Compose. Giữ nguyên named volume PostgreSQL và ảnh khi xử lý lỗi này; hướng dẫn thao tác nằm trong README.
 
-Môi trường Android trên máy phát triển hiện tại đặt Android Studio/SDK/AVD trong `D:\Android`; vị trí cũ trên ổ C được giữ bằng NTFS junction để các cấu hình SDK và shortcut hiện có tiếp tục hoạt động. Đây là cấu hình công cụ trên host, tách khỏi dữ liệu PostgreSQL và volume Docker của Halora. Khi chuẩn bị máy khác, chọn SDK/AVD tại ổ đủ dung lượng và đặt ANDROID_HOME theo vị trí thực tế; app tiếp tục kết nối API qua adb reverse theo README.
-
-Máy ảo API 37 trên host 16 GB có thể chạy riêng từ emulator CLI, tránh IDE index cả monorepo trong lúc khởi động. Image hiện tại tự yêu cầu 4 GB RAM; cấu hình chạy thử thành công dùng 2 vCPU, WHPX và tắt Vulkan. Sau khi đóng IDE đang chiếm khoảng 2.3 GB RAM, cold boot hoàn tất khoảng 100 giây, xác minh bằng adb online và sys.boot_completed=1. Đây là kiểm chứng Android OS, chưa phải nghiệm thu app Halora hoặc APK.
-
-`apps/api/test` kiểm tra trực tiếp PostgreSQL và HTTP, không thay thế bằng mock database. Có kiểm tra cạnh tranh, ledger, snapshot, quyền, bootstrap, SMTP, web, file và hợp đồng response. Các dữ liệu test chỉ trong database tên ngẫu nhiên tách riêng. README ghi lệnh chạy; `docs/handoff/verification.md` ghi phạm vi kiểm chứng thực tế và phần cần môi trường Android/Docker.
+`apps/api/test` kiểm tra trực tiếp PostgreSQL và HTTP, không thay thế bằng mock database. Có kiểm tra cạnh tranh, ledger, snapshot, quyền, bootstrap, SMTP, web, file và hợp đồng response. Các dữ liệu test chỉ trong database tên ngẫu nhiên tách riêng. README ghi lệnh chạy; `docs/handoff/verification.md` ghi phạm vi kiểm chứng thực tế và giới hạn môi trường Docker.
