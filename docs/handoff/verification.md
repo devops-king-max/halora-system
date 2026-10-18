@@ -201,3 +201,65 @@ Các tiến trình PostgreSQL/Mailpit native được tạo riêng để kiểm 
 - App native tải được loại sản phẩm và sản phẩm thật từ Docker; đã quan sát giỏ hàng và màn thanh toán với địa chỉ khách hàng cùng tổng tiền từ API. Ảnh ghi nhận tại `.local/halora-android-home.png` và `.local/halora-android-current.png`. Số đơn trên database chính vẫn là 6.
 - Plugin CNG đồng bộ classpath Kotlin với phiên bản Expo khai báo; XML cấu hình HTTP local có includeSubdomains=false và qua kiểm tra release. Metro xử lý entry Windows và workspace API client; tối đa 2 worker. SDK/JDK17/Gradle cache nằm ở ổ D.
 - Khi dùng lại: mở Docker Desktop, tại thư mục gốc chạy `pnpm android:run:local`. Cập nhật app sau thay đổi mã bằng `pnpm android:build:local` rồi `pnpm android:install:local`.
+
+
+## Khuyến mãi trong quy trình mua hàng — 18/10/2026
+
+- Đã chạy `pnpm build`, `pnpm typecheck`, `git diff --check`, `docker compose config --quiet`.
+- PostgreSQL 18/Mailpit riêng ở cổng ngẫu nhiên, API thật, Chrome headless: Jest **6 suite, 43/43 test passed**, không skip. Suite mới kiểm tra tạo đủ ba loại bằng form Admin → catalog → cart/voucher → reload checkout → đặt đơn → tiền database; tổng kiểm chứng 417.000đ.
+- Kiểm tra schema bằng hai database sạch: bản xuất UTF-8 và migration đồng nhất, replay không chạy lại migration đã áp dụng. Database tạm và volume kiểm thử đã xóa; không seed database bán hàng.
+- Build Admin còn cảnh báo bundle >500 kB. Không có cổng thanh toán ngoài; xác minh COD/chuyển khoản và đối soát thủ công, gồm FAILED/hủy/hoàn lượt.
+- Chi tiết thay đổi, giới hạn và nghiệm thu thủ công: [promotion-checkout.md](promotion-checkout.md).
+
+
+### Bản Docker cục bộ đã cập nhật
+
+Đã tạo backup trước cập nhật tại `.local/backups/halora-2026-10-18T05-42-54.233Z-839d200d.dump` (file cục bộ bị Git/Docker bỏ qua). `docker compose up --build -d --wait` thành công; migrate chạy đúng một migration mới, tên cuối `010_promotion_checkout`, kết thúc mã 0. API/Admin/storefront/db/Mailpit đều healthy. Kiểm tra HTTP qua cả cổng 8081 và 8082: `/api/v1/ready` trả ready, `/api/v1/products` trả đủ originalPriceFrom/discountedPriceFrom/discountPercent. Không nạp dữ liệu kiểm thử vào database bán hàng.
+
+Mở Admin `http://localhost:8081`, web khách hàng `http://localhost:8082`; dùng Ctrl+F5 để lấy giao diện mới. Không cần chạy lại migration trên máy này. Các máy khác làm theo lệnh cập nhật ở trên. PostgreSQL/Mailpit/volume tạm dành cho kiểm thử đã được dọn.
+
+
+### Kiểm chứng gộp xem/chỉnh sửa khuyến mãi
+
+Đã chuyển cấu hình từ PromotionDetailPage sang PromotionConditions trong modal tại danh sách. Nút Chỉnh sửa và mã KM mở cùng cửa sổ; form sửa điều kiện nằm ngay trong cửa sổ này. Đường dẫn cũ redirect sang modal. Browser hồi quy đã sửa và lưu thông tin chương trình cùng ưu đãi cho cả PRODUCT/ORDER/VOUCHER, reload xác nhận dữ liệu còn nguyên và kiểm tra pathname luôn là /promotions. Luồng tạo ba loại và khách mua hàng tiếp tục đạt. Kết quả mới: 6 suite, 43/43 test passed (có trình duyệt thật); build Admin và typecheck workspace đạt. Không bổ sung API/migration cho thay đổi giao diện này.
+
+Đã rebuild và cập nhật riêng service Admin bằng `docker compose up --build -d --no-deps --wait admin`. Admin healthy; HTTP cổng 8081 phục vụ bundle mới `index-YgydCRsG.js` có trình chỉnh sửa gộp và form ưu đãi nội tuyến. API/db/storefront/Mailpit tiếp tục healthy.
+
+
+### Xóa toàn bộ khuyến mãi và đổi sang form trực tiếp
+
+Theo xác nhận trực tiếp của người dùng, đã backup `.local/backups/halora-2026-10-18T06-11-53.431Z-c042c280.dump` rồi xóa trong một transaction: 4 chương trình, 3 cấu hình, 3 ledger lần dùng đầu, 13 snapshot ưu đãi và 6 lượt voucher. Đã bỏ khóa liên kết ưu đãi trên 2 dòng hàng; đối chiếu băm xác nhận toàn bộ nội dung tài chính đơn/dòng hàng (ngoài khóa đã bỏ), hóa đơn, thanh toán/hoàn tiền, số dư và bút toán kho không đổi. Cấu hình và lịch sử khuyến mãi còn 0. Bộ đếm mã và quy tắc xóa dữ liệu đã dùng của API không bị nới lỏng; thao tác riêng này có audit, không nằm trong migration/khởi động.
+
+Đã bỏ toàn bộ khối bảng ưu đãi khỏi chỉnh sửa, thay bằng các trường trực tiếp và một nút Lưu thay đổi. Form responsive hai cột, một cột trên màn hình nhỏ, nội dung cuộn trong cửa sổ và nút lưu ở footer. Browser kiểm tra không còn bảng/Thêm ưu đãi; sửa cả thông tin chương trình, phần trăm và trần cho PRODUCT/ORDER/VOUCHER, reload xác nhận database lưu đúng. Jest: 6 suite, 43/43 test passed. Build Admin và typecheck đạt; còn cảnh báo bundle lớn hiện hữu. Không có API/migration mới cho giao diện này.
+
+Đã cập nhật Docker Admin bằng `docker compose up --build -d --no-deps --wait admin`; tất cả service đang healthy. HTTP cổng 8081 phục vụ bundle `index-Br8oc9mT.js`, không còn chuỗi tìm kiếm/Thêm ưu đãi của bảng cũ, có nút Lưu thay đổi. Đối chiếu database sau triển khai: chương trình/cấu hình/lịch sử khuyến mãi đều 0 dòng.
+
+
+### Hiển thị sản phẩm áp dụng ngay khi tạo — 18/10/2026
+
+Bộ chọn sản phẩm đã có nhưng nằm dưới metadata, ngoài vùng đầu của modal. Đã chuyển các trường cấu hình theo loại lên ngay sau loại/tên chương trình, trước mô tả, thời gian và giới hạn chung cho cả tạo/sửa; đổi nhãn thành Sản phẩm áp dụng. Nhãn Trạng thái voucher phân biệt với trạng thái chương trình. Chrome kiểm tra vị trí bộ chọn nằm trong vùng nhìn thấy khi nội dung ở đầu, chọn sản phẩm thật qua API, tạo cả ba loại và đặt hàng thành công. 10/10 test của suite promotion-checkout đạt trên PostgreSQL 18 tạm, đã dọn container/volume kiểm thử; build Admin, git diff --check và cấu hình Compose đạt. Build vẫn có cảnh báo bundle lớn hiện hữu.
+
+Đã build image và cập nhật riêng Docker Admin bằng `docker compose build admin` rồi `docker compose up -d --no-deps --wait admin`. Cổng 8081 phục vụ bundle `index-BEv9pOYZ.js` có nhãn mới; `/api/v1/ready` trả 200. Admin/API/db/storefront/Mailpit đều healthy. Không có thay đổi API/schema hoặc thao tác dữ liệu ứng dụng trong lần sửa vị trí trường này.
+
+
+### Cấu hình số tiền giảm tối đa cho voucher — 18/10/2026
+
+Form tạo/chỉnh sửa voucher hiển thị Số tiền giảm tối đa (VND) cạnh phần trăm/số tiền giảm, có ví dụ giảm 20%, tối đa 100.000đ. Dùng lại maxDiscountAmount đã có trong API/database; không thêm trường trùng hoặc migration. Để trống là không giới hạn, 0 là không giảm. Các loại PRODUCT/ORDER giữ nhãn và vị trí trần hiện hữu.
+
+Đã chạy build Admin, kiểm tra Compose và git diff --check; suite promotion-checkout đạt 10/10, gồm Chrome thật tạo voucher 20% với trần 50.000đ, sửa thành 100.000đ, tải lại xác nhận và báo giá: tiền đủ điều kiện 240.000đ giảm 48.000đ, 670.000đ giảm đúng trần 100.000đ. Luồng giỏ/checkout với hai sản phẩm giảm voucher 86.000đ và lưu đơn tổng 374.000đ. Browser chờ phiên khách hàng được khôi phục trước thao tác mua. Dữ liệu chỉ ở database PostgreSQL 18 tạm; container/volume kiểm thử đã dọn. Ảnh kiểm chứng cục bộ: `.local/promotion-voucher-cap.png`.
+
+Đã build và cập nhật riêng Docker Admin; cổng 8081 phục vụ bundle `index-BuIZPpde.js` có nhãn mới, ready trả 200. Admin/API/db/storefront/Mailpit đều healthy. Không sửa dữ liệu bán hàng trong lần cập nhật giao diện này. Build còn cảnh báo bundle lớn hiện hữu; lần này không chạy lại toàn bộ 6 suite.
+
+
+### Gộp SQL và xóa toàn bộ dữ liệu Docker Halora — 18/10/2026
+
+Đã chuyển sang duy nhất database/schema.sql, xóa SQL migration/seed và công cụ seed. Đã backup, xóa đúng hai volume dữ liệu của project Halora và tạo lại hệ thống trống; 40 bảng nghiệp vụ đều 0, uploads/Mailpit rỗng, giữ quyền/vai trò hệ thống và counter 0. Tài khoản bị xóa, không bootstrap lại. API mới và hai web đều healthy; ready hai cổng trả 200. Kiểm tra source/container chỉ còn một SQL, chạy lại bộ cài không đổi dữ liệu.
+
+Build API/image, typecheck, Compose, 4/4 test bộ cài và db:verify-schema đạt. Toàn bộ 5 suite có 41/42 test đạt; 1 test browser khuyến mãi lỗi phiên khách hàng 401 gián đoạn từng thấy trước đó. Không tuyên bố toàn bộ test đạt. Chi tiết phạm vi, backup, kiểm tra và cách tạo lại admin: [database-consolidation.md](database-consolidation.md).
+
+
+### Tạo lại admin sau dọn — 18/10/2026
+
+Theo yêu cầu bổ sung, đã tạo tài khoản STAFF có username admin, mã TK01, hồ sơ NV01 và vai trò ADMIN trên Docker. Mật khẩu đúng lựa chọn người dùng được băm Argon2id trong thao tác một lần; không đưa vào SQL, tài liệu hoặc mã nguồn, không đổi quy tắc validation mật khẩu chung. Đã đồng bộ thông tin vào .local/bootstrap-admin.env bị Git/Docker bỏ qua. Không nạp lại dữ liệu nghiệp vụ khác.
+
+Kiểm tra HTTP thực tế qua cổng 8081: đăng nhập 200, principal có username admin/vai trò ADMIN, truy cập danh sách tài khoản quản trị 200. Đã đăng xuất phiên kiểm chứng. Đây là thao tác dữ liệu riêng, không thay source ứng dụng hoặc chạy lại build/toàn bộ test. Các ghi nhận database/tài khoản rỗng ở bước dọn phía trên là trạng thái trước khi tạo lại admin.

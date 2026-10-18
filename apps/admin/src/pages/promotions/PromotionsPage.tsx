@@ -1,10 +1,14 @@
-import React, { useState } from "react";
+import './PromotionEditor.css';
+import { PromotionConditionFields, loadPromotionConditions, savePromotionCondition, unchangedCondition, emptyCondition, type Values } from './PromotionConditions';
+import React, { useEffect, useState } from "react";
 import { BusinessCodeSelect } from "../../components/common/BusinessCodeSelect";
 import {
+  Divider,
   Typography,
   Table,
   Button,
   Input,
+  InputNumber,
   Select,
   Space,
   Modal,
@@ -19,15 +23,14 @@ import {
 import {
   PlusOutlined,
   SearchOutlined,
-  EyeOutlined,
   EditOutlined,
   DeleteOutlined,
   ReloadOutlined,
-  GiftOutlined,
 } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api";
+import { useAuth } from "../../context/AuthContext";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -42,7 +45,10 @@ const promotionTypes = [{value:'PRODUCT',label:'Theo sản phẩm'},{value:'ORDE
 
 export const PromotionsPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canUpdate = hasPermission('promotions.update');
+  const [params, setParams] = useSearchParams();
+  const requestedId = params.get('edit');
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -55,6 +61,14 @@ export const PromotionsPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPromotion, setEditingPromotion] = useState<Promotion | null>(null);
   const [form] = Form.useForm();
+  const selectedType = Form.useWatch('type', form);
+  const detail = useQuery({ queryKey: ['admin', 'promotions', requestedId], queryFn: () => apiClient.promotions.getAdmin(requestedId!), enabled: !!requestedId });
+  const currentPromotion = detail.data?.id === editingPromotion?.id ? detail.data : editingPromotion;
+  const conditions = useQuery({ queryKey: ['admin', 'promotions', editingPromotion?.id, 'form-conditions'], queryFn: () => loadPromotionConditions(editingPromotion!), enabled: !!editingPromotion && modalOpen });
+  useEffect(() => {
+    if (editingPromotion && conditions.data) form.setFieldsValue({ conditions: conditions.data.length ? conditions.data : [emptyCondition()] });
+  }, [conditions.data, editingPromotion?.id]);
+
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["admin", "promotions", page, limit, search, statusFilter, typeFilter, dateFilter, productFilter],
@@ -74,30 +88,61 @@ export const PromotionsPage: React.FC = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: (input: PromotionInput) => apiClient.promotions.createAdmin(input),
+    mutationFn: async ({ input, values }: { input: PromotionInput; values: Values }) => {
+      const draft = await apiClient.promotions.createAdmin({ ...input, status: 'DRAFT' });
+      try {
+        const base = { discountType: values.discountType || 'PERCENT' as const, discountAmount: values.discountType === 'FIXED' ? String(values.discountAmount) : null, discountPercent: values.discountType === 'FIXED' ? '0' : String(values.discountPercent), maxDiscountAmount: values.maxDiscountAmount == null || values.maxDiscountAmount === '' ? null : String(values.maxDiscountAmount) };
+        if (input.type === 'PRODUCT') await apiClient.promotions.createProductRule(draft.id, { ...base, productId: values.productId!, variantId: values.variantId || null, minQuantity: values.minQuantity ?? 1 });
+        else if (input.type === 'ORDER') await apiClient.promotions.createOrderRule(draft.id, { ...base, minOrderAmount: String(values.minOrderAmount) });
+        else await apiClient.promotions.createVoucher(draft.id, { ...base, code: values.code?.trim().toUpperCase() || undefined, minOrderAmount: String(values.minOrderAmount), maxUses: values.maxUses ?? null, perCustomerLimit: values.perCustomerLimit ?? 1, status: values.status || 'ACTIVE' });
+        return input.status === 'DRAFT' ? draft : await apiClient.promotions.updateAdmin(draft.id, { ...input, version: draft.version });
+      } catch (error) {
+        openEditModal(draft);
+        throw new Error(`Đã lưu bản nháp ${draft.code}. Chưa hoàn tất cấu hình/kích hoạt: ${error instanceof Error ? error.message : 'Vui lòng thử lại trong cửa sổ chỉnh sửa.'}`);
+      }
+    },
     onSuccess: (promo) => {
       message.success("Tạo chương trình khuyến mãi thành công!");
-      setModalOpen(false);
-      form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "promotions"] });
-      navigate(`/promotions/${promo.id}`);
+      openEditModal(promo);
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
-        message.error("Lỗi khi tạo khuyến mãi.");
+        message.error(err instanceof Error ? err.message : "Lỗi khi tạo khuyến mãi.");
       }
     },
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, input, version }: { id: string; input: PromotionInput; version: number }) =>
-      apiClient.promotions.updateAdmin(id, { ...input, version }),
+    mutationFn: async ({ input, values }: { input: PromotionInput; values: (Values & { id?: string })[] }) => {
+      const promotion = editingPromotion!;
+      if (!conditions.data) throw new Error('Chưa tải được cấu hình khuyến mãi. Vui lòng thử lại.');
+      const original = conditions.data;
+      let saved: Promotion | undefined;
+      try {
+        saved = await apiClient.promotions.updateAdmin(promotion.id, { ...input, version: promotion.version });
+        // A type change is allowed only for programs with no existing condition.
+        const target = { ...saved, type: input.type };
+        for (const row of values) {
+          const previous = original.find(old => old.id === row.id);
+          if (!previous || !unchangedCondition(target, row, previous)) await savePromotionCondition(target, row, previous);
+        }
+        return saved;
+      } catch (error) {
+        if (saved) {
+          setEditingPromotion(saved);
+          await queryClient.invalidateQueries({ queryKey: ['admin', 'promotions'] });
+          throw new Error(`Đã lưu thông tin chương trình, nhưng cấu hình giảm giá chưa lưu đầy đủ: ${error instanceof Error ? error.message : 'Vui lòng thử lại.'}`);
+        }
+        throw error;
+      }
+    },
     onSuccess: () => {
       message.success("Cập nhật khuyến mãi thành công!");
-      setModalOpen(false);
-      setEditingPromotion(null);
+      setModalOpen(false); setEditingPromotion(null);
+      const next = new URLSearchParams(params); next.delete('edit'); setParams(next, { replace: true });
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "promotions"] });
     },
@@ -109,7 +154,7 @@ export const PromotionsPage: React.FC = () => {
           message.error(err.message || `Lỗi: ${err.code}`);
         }
       } else {
-        message.error("Lỗi khi cập nhật.");
+        message.error(err instanceof Error ? err.message : "Lỗi khi cập nhật.");
       }
     },
   });
@@ -129,11 +174,20 @@ export const PromotionsPage: React.FC = () => {
     },
   });
 
+  const closeModal = () => {
+    if (createMutation.isPending || updateMutation.isPending) return;
+    setModalOpen(false); setEditingPromotion(null);
+    const next = new URLSearchParams(params); next.delete('edit'); setParams(next, { replace: true });
+  };
+
   const openCreateModal = () => {
+    const next = new URLSearchParams(params); next.delete('edit'); setParams(next, { replace: true });
     setEditingPromotion(null);
     form.resetFields();
     form.setFieldsValue({
       status: "DRAFT",
+      maxUses: null,
+      condition: emptyCondition(),
       dates: [dayjs(), dayjs().add(7, "day")],
     });
     setModalOpen(true);
@@ -141,8 +195,11 @@ export const PromotionsPage: React.FC = () => {
 
   const openEditModal = (p: Promotion) => {
     setEditingPromotion(p);
+    const next = new URLSearchParams(params); next.set('edit', p.id); setParams(next, { replace: true });
+    form.resetFields();
     form.setFieldsValue({
       name: p.name,
+      maxUses: p.maxUses,
       type: p.type,
       description: p.description,
       dates: [dayjs(p.startsAt), dayjs(p.endsAt)],
@@ -151,7 +208,14 @@ export const PromotionsPage: React.FC = () => {
     setModalOpen(true);
   };
 
+  useEffect(() => {
+    if (requestedId && detail.data && !modalOpen) openEditModal(detail.data);
+  }, [requestedId, detail.data]);
+
   const handleFormSubmit = (values: {
+    condition: Values;
+    conditions: (Values & { id?: string })[];
+    maxUses?: number | null;
     type: PromotionType;
     name: string;
     description?: string;
@@ -160,6 +224,7 @@ export const PromotionsPage: React.FC = () => {
   }) => {
     const payload: PromotionInput = {
       type: values.type,
+      maxUses: values.maxUses ?? null,
       name: values.name,
       description: values.description || null,
       startsAt: values.dates[0].toISOString(),
@@ -169,12 +234,11 @@ export const PromotionsPage: React.FC = () => {
 
     if (editingPromotion) {
       updateMutation.mutate({
-        id: editingPromotion.id,
         input: payload,
-        version: editingPromotion.version,
+        values: values.conditions,
       });
     } else {
-      createMutation.mutate(payload);
+      createMutation.mutate({ input: payload, values: values.condition });
     }
   };
 
@@ -186,7 +250,7 @@ export const PromotionsPage: React.FC = () => {
       key: "code",
       width: 130,
       render: (code: string, r: Promotion) => (
-        <a onClick={() => navigate(`/promotions/${r.id}`)}>
+        <a onClick={() => openEditModal(r)}>
           <code>{code}</code>
         </a>
       ),
@@ -230,27 +294,11 @@ export const PromotionsPage: React.FC = () => {
     {
       title: "Thao tác",
       key: "action",
-      width: 130,
+      width: 180,
+      fixed: 'right' as const,
       render: (_: unknown, record: Promotion) => (
         <Space size="small">
-          <Tooltip title="Xem chi tiết & cấu hình rule">
-            <Button
-              type="text"
-              size="small"
-              icon={<EyeOutlined />}
-              onClick={() => navigate(`/promotions/${record.id}`)}
-            />
-          </Tooltip>
-          <PermissionGuard permission="promotions.update">
-            <Tooltip title="Chỉnh sửa thông tin">
-              <Button
-                type="text"
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => openEditModal(record)}
-              />
-            </Tooltip>
-          </PermissionGuard>
+          <Button type="link" size="small" aria-label={(canUpdate ? 'Chỉnh sửa chương trình ' : 'Xem chương trình ') + record.code} icon={<EditOutlined />} onClick={() => openEditModal(record)}>{canUpdate ? 'Chỉnh sửa' : 'Xem'}</Button>
           <PermissionGuard permission="promotions.delete">
             <Popconfirm
               title="Xóa khuyến mãi"
@@ -357,20 +405,21 @@ export const PromotionsPage: React.FC = () => {
       <Modal
         title={editingPromotion ? "Chỉnh sửa chương trình khuyến mãi" : "Tạo chương trình khuyến mãi"}
         open={modalOpen}
-        onCancel={() => {
-          setModalOpen(false);
-          setEditingPromotion(null);
-        }}
+        onCancel={closeModal}
+        footer={editingPromotion && !canUpdate ? <Button onClick={closeModal}>Đóng</Button> : undefined}
         onOk={() => form.submit()}
         confirmLoading={createMutation.isPending || updateMutation.isPending}
         okText={editingPromotion ? "Lưu thay đổi" : "Tạo chương trình"}
         cancelText="Hủy"
-        width={620}
-        okButtonProps={{ style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
+        width={800}
+        style={{ top: 24 }}
+        styles={{ body: { maxHeight: '68vh', overflowY: 'auto', paddingRight: 8 } }}
+        destroyOnClose
+        okButtonProps={{ disabled: (!!editingPromotion && (detail.isPending || !!detail.error || conditions.isFetching || !!conditions.error)), style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
       >
-        <Form form={form} layout="vertical" onFinish={handleFormSubmit} requiredMark="optional">
+        <Form className="promotion-editor-form" form={form} layout="vertical" disabled={(!!editingPromotion && (!canUpdate || conditions.isFetching || !!conditions.error)) || createMutation.isPending || updateMutation.isPending} onFinish={handleFormSubmit} requiredMark="optional">
           <Form.Item name="type" label="Loại khuyến mãi" rules={[{required:true,message:'Chọn một loại khuyến mãi'}]} extra="Mỗi chương trình chỉ có một loại. Chỉ đổi loại khi chưa có điều kiện và chưa từng áp dụng.">
-            <Select placeholder="Chọn một trong ba loại" options={promotionTypes} disabled={!!editingPromotion&&(editingPromotion.hasConditions||editingPromotion.hasUsage||editingPromotion.status==='ENDED')} />
+            <Select placeholder="Chọn một trong ba loại" options={promotionTypes} disabled={!!editingPromotion&&(currentPromotion?.hasConditions||currentPromotion?.hasUsage||currentPromotion?.status==='ENDED')} />
           </Form.Item>
           <Form.Item
             name="name"
@@ -380,11 +429,29 @@ export const PromotionsPage: React.FC = () => {
             <Input placeholder="Ví dụ: Đại tiệc Mỹ phẩm Mùa thu, Flash sale 10/10..." />
           </Form.Item>
 
-          <Form.Item name="description" label="Mô tả ưu đãi">
+          {!editingPromotion && selectedType && <PromotionConditionFields kind={selectedType === 'PRODUCT' ? 'product' : selectedType === 'ORDER' ? 'order' : 'voucher'} form={form} prefix="condition" />}
+          {editingPromotion && <ApiStateWrapper isLoading={conditions.isPending} isError={conditions.isError} error={conditions.error} onRetry={() => conditions.refetch()}>
+            <Form.List name="conditions">{(fields, { add, remove }) => <>
+              {fields.map((field, index) => {
+                const id = form.getFieldValue(['conditions', field.name, 'id']);
+                const original = conditions.data?.find(row => row.id === id);
+                return <React.Fragment key={field.key}>
+                  <Divider className="promotion-editor-wide" orientation="left">{fields.length > 1 ? `Cấu hình giảm giá ${index + 1}` : 'Cấu hình giảm giá'}</Divider>
+                  <Form.Item name={[field.name, 'id']} hidden><Input /></Form.Item>
+                  <PromotionConditionFields kind={selectedType === 'PRODUCT' ? 'product' : selectedType === 'ORDER' ? 'order' : 'voucher'} form={form} prefix={[field.name]} watchPrefix={['conditions', field.name]} editing={original || null} disabled={currentPromotion?.status === 'ENDED'} />
+                  {!original && fields.length > 1 && <Button type="text" danger onClick={() => remove(field.name)}>Bỏ sản phẩm này</Button>}
+                </React.Fragment>;
+              })}
+              {selectedType === 'PRODUCT' && <PermissionGuard permission="promotions.create"><Button type="dashed" onClick={() => add(emptyCondition())} disabled={currentPromotion?.status === 'ENDED'}>Thêm sản phẩm áp dụng</Button></PermissionGuard>}
+            </>}</Form.List>
+          </ApiStateWrapper>}
+
+          <Form.Item className="promotion-editor-wide" name="description" label="Mô tả ưu đãi">
             <Input.TextArea rows={3} placeholder="Mô tả thể lệ và điều kiện áp dụng..." />
           </Form.Item>
 
           <Form.Item
+            className="promotion-editor-wide"
             name="dates"
             label="Thời gian áp dụng (Bắt đầu - Kết thúc)"
             rules={[{ required: true, message: "Vui lòng chọn khoảng thời gian" }]}
@@ -396,6 +463,7 @@ export const PromotionsPage: React.FC = () => {
             />
           </Form.Item>
 
+          <Form.Item name="maxUses" label="Tổng lượt chương trình — để trống nếu không giới hạn" extra="Mỗi đơn tính một lượt, gồm đơn chờ xác nhận; hủy hợp lệ hoàn lượt. 0 nghĩa là không có lượt."><InputNumber min={0} max={2147483647} precision={0} style={{width:'100%'}} /></Form.Item>
           <Form.Item
             name="status"
             label="Trạng thái"
@@ -412,11 +480,12 @@ export const PromotionsPage: React.FC = () => {
           </Form.Item>
 
           {editingPromotion?.hasUsage && (
-            <Text type="warning" style={{ fontSize: 13 }}>
+            <Text className="promotion-editor-wide" type="warning" style={{ fontSize: 13 }}>
               * Chương trình đã phát sinh lượt áp dụng: giữ nguyên thời gian. Thay đổi mức giảm và điều kiện chỉ áp dụng cho lần đặt/sửa đơn tiếp theo; tiền đã chốt trên đơn cũ giữ nguyên.
             </Text>
           )}
         </Form>
+
       </Modal>
     </div>
   );

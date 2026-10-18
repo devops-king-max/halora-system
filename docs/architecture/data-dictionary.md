@@ -1580,4 +1580,16 @@ Các view ánh xạ dữ liệu sang DTO; SQL đầy đủ có trong schema.
 - `api_variants`
 - `api_vouchers`
 
-`pgmigrations` lưu baseline migration; không phải dữ liệu kinh doanh. `business_code_sequence` cấp mã chứng từ và hồ sơ. Trigger version tăng trên những bảng chỉnh sửa có cột version.
+`pgmigrations` lưu một baseline schema.sql và SHA-256 của nguồn đã cài; không phải dữ liệu kinh doanh. `business_code_counters` cấp mã chứng từ và hồ sơ. Trigger version tăng trên những bảng chỉnh sửa có cột version.
+
+
+## Bổ sung migration 010 (18/10/2026)
+
+| Bảng | Cột | Kiểu / ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| promotions | max_uses | integer nullable, >= 0 | Tổng đơn chưa hủy tối đa; null không giới hạn, 0 không có lượt mới |
+| product_promotion_rules, order_promotion_rules, vouchers | discount_type | text NOT NULL DEFAULT PERCENT; PERCENT/FIXED | Cách giảm của điều kiện |
+| product_promotion_rules, order_promotion_rules, vouchers | discount_amount | numeric(18,0) nullable, >= 0 | Số tiền cố định; bắt buộc khi FIXED và discount_percent=0; null khi PERCENT |
+| api_promotions (view) | committed_uses | integer | Số DISTINCT order_id từ order_discounts, chỉ các đơn chưa CANCELLED |
+
+Các view điều kiện bổ sung discount_type/discount_amount. Index `order_discounts_program_order_idx` hỗ trợ đếm lượt theo chương trình và đơn. Không đổi ý nghĩa `promotion_usage` (lịch sử từng áp dụng) hoặc `voucher_redemptions` (HELD/USED/RELEASED).

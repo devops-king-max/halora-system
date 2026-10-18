@@ -1,5 +1,5 @@
 import React from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Navigate, useParams } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { AdminLayout } from "./components/layout/AdminLayout";
 import { Spin } from "antd";
@@ -38,13 +38,17 @@ import { InventoryAdjustmentDetailPage } from "./pages/inventory-adjustments/Inv
 
 // Commercial & Sales
 import { PromotionsPage } from "./pages/promotions/PromotionsPage";
-import { PromotionDetailPage } from "./pages/promotions/PromotionDetailPage";
 import { BannersPage } from "./pages/banners/BannersPage";
 import { OrdersPage } from "./pages/orders/OrdersPage";
 import { OrderDetailPage } from "./pages/orders/OrderDetailPage";
 import { InvoicesPage } from "./pages/invoices/InvoicesPage";
 import { InvoiceDetailPage } from "./pages/invoices/InvoiceDetailPage";
 import { ReportsPage } from "./pages/reports/ReportsPage";
+
+const LegacyPromotionRoute = () => {
+  const { id } = useParams();
+  return <Navigate to={`/promotions?edit=${encodeURIComponent(id || '')}`} replace />;
+};
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -204,7 +208,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "promotions/:id",
-        element: <PromotionDetailPage />,
+        element: <LegacyPromotionRoute />,
       },
       {
         path: "banners",

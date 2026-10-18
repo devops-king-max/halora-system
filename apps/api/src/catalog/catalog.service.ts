@@ -1,3 +1,4 @@
+import { publicProductPrices } from '../commerce/promotion-pricing';
 import { Inject, Injectable } from '@nestjs/common';
 import { Database, Row, ident, snake, pagination, pageResult } from '../core/db';
 import { Context, Routes } from '../core/registry';
@@ -19,10 +20,10 @@ const definitions: Resource[] = [
   {path:'accounts',table:'accounts',view:'api_accounts',fields:['status'],search:['username','email'],permission:'accounts',filters:['realm']},
   {path:'suppliers',table:'suppliers',fields:['name','contactName','phone','email','address','status'],search:['code','name','phone','email'],permission:'suppliers'},
   {path:'suppliers/{supplierId}/variants',table:'supplier_variants',view:'api_supplier_variants',fields:['variantId','quotedCostPrice','status'],search:['sku','productName','variantName'],permission:'suppliers',parent:{param:'supplierId',column:'supplierId',table:'suppliers'}},
-  {path:'promotions',table:'promotions',view:'api_promotions',fields:['name','description','startsAt','endsAt','status','type'],search:['code','name'],permission:'promotions',filters:['type']},
-  {path:'promotions/{promotionId}/product-rules',table:'product_promotion_rules',view:'api_product_promotion_rules',fields:['productId','variantId','discountPercent','minQuantity','maxDiscountAmount'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
-  {path:'promotions/{promotionId}/order-rules',table:'order_promotion_rules',view:'api_order_promotion_rules',fields:['minOrderAmount','discountPercent','maxDiscountAmount'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
-  {path:'promotions/{promotionId}/vouchers',table:'vouchers',view:'api_vouchers',fields:['code','discountPercent','minOrderAmount','maxDiscountAmount','maxUses','perCustomerLimit','status'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
+  {path:'promotions',table:'promotions',view:'api_promotions',fields:['name','description','startsAt','endsAt','status','type','maxUses'],search:['code','name'],permission:'promotions',filters:['type']},
+  {path:'promotions/{promotionId}/product-rules',table:'product_promotion_rules',view:'api_product_promotion_rules',fields:['productId','variantId','discountPercent','discountType','discountAmount','minQuantity','maxDiscountAmount'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
+  {path:'promotions/{promotionId}/order-rules',table:'order_promotion_rules',view:'api_order_promotion_rules',fields:['minOrderAmount','discountPercent','discountType','discountAmount','maxDiscountAmount'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
+  {path:'promotions/{promotionId}/vouchers',table:'vouchers',view:'api_vouchers',fields:['code','discountPercent','discountType','discountAmount','minOrderAmount','maxDiscountAmount','maxUses','perCustomerLimit','status'],search:['code'],permission:'promotions',parent:{param:'promotionId',column:'promotionId',table:'promotions'}},
   {path:'banners',table:'banners',view:'api_banners',fields:['title','subtitle','linkUrl','sortOrder','status','mediaId'],search:['code','title'],permission:'banners',filters:['status']},
 ];
 @Injectable()
@@ -79,6 +80,8 @@ export class CatalogService {
     if(!options.table){
       if(options.deleting)assert(!hasUsage,'INVALID_STATE','Chương trình đã được sử dụng; hãy tạm dừng hoặc kết thúc.');
       if(options.metadata){
+        const usage=await this.db.one('SELECT committed_uses FROM api_promotions WHERE id=$1',[id]);
+        assert(body.maxUses===undefined||body.maxUses===null||Number(body.maxUses)>=Number(usage.committedUses),'INVALID_STATE','Giới hạn chương trình không được thấp hơn số đơn đã dùng và đang giữ.');
         if(body.type!==undefined&&body.type!==p.type){
           const conditions=await this.db.one('SELECT EXISTS(SELECT 1 FROM product_promotion_rules WHERE promotion_id=$1 UNION ALL SELECT 1 FROM order_promotion_rules WHERE promotion_id=$1 UNION ALL SELECT 1 FROM vouchers WHERE promotion_id=$1) AS present',[id]);
           assert(!hasUsage&&!conditions.present&&p.status!=='ENDED','INVALID_STATE','Chỉ đổi loại khi chương trình chưa có điều kiện, chưa từng áp dụng và chưa kết thúc.');
@@ -123,6 +126,11 @@ export class CatalogService {
     if(r.table==='banners'&&data.mediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[data.mediaId]);
     if(old&&r.table==='product_variants'&&data.sku!==undefined) assert(data.sku===old.sku,'INVALID_STATE','Không đổi mã SKU đã cấp.');
     if(old&&r.table==='vouchers'&&data.code!==undefined) assert(data.code===old.code,'INVALID_STATE','Không đổi mã voucher đã cấp.');
+    if(['product_promotion_rules','order_promotion_rules','vouchers'].includes(r.table)){
+      const merged={...old,...data};
+      const type=merged.discountType||'PERCENT';
+      assert(type==='FIXED'?merged.discountAmount!=null&&Number(merged.discountPercent)===0:merged.discountAmount==null,'VALIDATION_ERROR','Giảm cố định cần số tiền và phần trăm bằng 0; giảm phần trăm không nhận số tiền cố định.',400);
+    }
     if(r.parent) data[r.parent.column]=c.params[r.parent.param];
     if(r.table==='supplier_variants'&&!create&&old) assert(data.variantId===undefined||data.variantId===old.variantId,'INVALID_STATE','Không thay biến thể của liên kết cung ứng.');
     const saved=create?await this.db.insert(r.table,data):await this.db.update(r.table,c.params.id,data);
@@ -196,13 +204,16 @@ export class CatalogService {
     }
     for(const table of ['categories','brands']) routes.add('GET',`/${table}`,{public:true},c=>this.list(table==='brands'?'api_brands':table,c,['code','name'],[],["status='ACTIVE'"]));
     routes.add('GET','/banners',{public:true},async c=>({data:await this.db.query("SELECT * FROM api_public_banners ORDER BY sort_order ASC, created_at DESC")}));
-    routes.add('GET','/products',{public:true},c=>this.list('api_public_products',c,['code','name'],['categoryId','brandId','isFeatured']));
+    routes.add('GET','/products',{public:true},async c=>{
+      const result=await this.list('api_public_products',c,['code','name'],['categoryId','brandId','isFeatured']) as {data:Row[]};
+      return {...result,data:await publicProductPrices(this.db,result.data)};
+    });
     routes.add('GET','/products/{id}',{public:true},async c=>{
       const p=await this.db.one('SELECT * FROM api_public_products WHERE id=$1',[c.params.id]);
       const info=await this.db.one('SELECT description,ingredients,benefits FROM products WHERE id=$1',[c.params.id]);
       const variants=await this.db.query("SELECT id,product_id,sku,name,color,volume_ml,weight_grams,sale_price,stock_quantity,status FROM api_variants WHERE product_id=$1 AND status='ACTIVE' ORDER BY created_at,id",[c.params.id]);
       const images=await this.db.query('SELECT * FROM api_images WHERE product_id=$1 ORDER BY sort_order,id',[c.params.id]);
-      return {...p,...info,variants,images};
+      return (await publicProductPrices(this.db,[{...p,...info,variants,images}],Number(c.query.quantity||1)))[0];
     });
     routes.add('GET','/admin/roles',{permission:'roles.read'},async()=>({data:await this.db.query('SELECT * FROM api_roles ORDER BY code')}));
     routes.add('GET','/admin/permissions',{permission:'permissions.read'},async()=>({data:await this.db.query('SELECT * FROM permissions ORDER BY code')}));

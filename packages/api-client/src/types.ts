@@ -253,6 +253,11 @@ export interface MediaAsset {
 
 // Public storefront views
 export interface PublicProductVariant {
+  discountedPrice: Money;
+  productDiscountAmount: Money;
+  lineTotal: Money;
+  discountPercent: string;
+  promotionName: string | null;
   id: UUID;
   productId: UUID;
   sku: string;
@@ -266,6 +271,9 @@ export interface PublicProductVariant {
 }
 
 export interface PublicProductSummary {
+  discountPercent: string;
+  originalPriceFrom: Money | null;
+  discountedPriceFrom: Money | null;
   id: UUID;
   code: string;
   name: string;
@@ -476,6 +484,9 @@ export interface AppliedDiscount {
   voucherCode: string | null;
   amount: Money;
 }
+
+export type CartQuote = Pick<CheckoutQuote, 'items' | 'amounts' | 'discounts'>;
+export interface CartQuoteInput { items: CheckoutItemInput[]; voucherCode?: string; }
 
 export interface CheckoutQuote {
   quoteToken: string;
@@ -764,6 +775,8 @@ export interface InventoryAdjustmentInput {
 
 // ================= PROMOTIONS & VOUCHERS =================
 export interface Promotion extends EntityMetadata {
+  maxUses: number | null;
+  committedUses: number;
   type: PromotionType;
   hasConditions: boolean;
   code: string;
@@ -776,6 +789,7 @@ export interface Promotion extends EntityMetadata {
 }
 
 export interface PromotionInput {
+  maxUses?: number | null;
   type: PromotionType;
   name: string;
   description: string | null;
@@ -785,6 +799,8 @@ export interface PromotionInput {
 }
 
 export interface ProductPromotionRule extends EntityMetadata {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   code: string;
   hasUsage: boolean;
   promotionId: UUID;
@@ -796,6 +812,8 @@ export interface ProductPromotionRule extends EntityMetadata {
 }
 
 export interface ProductPromotionRuleInput {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   productId: UUID;
   variantId: UUID | null;
   discountPercent: Percentage;
@@ -804,6 +822,8 @@ export interface ProductPromotionRuleInput {
 }
 
 export interface OrderPromotionRule extends EntityMetadata {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   code: string;
   hasUsage: boolean;
   promotionId: UUID;
@@ -813,12 +833,16 @@ export interface OrderPromotionRule extends EntityMetadata {
 }
 
 export interface OrderPromotionRuleInput {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   minOrderAmount: Money;
   discountPercent: Percentage;
   maxDiscountAmount: Money | null;
 }
 
 export interface Voucher extends EntityMetadata {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   hasUsage: boolean;
   promotionId: UUID;
   code: string;
@@ -833,6 +857,8 @@ export interface Voucher extends EntityMetadata {
 }
 
 export interface VoucherInput {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   code?: string;
   discountPercent: Percentage;
   minOrderAmount: Money;

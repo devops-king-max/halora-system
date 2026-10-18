@@ -1,6 +1,6 @@
 # Thiết kế database Halora
 
-PostgreSQL 18, một kho, tồn theo biến thể/SKU. Cấu trúc chính thức nằm trong `database/migrations`; `database/schema.sql` là bản xuất để cài trên database trống. Không chứa dữ liệu kinh doanh hoặc mật khẩu mặc định.
+PostgreSQL 18, một kho, tồn theo biến thể/SKU. Cấu trúc chính thức chỉ nằm trong `database/schema.sql`, dùng để cài trên database trống. Không chứa dữ liệu kinh doanh hoặc mật khẩu mặc định.
 
 ## Quan hệ chính
 
@@ -92,8 +92,21 @@ Các view `api_*` tổng hợp cấu trúc trả cho API, loại bỏ hash/token
 
 ## Migration và vận hành
 
-Cài mới bằng migration hoặc bản xuất schema, chọn một cách. Schema có baseline `pgmigrations` để những migration cũ không chạy lại. Chỉ tạo roles/permissions hệ thống; tài khoản quản trị được tạo bằng lệnh bootstrap riêng.
+Cài mới bằng `pnpm db:init` hoặc import trực tiếp file SQL duy nhất. `pgmigrations` giữ một baseline schema.sql và SHA-256, chạy lại cùng nguồn không áp lại DDL. Chỉ tạo roles/permissions hệ thống; tài khoản quản trị được tạo bằng lệnh bootstrap riêng.
 
-Database đang dùng phải nâng cấp bằng migration mới, không sửa file đã áp dụng và không nhập lại toàn schema. `db:verify-schema` tạo hai database thử riêng, đối chiếu bảng/view/sequence/ràng buộc và kiểm tra không áp dụng lại migration sau import. Chi tiết chạy, backup và restore có trong README.
+Database đang dùng không được tự áp lại schema hoặc reset khi nguồn thay đổi; bộ khởi tạo dừng và yêu cầu quy trình chuyển đổi riêng. `db:verify-schema` tạo hai database thử riêng, đối chiếu bảng/view/sequence/ràng buộc và kiểm tra không áp lại schema sau import. Chi tiết chạy, backup và restore có trong README.
 
 Migration 008 tách cấu hình nhiều loại cũ thành chương trình riêng mà không sửa orders, order_items, order_discounts, voucher_redemptions hay promotion_usage. Điều kiện/voucher giữ UUID và lượt dùng; các tham chiếu trên đơn cũ vẫn trỏ về chương trình lịch sử. View `api_promotions` tính `has_usage` theo cả ledger gốc và cha hiện tại của điều kiện, đồng thời trả `type` và `has_conditions`. Bản xuất schema hiện gồm đủ 8 migration.
+
+
+### Migration 010 — khuyến mãi trong quy trình mua hàng
+
+- `promotions.max_uses`: tổng đơn chưa hủy tối đa; null không giới hạn, 0 không cho lượt mới.
+- `product_promotion_rules`, `order_promotion_rules`, `vouchers`: thêm `discount_type` (PERCENT/FIXED), `discount_amount` numeric(18,0) không âm. CHECK yêu cầu FIXED có số tiền/phần trăm 0, PERCENT không có số tiền cố định.
+- Cập nhật bốn view API để trả cấu hình mới, `api_promotions.committed_uses` và index `(promotion_id,order_id)` trên `order_discounts`.
+- Giữ nguyên bảng snapshot đơn, lượt voucher và sổ từng sử dụng. Không tạo bảng nghiệp vụ mới, không xóa/sửa snapshot cũ. Schema chuẩn phải được xuất từ database sạch đã migrate đủ 010.
+
+
+## Gộp SQL và dọn Docker — 18/10/2026
+
+Theo yêu cầu trực tiếp, đã gộp cấu trúc hiện có vào duy nhất database/schema.sql, bỏ SQL migration/seed và công cụ seed. Các mô tả migration ở trên là lịch sử thiết kế, không còn là quy trình cài đặt hiện tại. Chỉ giữ dữ liệu hệ thống roles/permissions/role_permissions và các counter bằng 0. Khởi tạo dùng transaction, khóa advisory và kiểm tra SHA-256; không có reset tự động.

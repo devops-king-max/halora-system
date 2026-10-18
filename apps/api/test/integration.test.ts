@@ -511,9 +511,9 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await page.getByLabel('Họ và tên',{exact:true}).fill('Khách mua qua website');
       await page.getByLabel('Tên đăng nhập',{exact:true}).fill(loginName);
       await page.getByLabel('Số điện thoại',{exact:true}).fill('0900000033');
-      await page.getByLabel('Email',{exact:true}).fill(`web-${name}@example.test`);
+      await page.getByLabel(/^(Email|Địa chỉ Email)$/).fill(`web-${name}@example.test`);
       await page.getByLabel('Mật khẩu',{exact:true}).fill(password);
-      await page.getByRole('button',{name:'Đăng ký',exact:true}).click();
+      await page.getByRole('button',{name:'Đăng ký tài khoản',exact:true}).click();
       await page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor();
       const cookies=await context.cookies();expect(cookies.find(c=>c.name==='haloraCustomerRefresh')).toMatchObject({httpOnly:true,sameSite:'Lax',path:'/api/v1/auth/customer'});
       expect(await page.evaluate(()=>({local:localStorage.length,session:sessionStorage.length}))).toEqual({local:0,session:0});
@@ -553,12 +553,13 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await page.screenshot({path:resolve(root,'.local/storefront-checkout-integration.png'),fullPage:true});
       await page.getByLabel('Phương thức thanh toán',{exact:true}).selectOption('BANK_TRANSFER');
       await page.getByLabel('Mã voucher',{exact:true}).fill(String(voucher.code));
+      await page.getByRole('button',{name:'Áp dụng',exact:true}).click();
       await page.getByLabel('Ghi chú cho đơn hàng',{exact:true}).fill('Ghi chú từ website');
       const quoteResponse=page.waitForResponse(r=>r.url().endsWith('/checkout/quote')&&r.request().method()==='POST');
-      await page.getByRole('button',{name:'Lấy báo giá',exact:true}).click();expect((await quoteResponse).status()).toBe(200);
+      await page.getByRole('button',{name:/^(Lấy báo giá|Cập nhật báo giá)$/}).click();expect((await quoteResponse).status()).toBe(200);
       await page.getByLabel('Ghi chú cho đơn hàng',{exact:true}).fill('Ghi chú từ website đã xác nhận');
       expect(await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).isDisabled()).toBe(true);
-      await page.getByRole('button',{name:'Lấy báo giá',exact:true}).click();
+      await page.getByRole('button',{name:/^(Lấy báo giá|Cập nhật báo giá)$/}).click();
       await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();
       await page.getByRole('heading',{name:'Chi tiết đơn hàng',exact:true}).waitFor();
       const firstOrder=page.url().split('/').pop()!;
@@ -569,7 +570,7 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await page.getByText('Lý do hủy: Hủy từ trình duyệt',{exact:true}).waitFor();
       expect((await db.one('SELECT status FROM orders WHERE id=$1',[firstOrder])).status).toBe('CANCELLED');
       await page.goto(`${origin}/products/${item.id}`);await page.getByRole('button',{name:'Thêm vào giỏ hàng',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã thêm sản phẩm'}).waitFor();
-      await page.goto(`${origin}/checkout`);await page.getByRole('button',{name:'Lấy báo giá',exact:true}).click();await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();
+      await page.goto(`${origin}/checkout`);await page.getByRole('button',{name:/^(Lấy báo giá|Cập nhật báo giá)$/}).click();await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();
       await page.getByRole('heading',{name:'Chi tiết đơn hàng',exact:true}).waitFor();
       const secondOrder=page.url().split('/').pop()!;expect((await db.one('SELECT payment_method FROM orders WHERE id=$1',[secondOrder])).paymentMethod).toBe('COD');
       await page.setViewportSize({width:390,height:844});await page.goto(origin);await page.getByRole('heading',{name:'Sản phẩm nổi bật',exact:true}).waitFor();
@@ -581,17 +582,17 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await page.goto(`${origin}/account/profile`);await page.getByLabel('Họ và tên',{exact:true}).fill('Khách website đã cập nhật');await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await page.getByText('Đã cập nhật thông tin cá nhân.',{exact:true}).waitFor();
       await page.reload();await page.waitForFunction(()=>document.querySelector<HTMLInputElement>('input[name="fullName"]')?.value==='Khách website đã cập nhật');
       await page.goto(`${origin}/account/change-password`);await page.getByLabel('Mật khẩu hiện tại',{exact:true}).fill(password);await page.getByLabel('Mật khẩu mới',{exact:true}).fill(password+'new');await page.getByLabel('Xác nhận mật khẩu mới',{exact:true}).fill(password+'new');await page.getByRole('button',{name:'Lưu mật khẩu mới',exact:true}).click();
-      await page.getByRole('heading',{name:'Chào mừng trở lại',exact:true}).waitFor();await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(loginName);await page.getByLabel('Mật khẩu',{exact:true}).fill(password+'new');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();await page.getByRole('heading',{name:'Đổi mật khẩu',exact:true}).waitFor();
-      await page.goto(`${origin}/account`);await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();await page.getByRole('heading',{name:'Chào mừng trở lại',exact:true}).waitFor();
-      await page.goto(`${origin}/orders`);await page.getByRole('heading',{name:'Chào mừng trở lại',exact:true}).waitFor();
-      await page.goto(`${origin}/forgot-password`);await page.getByLabel('Email',{exact:true}).fill(`web-${name}@example.test`);
-      await page.getByRole('button',{name:'Gửi hướng dẫn',exact:true}).click();await page.getByRole('status').filter({hasText:'Nếu email hợp lệ'}).waitFor();
+      await page.getByRole('heading',{name:'Đăng nhập tài khoản',exact:true}).waitFor();await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(loginName);await page.getByLabel('Mật khẩu',{exact:true}).fill(password+'new');await page.getByRole('button',{name:'Đăng nhập vào Halora',exact:true}).click();await page.getByRole('heading',{name:'Đổi mật khẩu',exact:true}).waitFor();
+      await page.goto(`${origin}/account`);await page.getByRole('button',{name:'Đăng xuất tài khoản',exact:true}).click();await page.getByRole('heading',{name:'Đăng nhập tài khoản',exact:true}).waitFor();
+      await page.goto(`${origin}/orders`);await page.getByRole('heading',{name:'Đăng nhập tài khoản',exact:true}).waitFor();
+      await page.goto(`${origin}/forgot-password`);await page.getByLabel(/^(Email|Địa chỉ Email)$/).fill(`web-${name}@example.test`);
+      await page.getByRole('button',{name:'Gửi liên kết khôi phục',exact:true}).click();await page.getByRole('status').filter({hasText:'Nếu email hợp lệ'}).waitFor();
       expect(smtp.messages.length).toBe(1);
       const link=smtpText(smtp.messages[0]).match(/http:\/\/127\.0\.0\.1:5176\/reset-password\?token=[A-Za-z0-9_-]+/)?.[0];expect(link).toBeDefined();
-      await page.goto(link!);await page.getByLabel('Mật khẩu mới',{exact:true}).fill(password+'reset');await page.getByRole('button',{name:'Lưu mật khẩu mới',exact:true}).click();
+      await page.goto(link!);await page.getByLabel('Mật khẩu mới',{exact:true}).fill(password+'reset');await page.getByRole('button',{name:'Cập nhật mật khẩu mới',exact:true}).click();
       await page.getByRole('status').filter({hasText:'Mật khẩu đã được cập nhật'}).waitFor();
       expect((await endpoint('POST','/auth/customer/reset-password',{token:new URL(link!).searchParams.get('token'),newPassword:password+'reset'},'')).status).toBe(400);
-      await page.goto(`${origin}/login`);await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(loginName);await page.getByLabel('Mật khẩu',{exact:true}).fill(password+'reset');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();await page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor();
+      await page.goto(`${origin}/login`);await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill(loginName);await page.getByLabel('Mật khẩu',{exact:true}).fill(password+'reset');await page.getByRole('button',{name:'Đăng nhập vào Halora',exact:true}).click();await page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor();
       expect(errors).toEqual([]);
     }finally{
       await browser.close();server.kill();await smtp.close();
@@ -648,20 +649,26 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
         ['Khuyến mãi theo hóa đơn','order-rules',uiOrderRule,uiOrderPromotion],
         ['Khuyến mãi theo voucher','vouchers',uiVoucher,uiVoucherPromotion],
       ] as const){
-        await page.goto(`${origin}/promotions/${program.id}`);
-        await page.getByText(label,{exact:true}).first().waitFor();expect(await page.getByRole('tab').count()).toBe(0);
-        await page.getByRole('button',{name:`Sửa ưu đãi ${item.code}`,exact:true}).click();
-        const dialog=page.getByRole('dialog');
+        await page.goto(`${origin}/promotions`);
+        await page.getByRole('button',{name:`Chỉnh sửa chương trình ${program.code}`,exact:true}).click();
+        const dialog=page.getByRole('dialog',{name:'Chỉnh sửa chương trình khuyến mãi'});
+        await dialog.getByLabel('Cách giảm giá',{exact:true}).waitFor();
+        expect(await dialog.getByRole('table').count()).toBe(0);expect(await dialog.getByRole('button',{name:/Thêm ưu đãi/}).count()).toBe(0);
+        expect(new URL(page.url()).pathname).toBe('/promotions');
         await dialog.getByLabel('Phần trăm giảm',{exact:true}).fill('12.50');
-        await dialog.getByLabel('Trần giảm (VND)',{exact:false}).fill('0');
+        await dialog.getByLabel(resource==='vouchers'?'Số tiền giảm tối đa (VND)':'Trần giảm (VND)',{exact:false}).fill('0');
+        await dialog.getByLabel('Tên chương trình khuyến mãi',{exact:true}).fill(`Đã sửa ${program.code} cùng ưu đãi`);
         const savedPromotion=page.waitForResponse(r=>r.url().includes(`/promotions/${program.id}/${resource}/${item.id}`)&&r.request().method()==='PATCH');
-        await dialog.getByRole('button',{name:'Lưu ưu đãi',exact:true}).click();
-        expect((await savedPromotion).status()).toBe(200);
-        await dialog.waitFor({state:'hidden'});
-        await page.reload();await page.getByText(label,{exact:true}).first().waitFor();expect(await page.getByRole('tab').count()).toBe(0);
-        const updatedRow=page.getByRole('row').filter({has:page.getByRole('cell',{name:String(item.code),exact:true})});
-        await updatedRow.getByText('12.50%',{exact:true}).waitFor();
+        await dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();expect((await savedPromotion).status()).toBe(200);await dialog.waitFor({state:'hidden'});
+        await page.reload();await page.getByRole('button',{name:`Chỉnh sửa chương trình ${program.code}`,exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector<HTMLInputElement>('input[id="conditions_0_discountPercent"]')?.value==='12.50');
+        expect(await dialog.getByLabel('Tên chương trình khuyến mãi',{exact:true}).inputValue()).toBe(`Đã sửa ${program.code} cùng ưu đãi`);
         expect((await db.one(`SELECT max_discount_amount FROM ${resource==='product-rules'?'product_promotion_rules':resource==='order-rules'?'order_promotion_rules':'vouchers'} WHERE id=$1`,[item.id])).maxDiscountAmount).toBe('0');
+        if(resource==='vouchers')await page.screenshot({path:resolve(root,'.local/promotion-direct-editor.png'),fullPage:true});
+        await dialog.getByRole('button',{name:'Hủy',exact:true}).click();await dialog.waitFor({state:'hidden'});
+        await page.goto(`${origin}/promotions/${program.id}`);await dialog.waitFor();expect(new URL(page.url()).pathname).toBe('/promotions');
+        await page.waitForFunction(()=>document.querySelector<HTMLInputElement>('input[id="conditions_0_discountPercent"]')?.value==='12.50');
+        await dialog.getByRole('button',{name:'Hủy',exact:true}).click();await dialog.waitFor({state:'hidden'});
       }
       await page.screenshot({path:resolve(root,'.local/promotion-management-integration.png'),fullPage:true});
 
@@ -680,7 +687,7 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await page.screenshot({path:resolve(root,'.local/role-assignment-integration.png'),fullPage:true});
       await page.goto(`${origin}/profile`);
       await page.getByLabel('Họ và tên',{exact:true}).fill('Quản trị sửa hồ sơ qua web');
-      await page.getByLabel('Email',{exact:true}).fill(`browser-admin-${name}@example.test`);
+      await page.getByLabel(/^(Email|Địa chỉ Email)$/).fill(`browser-admin-${name}@example.test`);
       await page.getByLabel('Số điện thoại',{exact:true}).fill('0900000099');
       const saved=page.waitForResponse(r=>r.url().endsWith('/auth/profile')&&r.request().method()==='PATCH'&&r.status()===200);
       await page.getByRole('button',{name:'Lưu thông tin cá nhân'}).click();await saved;

@@ -37,8 +37,9 @@ export function ProductCard({ product }: { product: PublicProductSummary }) {
         <span className="eyebrow">{product.brandName}</span>
         <h3>{product.name}</h3>
         <p className="muted">{product.code} · {product.categoryName}</p>
+        {product.originalPriceFrom !== null && product.discountedPriceFrom !== null && BigInt(product.originalPriceFrom) > BigInt(product.discountedPriceFrom) && <p className="discount"><del>{money(product.originalPriceFrom)}</del> · Giảm {product.discountPercent}%</p>}
         <div className="product-card-footer">
-          <strong>{product.priceFrom === null ? 'Chưa có giá bán' : `Từ ${money(product.priceFrom)}`}</strong>
+          <strong>{product.discountedPriceFrom === null ? 'Chưa có giá bán' : `Từ ${money(product.discountedPriceFrom)}`}</strong>
         </div>
       </div>
     </Link>
@@ -49,7 +50,7 @@ export function Pager({ meta, onPage }: { meta?: PaginationMeta; onPage: (page: 
   return <nav className="pager" aria-label="Phân trang"><button className="secondary" disabled={meta.page <= 1} onClick={() => onPage(meta.page - 1)}>Trang trước</button><span>{meta.page} / {meta.totalPages}</span><button className="secondary" disabled={meta.page >= meta.totalPages} onClick={() => onPage(meta.page + 1)}>Trang sau</button></nav>;
 }
 export function Amounts({ amounts }: { amounts: OrderAmounts }) {
-  const rows: [string, string][] = [['Tiền hàng', amounts.subtotalAmount], ['Giảm sản phẩm', amounts.productDiscountAmount], ['Giảm đơn hàng', amounts.orderDiscountAmount], ['Giảm voucher', amounts.voucherDiscountAmount], ['Phí giao hàng', amounts.shippingFee]];
+  const rows: [string, string][] = [['Tiền hàng', amounts.subtotalAmount], ['Giảm sản phẩm', amounts.productDiscountAmount], ['Giảm theo hóa đơn', amounts.orderDiscountAmount], ['Giảm voucher', amounts.voucherDiscountAmount], ['Phí giao hàng', amounts.shippingFee]];
   return <dl className="amounts">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{name.startsWith('Giảm') ? '−' : ''}{money(value)}</dd></div>)}<div className="grand-total"><dt>Tổng phải trả</dt><dd>{money(amounts.totalAmount)}</dd></div></dl>;
 }
 export function Title({ children, subtitle }: { children: ReactNode; subtitle?: string }) {

@@ -1,3 +1,4 @@
+import type { CartQuote, CartQuoteInput } from './types.js';
 import type {
   Account,
   AccountProfile,
@@ -637,9 +638,10 @@ export class HaloraApiClient {
         requiresAuth: false,
       }),
 
-    getPublic: (id: UUID) =>
+    getPublic: (id: UUID, quantity = 1) =>
       this.request<ApiResponse<PublicProductDetail>>(`/products/${id}`, {
         method: "GET",
+        params: { quantity },
         requiresAuth: false,
       }).then((r) => r.data),
 
@@ -757,6 +759,8 @@ export class HaloraApiClient {
 
   // ================= CART =================
   public readonly cart = {
+    getQuote: (input: CartQuoteInput) =>
+      this.request<ApiResponse<CartQuote>>("/me/cart/quote", { method: "POST", body: input }).then(r => r.data),
     getCart: () =>
       this.request<ApiResponse<Cart>>("/me/cart", { method: "GET" }).then((r) => r.data),
 

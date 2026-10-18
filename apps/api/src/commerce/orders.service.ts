@@ -124,6 +124,10 @@ export class OrdersService {
     return updated;
   }
   registerRoutes(routes:Routes):void{
+    routes.add('POST','/me/cart/quote',{customer:true},async c=>{
+      const result=await this.pricing.calculate(c,undefined,true);
+      return {items:result.items,amounts:result.amounts,discounts:result.discounts};
+    });
     routes.add('POST','/me/checkout/quote',{customer:true},c=>this.pricing.quote(c));
     routes.add('POST','/me/orders',{customer:true},c=>this.save(c,true));
     routes.add('PATCH','/me/orders/{id}',{customer:true},c=>this.save(c,false));

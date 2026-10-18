@@ -190,3 +190,26 @@ Web dùng API client chung, realm CUSTOMER, giao diện tiếng Việt responsiv
 Các endpoint trong bảng có prefix `/api/v1`. Cookie CUSTOMER tên `haloraCustomerRefresh`, path `/api/v1/auth/customer`; STAFF vẫn dùng cookie riêng. Backend kiểm tra Origin/Fetch Metadata với COOKIE login/refresh/logout. TOKEN transport được giữ ở API để tương thích máy khách cũ; repository không còn app native. Web không lưu refresh token hoặc dữ liệu nghiệp vụ ở localStorage/sessionStorage. Chỉ marker không chứa payload/token cho lần đặt chưa rõ kết quả được giữ ở sessionStorage: reload yêu cầu kiểm tra lịch sử trước khi tạo lần đặt mới. Trong cùng màn, retry dùng lại nguyên payload và Idempotency-Key. Sửa input làm quote cũ mất hiệu lực; khi timeout chưa rõ kết quả thì khóa form đến khi xử lý lại lần đặt đó.
 
 Trang cá nhân/giỏ/checkout/đơn/địa chỉ yêu cầu CUSTOMER. Backend kiểm tra quyền sở hữu; web quản trị tiếp tục dùng STAFF. Không có thay đổi schema hay nghiệp vụ giữ kho, đối soát hoặc snapshot.
+
+
+## Khuyến mãi trong mua hàng (migration 010)
+
+| Màn hình | API qua client dùng chung | Dữ liệu/hành vi bổ sung |
+|---|---|---|
+| Admin `/promotions` | POST `/admin/promotions`, POST điều kiện theo loại, PATCH chương trình | Form thay đổi theo PRODUCT/ORDER/VOUCHER; lưu DRAFT trước, cấu hình thành công mới bật. maxUses chương trình tách riêng maxUses voucher. |
+| Admin `/promotions/:id` | CRUD `/product-rules`, `/order-rules`, `/vouchers` của chương trình | discountType PERCENT/FIXED, discountAmount, discountPercent; tiền cố định trên mỗi dòng PRODUCT; thống kê committedUses/maxUses. |
+| Danh sách/Home | GET `/products` | originalPriceFrom và discountedPriceFrom; giá gốc/giảm tương ứng đúng biến thể, hiển thị tỷ lệ giảm từ dữ liệu server. |
+| Chi tiết sản phẩm | GET `/products/:id?quantity=N` | Giá gốc, discountedPrice, productDiscountAmount, lineTotal, discountPercent, promotionName; đổi số lượng tính lại, tổng dòng là số tiền chính xác. |
+| Giỏ `/cart` | POST `/me/cart/quote` | items của các dòng đã chọn, voucherCode tùy chọn; trả items/amounts/discounts. Áp dụng/đổi/xóa voucher, recheck khi số lượng/selection thay đổi; không giữ lượt, không cần địa chỉ. |
+| Checkout | POST `/me/checkout/quote` | Tự lấy lại quote khi input đổi, vẫn có nút cập nhật/thử lại; voucher từ cart truyền trong URL, có áp dụng/xóa. Sáu khoản tiền từ backend; quoteToken cần thiết khi đặt. |
+| Đặt/sửa/hủy/xác nhận đơn | API orders hiện có | Kiểm tra lại ưu đãi, giữ/tiêu thụ/hoàn lượt trong transaction; không thay snapshot đơn đã chốt khi sửa cấu hình. |
+
+Mọi đường dẫn API trong bảng có prefix `/api/v1`. Hợp đồng input cũ không gửi discountType/discountAmount vẫn là PERCENT. maxDiscountAmount hoặc maxUses bằng 0 khác null; không dùng toán tử fallback để biến 0 thành không giới hạn. Mã voucher giữ quy ước VC01, VC02…; không dùng mã tự do SALE10 trong hệ thống này.
+
+
+### Cập nhật thao tác khuyến mãi tại danh sách
+
+- Nút Chỉnh sửa và mã KM mở một form tại `/promotions?edit=<id>`: metadata và trường cấu hình giảm giá theo loại; một nút Lưu thay đổi. Người chỉ có quyền đọc thấy nút Xem, không có nút lưu.
+- Không có bảng ưu đãi, tìm kiếm, phân trang, Thêm ưu đãi hoặc Lưu ưu đãi riêng. PRODUCT có thể thêm dòng sản phẩm áp dụng ngay trong form. Các trường theo loại nằm ngay dưới loại/tên chương trình, trước mô tả/thời gian; bộ chọn Sản phẩm áp dụng hiện ở vùng đầu khi tạo mới. Voucher có ô Số tiền giảm tối đa (VND) cạnh mức giảm; ghi/đọc qua maxDiscountAmount hiện hữu, ví dụ 20% và 100000.
+- Dùng các API hiện có để nạp đủ điều kiện, lưu metadata và điều kiện thay đổi; khi lỗi một phần phải báo rõ và nạp dữ liệu thực tế. Điều kiện không đổi không phát sinh PATCH.
+- Link cũ `/promotions/:id` redirect tới form trên danh sách; reload khôi phục chương trình đang mở.

@@ -22,8 +22,7 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - `apps/storefront`: web khách hàng responsive, React/Vite, dùng API client chung.
 - `apps/api`: NestJS trên Node.js 24; controller xử lý HTTP, service xử lý nghiệp vụ, lớp `core/db.ts` truy cập SQL bằng `pg`, tham số hóa và quản lý transaction.
 - `packages/api-client`: kiểu dữ liệu và API client dùng chung cho web/app.
-- `database/migrations`: migration SQL có phiên bản, chạy bằng `node-pg-migrate`.
-- `database/schema.sql`: bản xuất cấu trúc đầy đủ từ database đã chạy migration, dùng cho cài mới.
+- `database/schema.sql`: file SQL duy nhất, chứa toàn bộ cấu trúc và quyền/vai trò hệ thống; `pnpm db:init` cài một lần trong transaction, lưu SHA-256 tại `pgmigrations`. Không tạo lại migration/seed SQL riêng khi chưa được yêu cầu.
 - `docs/api/openapi.yaml`: hợp đồng tích hợp chính thức.
 - `docs/handoff`: mapping màn hình/API và tài liệu bàn giao frontend.
 - `infra`: Dockerfile, Nginx và script chuẩn bị cấu hình cục bộ.
@@ -38,14 +37,14 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 
 ## Không sử dụng dữ liệu nghiệp vụ giả
 
-- Ngoại lệ theo yêu cầu trực tiếp của người dùng: `database/seed-demo.sql` là bộ mẫu để test trên database Docker cục bộ; chỉ nạp bằng lệnh riêng `pnpm db:seed:demo:docker`. Mỗi vai trò SALES/WAREHOUSE/ACCOUNTANT/CUSTOMER có 3 tài khoản mẫu; không tạo thêm ADMIN. Lần nạp đầu đổi mật khẩu admin hiện có và tài khoản mẫu thành `123456`, lưu Argon2id. Không áp dụng ngoại lệ này cho validation mật khẩu mới, mock API, dữ liệu frontend hay tự seed khi khởi động. Chạy lại bộ mẫu không ghi đè thay đổi đã phát sinh.
+- Theo yêu cầu mới ngày 18/10/2026, đã xóa bộ seed và các SQL cũ, chỉ giữ `database/schema.sql`. Không tự nạp lại dữ liệu nghiệp vụ, tạo admin hoặc dùng mật khẩu mặc định sau dọn database. Bootstrap là lệnh riêng do người vận hành chạy.
 
 - Không tạo mock API, Faker, fixture, mảng nghiệp vụ hardcode hoặc kết quả thao tác thành công giả để lấp giao diện.
 - Không dùng localStorage, AsyncStorage hoặc file JSON làm database nghiệp vụ.
 - Chỉ hiển thị danh sách rỗng khi API trả thành công với dữ liệu rỗng. Khi chưa kết nối được API, hiển thị lỗi kết nối và hành động thử lại.
 - Không thay số liệu chưa tải được bằng 0, ảnh sản phẩm giả hoặc biểu đồ mẫu.
 - Có thể khai báo tĩnh menu, nhãn enum, cấu hình giao diện và các giá trị quy ước.
-- Không tự thêm seed nghiệp vụ khi khởi động. Migration chỉ tạo quyền/vai trò hệ thống. Dữ liệu kiểm thử chỉ tồn tại trong database tách biệt có tên ngẫu nhiên và bị xóa sau kiểm thử; không dùng để lấp giao diện.
+- Không tự thêm seed nghiệp vụ khi khởi động. SQL khởi tạo chỉ thêm quyền/vai trò hệ thống và bộ đếm từ 0. Dữ liệu kiểm thử chỉ tồn tại trong database tách biệt có tên ngẫu nhiên và bị xóa sau kiểm thử; không dùng để lấp giao diện.
 
 ## Hợp đồng API và tích hợp frontend
 
@@ -70,11 +69,11 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Lưu snapshot tên hàng, biến thể, giá, ưu đãi và địa chỉ trên giao dịch; sửa hồ sơ hay sản phẩm không được làm đổi lịch sử.
 - Không sửa/xóa trực tiếp chứng từ đã ghi nhận. Dữ liệu đã được tham chiếu cần ngừng hoạt động, hủy hoặc điều chỉnh theo quy trình.
 - Vai trò mặc định: quản trị viên, bán hàng, kho, kế toán và khách hàng. Backend kiểm tra cả quyền thao tác và quyền sở hữu.
-- Mỗi vai trò có bộ quyền cố định do migration quy định. Phân quyền là gán vai trò cho tài khoản; dùng `PUT /admin/accounts/{id}/roles` với version tài khoản. Không có API/giao diện sửa quyền vai trò. CUSTOMER luôn là khách hàng, không chuyển sang vai trò nhân viên. Chỉ ADMIN gán vai trò, thu hồi phiên tài khoản được đổi và giữ ít nhất một ADMIN hoạt động.
+- Mỗi vai trò có bộ quyền cố định trong schema.sql. Phân quyền là gán vai trò cho tài khoản; dùng `PUT /admin/accounts/{id}/roles` với version tài khoản. Không có API/giao diện sửa quyền vai trò. CUSTOMER luôn là khách hàng, không chuyển sang vai trò nhân viên. Chỉ ADMIN gán vai trò, thu hồi phiên tài khoản được đổi và giữ ít nhất một ADMIN hoạt động.
 
 ## Database và bảo mật
 
-- Migration là nguồn thay đổi cấu trúc chính thức. Không sửa migration đã áp dụng; thêm migration mới và cập nhật bản xuất schema.
+- Chỉ giữ một SQL chính thức: `database/schema.sql`. Bộ khởi tạo từ chối database có baseline khác hoặc nguồn đổi; không tự áp lại toàn bộ schema/xóa dữ liệu. Thay đổi database đang sử dụng cần quy trình chuyển đổi được phép riêng, không reset trong khởi động.
 - Dùng khóa ngoại, unique và check phù hợp; không dùng CHECK liên bảng để tính tổng chứng từ.
 - Không lưu mật khẩu dạng rõ; backend dùng băm mật khẩu và hash refresh token theo đặc tả.
 - Không commit `.env`, mật khẩu, token, dump database hoặc thông tin nhạy cảm. `.env.example` chỉ chứa giá trị mẫu.
@@ -93,11 +92,10 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Chuẩn bị cấu hình và thông tin quản trị ngẫu nhiên nếu chưa có: `pnpm setup:local` (không ghi đè file đã có).
 - Khởi động bản build: `docker compose up --build -d`; development: `docker compose -f compose.yaml -f compose.dev.yaml up --build -d`.
 - Chỉ chạy hạ tầng cho code chạy host: `docker compose -f compose.yaml -f compose.dev.yaml up -d db mailpit`.
-- Migration: `pnpm db:migrate`; tạo quản trị: `pnpm db:bootstrap` hoặc `pnpm db:bootstrap:docker`.
-- Nạp bộ mẫu theo yêu cầu để test cục bộ: `pnpm db:seed:demo:docker` (backup trước, chỉ import lần đầu; không chạy tự động khi khởi động).
+- Khởi tạo: `pnpm db:init` (`db:migrate` là bí danh tương thích); tạo quản trị: `pnpm db:bootstrap` hoặc `pnpm db:bootstrap:docker`.
 - Build server/web/client: `pnpm build`; kiểm tra kiểu: `pnpm typecheck`; lint hiện là TypeScript: `pnpm lint`.
 - Kiểm thử: `pnpm test`; tích hợp cần `TEST_DATABASE_URL` trên PostgreSQL 18 cho phép tạo database riêng. `HALORA_BROWSER_TEST=true` bật trình duyệt thật; `MAILPIT_TEST_URL` bật kiểm tra SMTP thật.
-- Đối chiếu schema: `pnpm db:verify-schema`; xuất schema: `pnpm db:export-schema` trên database sạch đã migrate.
+- Đối chiếu schema: `pnpm db:verify-schema`; xuất schema: `pnpm db:export-schema` trên database nguồn đã kiểm tra; bản xuất không chứa dữ liệu nghiệp vụ.
 - Backup: `pnpm db:backup:docker`; thử restore riêng: `pnpm db:restore-check:docker <đường-dẫn-tuyệt-đối-file.dump>`.
 - Kiểm tra cấu hình Docker: `docker compose config --quiet`
 - Dừng Docker: `docker compose stop`

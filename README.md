@@ -8,7 +8,7 @@ Web quản trị, web khách hàng và API dùng chung cho hệ thống bán m�
 | Web khách hàng | React 18, Vite 6, React Router, responsive — `apps/storefront` |
 | API | NestJS 11, Node.js 24, TypeScript, SQL tham số hóa — `apps/api` |
 | API client chung | TypeScript ESM — `packages/api-client` |
-| Database | PostgreSQL 18 — `database/migrations`, `database/schema.sql` |
+| Database | PostgreSQL 18 — duy nhất `database/schema.sql` |
 | Vận hành | Docker Compose, Nginx, Mailpit — `infra/docker` |
 
 Quy ước trong [AGENTS.md](AGENTS.md); ERD và từ điển dữ liệu trong [database.md](docs/architecture/database.md); nghiệp vụ, bảo mật và báo cáo trong [backend.md](docs/architecture/backend.md).
@@ -16,6 +16,12 @@ Quy ước trong [AGENTS.md](AGENTS.md); ERD và từ điển dữ liệu trong 
 Web khách hàng đã triển khai tại `apps/storefront`, dùng lại API và dữ liệu hiện có. Xem [kiến trúc và phạm vi chuyển đổi](docs/architecture/customer-web-migration.md), [mapping màn hình/API](docs/handoff/screen-api-mapping.md) và [kết quả kiểm chứng](docs/handoff/verification.md). Mã nguồn native, script Android/Expo, tham chiếu Docker/CI và dependency mobile đã được gỡ. Workspace dùng pnpm isolated và chỉ còn API, hai web cùng API client.
 
 Mỗi tài khoản, gồm quản trị viên, nhân viên và khách hàng, có thể sửa họ tên, email và số điện thoại của chính mình. Web: mở menu tài khoản → **Hồ sơ tài khoản**; web khách hàng: **Tài khoản** → **Thông tin cá nhân**. Lưu thành công cập nhật tên hiển thị; tên đăng nhập, vai trò và trạng thái không thuộc form này. Trang hồ sơ không hiển thị danh sách mã quyền.
+
+## Khuyến mãi trong quy trình mua hàng
+
+Tại danh sách Khuyến mãi, nút **Chỉnh sửa** mở thông tin chương trình và các trường cấu hình giảm giá trực tiếp trong một form, lưu bằng **Lưu thay đổi**. Không còn bảng ưu đãi, nút Thêm ưu đãi hoặc thao tác lưu ưu đãi riêng. Khi chọn Theo sản phẩm, ô **Sản phẩm áp dụng** và biến thể nằm ngay dưới loại/tên chương trình, trước mô tả và thời gian. Admin tạo chương trình PRODUCT/ORDER/VOUCHER và cấu hình ưu đãi ngay trong form theo loại; hỗ trợ giảm phần trăm hoặc tiền cố định, trần giảm, ngưỡng và giới hạn lượt. Với voucher, nhập **Phần trăm giảm** và **Số tiền giảm tối đa (VND)** cạnh nhau, ví dụ 20 và 100000 để giảm 20% nhưng không quá 100.000đ. Giá trên danh sách/chi tiết sản phẩm, giỏ hàng và checkout do backend tính. Giỏ hàng hỗ trợ áp dụng/xóa/đổi voucher và hiển thị đủ sáu khoản tiền. Thứ tự: ưu đãi sản phẩm tốt nhất mỗi dòng → ưu đãi hóa đơn tốt nhất → một voucher → phí giao hàng.
+
+Cấu trúc khuyến mãi và toàn bộ hệ thống nằm trong `database/schema.sql`. Từ 18/10/2026 chỉ giữ file SQL này; các migration/seed cũ đã được gộp hoặc gỡ theo yêu cầu. Cài mới bằng `pnpm db:init`; không nhập đè database đang có dữ liệu. Xem [báo cáo triển khai và API](docs/handoff/promotion-checkout.md).
 
 ## Chạy hằng ngày trên máy hiện tại (Windows)
 
@@ -92,7 +98,7 @@ pnpm db:bootstrap:docker
 | Liveness / readiness | `/api/v1/health`, `/api/v1/ready` trên cổng web |
 | Mailpit xem email reset | http://localhost:8025 |
 
-Database/SMTP chỉ mở trong mạng Compose ở bản build. `migrate` chạy một lần; API chờ migration thành công, web chờ API healthy. Database dùng named volume tại `/var/lib/postgresql`; ảnh dùng volume riêng. API runtime chạy bằng user `node`.
+Database/SMTP chỉ mở trong mạng Compose ở bản build. `migrate` chạy một lần; API chờ khởi tạo schema thành công, web chờ API healthy. Database dùng named volume tại `/var/lib/postgresql`; ảnh dùng volume riêng. API runtime chạy bằng user `node`.
 
 Nếu cổng 8080 đang được sử dụng, đổi đồng thời `WEB_PORT`, `DEMO_PUBLIC_BASE_URL`, `DEMO_STAFF_RESET_URL` và thêm origin mới vào `CORS_ORIGINS` trong `.env`. Xem `verification.md` để biết cổng đã chọn trên máy bàn giao.
 
@@ -113,43 +119,17 @@ docker compose up -d --no-deps --wait admin
 
 Tải lại trang bằng `Ctrl+F5` để nhận giao diện mới.
 
-## Nạp bộ dữ liệu mẫu để test trên Docker
+## Database trống sau dọn dữ liệu Docker
 
-Bộ mẫu nằm trong [database/seed-demo.sql](database/seed-demo.sql), dùng schema hiện có và PostgreSQL Docker của project. `schema.sql` chỉ tạo cấu trúc; seed là bước tùy chọn sau migration và bootstrap. Thực hiện tại thư mục project:
+Theo yêu cầu ngày 18/10/2026, database Halora, ảnh tải lên và email Mailpit đã được dọn. Sau khi dọn, đã tạo lại riêng tài khoản `admin` theo yêu cầu bổ sung; thông tin nằm trong `.local/bootstrap-admin.env`. Không nạp lại dữ liệu nghiệp vụ. Cấu trúc, quyền/vai trò hệ thống và bộ đếm mã từ 0 được giữ trong một file `database/schema.sql`. Bản sao lưu trước dọn nằm ngoài Docker tại `.local/backups`. Xem [bàn giao SQL và kết quả kiểm tra](docs/handoff/database-consolidation.md).
+
+Tài khoản `admin` đã đăng nhập được trên bản Docker hiện tại. Khi cài một database trống khác và cần tạo quản trị lần đầu, chuẩn bị thông tin cục bộ với mật khẩu đáp ứng quy định rồi chạy riêng:
 
 ```powershell
-docker compose up -d --wait
-pnpm db:seed:demo:docker
+pnpm db:bootstrap:docker
 ```
 
-Lệnh nạp tự backup database hiện tại vào `.local/backups` trước khi import. Bộ mẫu chạy trong một transaction và ghi dấu đã nạp; chạy lại không tạo trùng, không đặt lại mật khẩu hoặc ghi đè dữ liệu bạn đã chỉnh. Nếu tên đăng nhập/mã mẫu bị trùng với dữ liệu có sẵn, import thất bại và rollback toàn bộ. Không xóa dữ liệu cũ để xử lý trùng.
-
-### Tài khoản mẫu
-
-Mật khẩu trong lần nạp đầu là **`123456`**, gồm cả admin hiện có. SQL lưu mật khẩu dưới dạng Argon2id; quy tắc tối thiểu 10 ký tự khi đăng ký/đổi mật khẩu vẫn giữ nguyên. Các tài khoản này chỉ phục vụ môi trường test cục bộ.
-
-| Vai trò | Tên đăng nhập | Nơi đăng nhập |
-|---|---|---|
-| Quản trị viên | Giữ username hiện có trong `.local/bootstrap-admin.env`; không tạo thêm | Web quản trị |
-| Bán hàng | `banhang01`, `banhang02`, `banhang03` | Web quản trị |
-| Kho | `kho01`, `kho02`, `kho03` | Web quản trị |
-| Kế toán | `ketoan01`, `ketoan02`, `ketoan03` | Web quản trị |
-| Khách hàng | `khachhang01`, `khachhang02`, `khachhang03` | Web khách hàng |
-
-Database cần có đúng một admin đã bootstrap và admin đang hoạt động. Lần nạp đầu thu hồi phiên cũ của admin sau khi đổi mật khẩu; đăng nhập lại bằng `123456`. Lệnh pnpm đồng bộ mật khẩu trong file quản trị cục bộ nếu file tồn tại. Tổng bộ mẫu là **13 tài khoản**, gồm 1 admin đã có và 12 tài khoản mới; các tài khoản khác có sẵn được giữ nguyên.
-
-### Dữ liệu để thao tác
-
-- 6 loại sản phẩm, 3 thương hiệu, 12 sản phẩm và 24 SKU.
-- 3 nhà cung cấp và quan hệ cung ứng; 3 phiếu nhập đã ghi nhận, 1 phiếu nhập đang soạn.
-- 1 phiếu điều chỉnh đã ghi nhận, tồn kho và lịch sử nhập/xuất/hoàn kho; có SKU tồn thấp.
-- 3 khách hàng, 6 địa chỉ và 3 giỏ hàng có hàng.
-- 2 chương trình khuyến mãi, quy tắc giảm sản phẩm/đơn và voucher `DEMO10`.
-- 6 đơn hàng gồm chờ xác nhận, đã xác nhận, đang giao, hoàn tất và hai tình huống hủy; 4 khoản thanh toán, 1 hoàn tiền và 1 hóa đơn đã ghi nhận từ đơn hoàn tất.
-
-Tên/mã mẫu có dấu `(mẫu)` hoặc tiền tố `DEMO-`. Ảnh sản phẩm chưa được thêm; có thể upload ảnh thật qua giao diện. Khuyến mãi mẫu có hiệu lực từ 30 ngày trước tới 90 ngày sau thời điểm import đầu tiên. Dữ liệu được lưu thật trong Docker volume và hiển thị qua API; Docker khởi động thông thường không tự nạp seed.
-
-Nếu muốn chạy trực tiếp service import (không tự backup/đồng bộ file quản trị), dùng `docker compose run --rm --no-deps -T seed-demo`. Thông thường nên dùng lệnh pnpm ở trên. Khi clone source sang máy khác, chạy cài đặt/khởi tạo admin trước rồi mới nạp mẫu; dữ liệu trên máy cũ không đi theo Git.
+Thông tin lấy từ `.local/bootstrap-admin.env`; không in mật khẩu ra log. Bộ seed, service/lệnh nạp seed và các tài khoản có sẵn đã được gỡ. Khách hàng có thể tự đăng ký; dữ liệu khác nhập qua API/giao diện.
 
 ## Lỗi Bad Gateway khi đăng nhập
 
@@ -194,7 +174,7 @@ Project giữ pnpm workspace và lockfile; có thể dùng `npm run dev` làm l�
    ```
 
    Nếu có `DATABASE_URL`, backend ưu tiên giá trị này; cập nhật hoặc bỏ giá trị cũ để các biến PostgreSQL phía trên có hiệu lực. Giữ secrets JWT/quote đã tạo. Backend hiện cấu hình SMTP bằng `SMTP_HOST`, `SMTP_PORT`, không có cấu hình tài khoản hoặc TLS trong transport; khi phát triển có thể dùng Mailpit chạy trực tiếp trên máy tại 127.0.0.1:1025. Nhà cung cấp SMTP yêu cầu xác thực cần bổ sung tích hợp hoặc relay phù hợp. Không có SMTP thì chức năng gửi email chưa hoạt động.
-3. Với database mới hoặc cần nâng cấp, chạy `npm run db:migrate`. Chỉ chạy `npm run db:bootstrap` khi cần tạo quản trị lần đầu; thông tin lấy từ `.local/bootstrap-admin.env`, không tự đổi mật khẩu tài khoản hiện có. Migration không nạp sản phẩm/đơn hàng.
+3. Với database mới, chạy `npm run db:init` (`db:migrate` là bí danh tương thích). Chỉ chạy `npm run db:bootstrap` khi cần tạo quản trị lần đầu; thông tin lấy từ `.local/bootstrap-admin.env`, không tự đổi mật khẩu tài khoản hiện có. Schema không nạp sản phẩm/đơn hàng.
 4. Khởi động từ thư mục gốc:
 
    ```powershell
@@ -235,22 +215,28 @@ pnpm dev:storefront
 
 Web mặc định gọi `/api/v1` cùng origin; Vite proxy tới `http://127.0.0.1:3000`. Trong Docker proxy tới `http://api:3000`. Chỉ đặt `VITE_API_BASE_URL` khi cố ý tách origin và đã cấu hình CORS. Không chứa secret trong biến `VITE_*`/`EXPO_PUBLIC_*`.
 
-## Database: cài mới và nâng cấp
+## Database: một file SQL
+
+`database/schema.sql` là nguồn duy nhất cho toàn bộ bảng, domain, khóa ngoại, chỉ mục, hàm, trigger, view API, quyền/vai trò cố định và bộ đếm mã từ 0. Không chứa tài khoản, mật khẩu hoặc dữ liệu nghiệp vụ.
 
 ```powershell
+pnpm db:init
+# Bí danh cũ vẫn được hỗ trợ:
 pnpm db:migrate
 ```
 
-`001_initial.sql` tạo bảng/ràng buộc/view; `002_access_control.sql` tạo vai trò/quyền hệ thống. Không có sản phẩm, đơn hàng, khách hàng hay mật khẩu mẫu. Tạo dữ liệu thật qua API/giao diện sau đăng nhập.
+Lệnh cài file trong một transaction và khóa advisory để hai tiến trình không khởi tạo trùng. Bảng `pgmigrations` giữ một dòng `schema.sql:<SHA-256>`; chạy lại cùng nguồn không sửa dữ liệu. Nếu nguồn đổi hoặc database còn baseline migration cũ, lệnh dừng với lỗi, không tự reset hay áp lại DDL. Việc đổi cấu trúc database đang sử dụng phải được sao lưu và có quy trình chuyển đổi riêng được duyệt; không có cơ chế nâng cấp tự động từ baseline cũ.
 
-`database/schema.sql` dùng cho **database trống**, gồm quyền/vai trò và lịch sử migration để lần nâng cấp sau không chạy lại migration cũ. Nhập bằng `psql --set ON_ERROR_STOP=1 --file database/schema.sql` với kết nối qua biến môi trường PostgreSQL. Không nhập đè database đang sử dụng. Database hiện hữu nâng cấp bằng migration mới; migration hạ cấu trúc tự động bị chặn để bảo toàn giao dịch.
+Có thể cài trực tiếp vào **database trống** bằng `psql --single-transaction --set ON_ERROR_STOP=1 --file database/schema.sql` với kết nối qua biến môi trường PostgreSQL. Lần `db:init` sau import ghi checksum cho baseline. Tạo admin bằng lệnh bootstrap riêng.
 
 ```powershell
-# Cần pg_dump 18 trong PATH hoặc PG_DUMP_PATH; xuất từ database sạch đã migrate
+# Cần pg_dump 18 trong PATH hoặc PG_DUMP_PATH; chỉ xuất cấu trúc/quyền hệ thống
 pnpm db:export-schema
 # TEST_DATABASE_URL phải trỏ PostgreSQL riêng có quyền CREATEDB
 pnpm db:verify-schema
 ```
+
+Xuất schema chỉ ghi đè file SQL duy nhất, loại dữ liệu nghiệp vụ và đưa bộ đếm trong bản xuất về 0; không thay bộ đếm database nguồn. Sau khi sửa/xuất SQL, cần kiểm thử trên database trống trước khi cài đặt. `db:verify-schema` so sánh import trực tiếp với bộ khởi tạo và kiểm tra khởi động lặp, không xuất lại file nguồn.
 
 ## Backup và restore
 
@@ -259,7 +245,7 @@ pnpm db:backup:docker
 pnpm db:restore-check:docker C:\duong-dan\halora-system\.local\backups\ten-file.dump
 ```
 
-Backup dùng `pg_dump -Fc` trong container rồi chép nhị phân ra `.local/backups`, tránh pipeline văn bản PowerShell. Lệnh kiểm tra restore tạo database `halora_restore_<uuid>` riêng, phục hồi và kiểm tra lịch sử migration rồi xóa đúng database thử đó. Không thay thế database ứng dụng.
+Backup dùng `pg_dump -Fc` trong container rồi chép nhị phân ra `.local/backups`, tránh pipeline văn bản PowerShell. Lệnh kiểm tra restore tạo database `halora_restore_<uuid>` riêng, phục hồi và kiểm tra baseline schema rồi xóa đúng database thử đó. Không thay thế database ứng dụng.
 
 Phục hồi vận hành: dừng API/web, tạo database mới với tên do người vận hành chọn, chép backup bằng `docker compose cp`, chạy `pg_restore --exit-on-error --no-owner -U <user> -d <database-mới> /tmp/<file.dump>`, kiểm tra số liệu rồi đổi `POSTGRES_DB` cho API/migrate sang database mới. Giữ database cũ để quay lại. Sao lưu `.env` bằng kênh bảo mật riêng và sao lưu ảnh cùng thời điểm:
 

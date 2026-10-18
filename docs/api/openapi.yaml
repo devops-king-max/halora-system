@@ -511,6 +511,13 @@ paths:
       tags: [Storefront]
       summary: Get public product details by ID
       parameters:
+        - name: quantity
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
         - name: id
           in: path
           required: true
@@ -753,6 +760,28 @@ paths:
       responses:
         '204':
           description: Cart item removed
+
+  /me/cart/quote:
+    post:
+      tags: [Checkout]
+      summary: Calculate cart pricing without reserving uses or requiring an address
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartQuoteInput'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartQuoteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
 
   /me/checkout/quote:
     post:
@@ -4602,6 +4631,18 @@ components:
       type: object
       required: [id, productId, sku, name, color, volumeMl, weightGrams, salePrice, stockQuantity, status]
       properties:
+        discountedPrice:
+          $ref: '#/components/schemas/Money'
+        productDiscountAmount:
+          $ref: '#/components/schemas/Money'
+        lineTotal:
+          $ref: '#/components/schemas/Money'
+        discountPercent:
+          type: string
+          description: Effective discount percentage rounded down to two decimal places.
+        promotionName:
+          type: string
+          nullable: true
         id:
           $ref: '#/components/schemas/UUID'
         productId:
@@ -4630,6 +4671,18 @@ components:
       type: object
       required: [id, code, name, slug, categoryId, categoryName, brandId, brandName, thumbnailUrl, priceFrom, isFeatured]
       properties:
+        discountPercent:
+          type: string
+          description: Effective discount of the lowest discounted-price variant, truncated to two decimals.
+        originalPriceFrom:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+          description: Original unit price of the variant with the lowest discounted unit price.
+        discountedPriceFrom:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
         id:
           $ref: '#/components/schemas/UUID'
         code:
@@ -5094,6 +5147,39 @@ components:
           type: string
         note:
           type: string
+
+    CartQuoteInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutItemInput'
+        voucherCode:
+          type: string
+
+    CartQuote:
+      type: object
+      required: [items, amounts, discounts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotedOrderItem'
+        amounts:
+          $ref: '#/components/schemas/OrderAmounts'
+        discounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppliedDiscount'
+
+    CartQuoteResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CartQuote'
 
     CheckoutQuoteInput:
       allOf:
@@ -5943,6 +6029,15 @@ components:
         - type: object
           required: [code, name, description, startsAt, endsAt, status, hasUsage, type, hasConditions]
           properties:
+            committedUses:
+              type: integer
+              description: Pending holds and consumed orders, excluding cancelled orders.
+            maxUses:
+              type: integer
+              nullable: true
+              minimum: 0
+              maximum: 2147483647
+              description: Total distinct non-cancelled orders; null unlimited, zero disabled.
             type:
               $ref: '#/components/schemas/PromotionType'
             hasConditions:
@@ -5967,6 +6062,12 @@ components:
       type: object
       required: [name, description, startsAt, endsAt, status, type]
       properties:
+        maxUses:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 2147483647
+          description: Total distinct non-cancelled orders; null unlimited, zero disabled.
         type:
           $ref: '#/components/schemas/PromotionType'
         name:
@@ -6005,6 +6106,15 @@ components:
         - type: object
           required: [code, hasUsage, promotionId, productId, variantId, discountPercent, minQuantity, maxDiscountAmount]
           properties:
+            discountType:
+              type: string
+              enum: [PERCENT, FIXED]
+              description: Defaults to PERCENT for existing clients.
+            discountAmount:
+              type: string
+              pattern: '^[0-9]{1,18}$'
+              nullable: true
+              description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
             code:
               type: string
             hasUsage:
@@ -6035,6 +6145,15 @@ components:
         - minQuantity
         - maxDiscountAmount
       properties:
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          description: Defaults to PERCENT for existing clients.
+        discountAmount:
+          type: string
+          pattern: '^[0-9]{1,18}$'
+          nullable: true
+          description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
         productId:
           $ref: '#/components/schemas/UUID'
         variantId:
@@ -6076,6 +6195,15 @@ components:
         - type: object
           required: [code, hasUsage, promotionId, minOrderAmount, discountPercent, maxDiscountAmount]
           properties:
+            discountType:
+              type: string
+              enum: [PERCENT, FIXED]
+              description: Defaults to PERCENT for existing clients.
+            discountAmount:
+              type: string
+              pattern: '^[0-9]{1,18}$'
+              nullable: true
+              description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
             code:
               type: string
             hasUsage:
@@ -6098,6 +6226,15 @@ components:
         - discountPercent
         - maxDiscountAmount
       properties:
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          description: Defaults to PERCENT for existing clients.
+        discountAmount:
+          type: string
+          pattern: '^[0-9]{1,18}$'
+          nullable: true
+          description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
         minOrderAmount:
           $ref: '#/components/schemas/Money'
         discountPercent:
@@ -6131,6 +6268,15 @@ components:
         - type: object
           required: [hasUsage, promotionId, code, discountPercent, minOrderAmount, maxDiscountAmount, maxUses, usedCount, reservedCount, perCustomerLimit, status]
           properties:
+            discountType:
+              type: string
+              enum: [PERCENT, FIXED]
+              description: Defaults to PERCENT for existing clients.
+            discountAmount:
+              type: string
+              pattern: '^[0-9]{1,18}$'
+              nullable: true
+              description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
             hasUsage:
               type: boolean
             promotionId:
@@ -6168,6 +6314,15 @@ components:
         - perCustomerLimit
         - status
       properties:
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          description: Defaults to PERCENT for existing clients.
+        discountAmount:
+          type: string
+          pattern: '^[0-9]{1,18}$'
+          nullable: true
+          description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
         code:
           type: string
           pattern: ^VC[0-9]{2,}$
