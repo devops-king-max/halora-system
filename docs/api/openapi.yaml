@@ -670,6 +670,7 @@ paths:
     post:
       tags: [Cart]
       summary: Add item to cart
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       requestBody:
@@ -692,6 +693,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CartResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+
     delete:
       tags: [Cart]
       summary: Clear entire cart
@@ -711,6 +716,7 @@ paths:
     patch:
       tags: [Cart]
       summary: Update cart item quantity
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -765,6 +771,7 @@ paths:
     post:
       tags: [Checkout]
       summary: Calculate cart pricing without reserving uses or requiring an address
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       requestBody:
@@ -782,11 +789,15 @@ paths:
                 $ref: '#/components/schemas/CartQuoteResponse'
         '400':
           $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
 
   /me/checkout/quote:
     post:
       tags: [Checkout]
       summary: Generate checkout pricing quote
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       requestBody:
@@ -804,11 +815,15 @@ paths:
                 $ref: '#/components/schemas/CheckoutQuoteResponse'
         '400':
           $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
 
   /me/orders:
     post:
       tags: [Orders]
       summary: Place order with checkout quote
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -881,6 +896,7 @@ paths:
     patch:
       tags: [Orders]
       summary: Update pending order (while PENDING_CONFIRMATION)
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -1245,6 +1261,10 @@ paths:
     post:
       tags: [Admin Products]
       summary: Admin create product
+      description: >-
+        Supply initialVariant for a product without variant choices. Creates one SKU named
+        after the product, its price and zero inventory balance in the same transaction.
+        Omit initialVariant to configure multiple variants later. No stock is added by this operation.
       security:
         - bearerAuth: []
       requestBody:
@@ -1252,7 +1272,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ProductInput'
+              $ref: '#/components/schemas/ProductCreateInput'
       responses:
         '201':
           description: Operation result
@@ -1380,6 +1400,12 @@ paths:
             $ref: '#/components/schemas/UUID'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [sku, name, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -1742,6 +1768,12 @@ paths:
             $ref: '#/components/schemas/UUID'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [orderCode, totalAmount, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -1917,6 +1949,47 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
 
   /admin/accounts:
+    post:
+      tags: [Admin Accounts]
+      summary: Staff provisions customer accounts and administrators provision staff accounts
+      description: >-
+        Any authenticated active STAFF employee may provision CUSTOMER accounts, including
+        staff without assigned roles. Only ADMIN may provision STAFF accounts (new profiles
+        or existing employees). This operation does not grant account-list, employee-list,
+        account-status or role-management access. Creates an ACTIVE account and profile
+        atomically. CUSTOMER requires fullName and phone, creates a cart,
+        and rejects employeeId, position and roleIds. STAFF either supplies employeeId for an
+        active employee without an account, or fullName and phone for a new employee.
+        Employee roles come from roleIds. Optional deprecated position is accepted only for
+        legacy clients; omission stores an empty legacy field and never infers or grants roles.
+        Existing employee profiles are preserved; profile fields must be omitted in that mode.
+        Optional roleIds contains only staff roles. When supplied it sets the employee roles;
+        omission preserves existing employee roles or leaves a new employee without roles.
+        Existing accounts and passwords are never replaced. Duplicate usernames/emails within
+        a realm or simultaneous provisioning of the same employee are rejected.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountInput'
+      responses:
+        '201':
+          description: Created account without passwords or password hashes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
     get:
       tags: [Admin Accounts]
       summary: Admin list accounts
@@ -1938,7 +2011,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [username, email, createdAt]
+            enum: [username, email, code, createdAt]
         - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
@@ -2179,6 +2252,12 @@ paths:
             $ref: '#/components/schemas/UUID'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [sku, productName, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -2313,6 +2392,10 @@ paths:
     post:
       tags: [Admin Goods Receipts]
       summary: Create goods receipt draft
+      description: >-
+        Supplier must be active and each SKU must have an active supply link to that supplier.
+        Invalid supplier or missing/disabled supply links return 400 VALIDATION_ERROR with
+        fieldErrors on supplierId or items.{index}.variantId. No document or stock is changed on failure.
       security:
         - bearerAuth: []
       requestBody:
@@ -2328,6 +2411,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GoodsReceiptDetailResponse'
+
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
 
   /admin/goods-receipts/{id}:
     get:
@@ -2351,6 +2437,7 @@ paths:
     patch:
       tags: [Admin Goods Receipts]
       summary: Update draft goods receipt
+      description: Validates active supplier and supply links as on create; invalid input returns 400 with fieldErrors and preserves the draft.
       security:
         - bearerAuth: []
       parameters:
@@ -2543,6 +2630,12 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/ISODateTime'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [adjustmentCode, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -3175,6 +3268,7 @@ paths:
     post:
       tags: [Admin Orders]
       summary: Confirm order and deduct stock
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -3940,6 +4034,7 @@ components:
         type: string
     SortOrderQuery:
       name: sortOrder
+      description: Business code and SKU fields sort by prefix and numeric sequence before pagination (SP99 precedes SP100 in ascending order).
       in: query
       schema:
         type: string
@@ -4437,6 +4532,28 @@ components:
         status:
           $ref: '#/components/schemas/ActiveStatus'
 
+    ProductCreateInput:
+      allOf:
+        - $ref: '#/components/schemas/ProductInput'
+        - type: object
+          properties:
+            initialVariant:
+              type: object
+              required: [salePrice]
+              properties:
+                salePrice:
+                  $ref: '#/components/schemas/Money'
+                referenceCostPrice:
+                  type: string
+                  pattern: '^[0-9]+$'
+                  maxLength: 18
+                  nullable: true
+                lowStockThreshold:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: Defaults to 5 when omitted.
+
     ProductResponse:
       type: object
       required: [data]
@@ -4629,7 +4746,7 @@ components:
     # Public Storefront Models
     PublicProductVariant:
       type: object
-      required: [id, productId, sku, name, color, volumeMl, weightGrams, salePrice, stockQuantity, status]
+      required: [id, productId, sku, name, color, volumeMl, weightGrams, salePrice, stockQuantity, availableQuantity, status]
       properties:
         discountedPrice:
           $ref: '#/components/schemas/Money'
@@ -4662,6 +4779,10 @@ components:
           nullable: true
         salePrice:
           $ref: '#/components/schemas/Money'
+        availableQuantity:
+          type: integer
+          minimum: 0
+          description: Maximum purchasable quantity, max(0, stockQuantity minus the SKU lowStockThreshold).
         stockQuantity:
           type: integer
         status:
@@ -4884,7 +5005,7 @@ components:
 
     EmployeeInput:
       type: object
-      required: [fullName, phone, email, position, status]
+      required: [fullName, phone, email, status]
       properties:
         fullName:
           type: string
@@ -4895,6 +5016,8 @@ components:
           format: email
         position:
           type: string
+          deprecated: true
+          description: Legacy metadata only. Omit in new clients; assigned employee roles are maintained separately.
         status:
           $ref: '#/components/schemas/ActiveStatus'
 
@@ -4983,6 +5106,40 @@ components:
         version:
           type: integer
 
+    CreateAccountInput:
+      type: object
+      description: Conditional profile requirements are described on POST /admin/accounts. CUSTOMER never accepts staff fields; STAFF links employeeId or creates a new profile.
+      required: [realm, username, email, password]
+      properties:
+        realm:
+          $ref: '#/components/schemas/AccountRealm'
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+        fullName:
+          type: string
+        phone:
+          type: string
+        position:
+          type: string
+          deprecated: true
+          description: Legacy staff metadata only. Omit in new clients; use roleIds for employee roles.
+        employeeId:
+          $ref: '#/components/schemas/UUID'
+        roleIds:
+          type: array
+          uniqueItems: true
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/UUID'
+
     AccountStatusUpdateInput:
       type: object
       required: [status, version]
@@ -5068,7 +5225,7 @@ components:
     # Cart
     CartItem:
       type: object
-      required: [id, productId, variantId, productName, variantName, sku, thumbnailUrl, quantity, unitPrice, lineSubtotal, stockQuantity, isAvailable]
+      required: [id, productId, variantId, productName, variantName, sku, thumbnailUrl, quantity, unitPrice, lineSubtotal, stockQuantity, availableQuantity, isAvailable]
       properties:
         id:
           $ref: '#/components/schemas/UUID'
@@ -5091,6 +5248,10 @@ components:
           $ref: '#/components/schemas/Money'
         lineSubtotal:
           $ref: '#/components/schemas/Money'
+        availableQuantity:
+          type: integer
+          minimum: 0
+          description: Maximum purchasable quantity, max(0, stockQuantity minus the SKU lowStockThreshold).
         stockQuantity:
           type: integer
         isAvailable:
@@ -5836,16 +5997,15 @@ components:
 
     GoodsReceiptItemInput:
       type: object
-      required: [variantId, quantity, unitCost]
+      description: The server snapshots unitCost from the active supplier/SKU quotedCostPrice on draft creation or update. Posting preserves the saved price. Client-supplied unitCost is not accepted.
+      additionalProperties: false
+      required: [variantId, quantity]
       properties:
         variantId:
           $ref: '#/components/schemas/UUID'
         quantity:
           type: integer
           minimum: 1
-        unitCost:
-          $ref: '#/components/schemas/Money'
-
     GoodsReceiptInput:
       type: object
       required: [supplierId, receivedAt, items]

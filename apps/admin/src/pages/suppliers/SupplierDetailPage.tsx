@@ -26,6 +26,7 @@ import {
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { vndRule, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -64,7 +65,7 @@ export const SupplierDetailPage: React.FC = () => {
     refetch: refetchVariants,
   } = useQuery({
     queryKey: ["admin", "suppliers", id, "variants"],
-    queryFn: () => apiClient.suppliers.listVariants(id!),
+    queryFn: () => apiClient.suppliers.listVariants(id!, { sortBy: "sku", sortOrder: "asc" }),
     enabled: !!id,
   });
 
@@ -83,6 +84,7 @@ export const SupplierDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "suppliers", id, "variants"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -102,6 +104,7 @@ export const SupplierDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "suppliers", id, "variants"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -343,7 +346,7 @@ export const SupplierDetailPage: React.FC = () => {
           <Form.Item
             name="quotedCostPrice"
             label="Giá vốn báo giá (VND)"
-            rules={[{ required: true, message: "Vui lòng nhập giá vốn báo giá" }]}
+            rules={[{ required: true, message: "Vui lòng nhập giá vốn báo giá" }, vndRule]}
           >
             <Input placeholder="Ví dụ: 180000" addonAfter="₫" />
           </Form.Item>

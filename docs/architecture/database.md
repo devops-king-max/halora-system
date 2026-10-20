@@ -2,6 +2,14 @@
 
 PostgreSQL 18, một kho, tồn theo biến thể/SKU. Cấu trúc chính thức chỉ nằm trong `database/schema.sql`, dùng để cài trên database trống. Không chứa dữ liệu kinh doanh hoặc mật khẩu mặc định.
 
+## ERD đầy đủ
+
+File [halora-erd.mmd](halora-erd.mmd) chứa một khối `erDiagram` thuần, có thể sao chép toàn bộ vào Mermaid. Bao gồm 45 bảng, 420 cột và 74 khóa ngoại vật lý, kể cả khóa ghép và bảng hỗ trợ; không đưa 19 view API vào ERD vì chúng là dữ liệu suy ra.
+
+PK/FK thể hiện khóa chính/ngoại; UK chỉ đánh dấu unique một cột. Chú thích UQ(a, b) là một khóa unique ghép, không có nghĩa từng cột đều unique riêng. Các unique index trên biểu thức/điều kiện nằm trong schema.sql. Quan hệ được suy ra từ nullability, PK và unique; sổ promotion_usage còn áp dụng CHECK XOR và UNIQUE NULLS NOT DISTINCT nên mỗi điều kiện có tối đa một dòng lịch sử lần dùng đầu. Liên kết đa hình source_type/source_id không có FK vật lý nên không tự thêm quan hệ giả.
+
+Đã kiểm tra bộ phân tích và render thực tế bằng Mermaid 12.2.0 trên Chrome; mô hình sau parse có đúng 45 entity, 420 thuộc tính và 74 quan hệ. Sơ đồ đầy đủ có kích thước lớn, cần phóng to khi xem. Khối dưới đây là bản quan hệ chính rút gọn.
+
 ## Quan hệ chính
 
 ```mermaid
@@ -89,6 +97,10 @@ erDiagram
 | audit_logs, idempotency_keys | Truy vết thao tác; lưu kết quả giao dịch để retry cùng khóa không làm lại |
 
 Các view `api_*` tổng hợp cấu trúc trả cho API, loại bỏ hash/token và giữ tiền dạng chuỗi. Báo cáo dựa trên bảng gốc để kiểm soát thời điểm ghi nhận và tránh nhân đôi tổng khi join dòng hàng.
+
+Form biến thể quản trị chuẩn hóa `color`, `volumeMl`, `weightGrams`, `referenceCostPrice` bị bỏ trống thành `null` khi tạo/sửa, đúng các trường nullable nhưng bắt buộc hiện diện trong `VariantInput`. SKU trống được bỏ khỏi request để backend cấp mã; tiền giữ dạng chuỗi số nguyên VND, giá vốn `0` khác `null`. Không thay hợp đồng OpenAPI, cấu trúc database hoặc quy trình cập nhật tồn kho.
+
+Quy tắc này cũng áp dụng cho mô tả loại sản phẩm/thương hiệu và mô tả/thành phần/công dụng sản phẩm: form gửi rõ `null`, tránh mất trường nullable bắt buộc khi JSON bỏ qua `undefined`. `apps/admin/src/utils/form.ts` dùng chung việc chuẩn hóa văn bản trống, kiểm tra tiền VND và ánh xạ lỗi API vào trường form, bao gồm tên trường mảng. Trường tùy chọn không nullable như ghi chú phiếu nhập/thanh toán được bỏ khỏi request khi trống; ghi chú hóa đơn khi sửa dùng chuỗi rỗng theo hợp đồng hiện tại. Chi tiết toàn bộ form: [admin-form-validation.md](../handoff/admin-form-validation.md).
 
 ## Migration và vận hành
 

@@ -1,6 +1,7 @@
 import type { CartQuote, CartQuoteInput } from './types.js';
 import type {
   Account,
+  CreateAccountInput,
   AccountProfile,
   AccountProfileUpdateInput,
   AccountRealm,
@@ -64,6 +65,7 @@ import type {
   ProductImage,
   ProductImageInput,
   ProductInput,
+  ProductCreateInput,
   ProductPromotionRule,
   ProductPromotionRuleInput,
   ProductVariant,
@@ -654,7 +656,7 @@ export class HaloraApiClient {
     getAdmin: (id: UUID) =>
       this.request<ApiResponse<Product>>(`/admin/products/${id}`, { method: "GET" }).then((r) => r.data),
 
-    createAdmin: (input: ProductInput) =>
+    createAdmin: (input: ProductCreateInput) =>
       this.request<ApiResponse<Product>>("/admin/products", {
         method: "POST",
         body: input,
@@ -764,6 +766,7 @@ export class HaloraApiClient {
     getCart: () =>
       this.request<ApiResponse<Cart>>("/me/cart", { method: "GET" }).then((r) => r.data),
 
+    /** Rejects cumulative cart quantities above availableQuantity with INSUFFICIENT_STOCK. */
     addItem: (variantId: UUID, quantity: number) =>
       this.request<ApiResponse<Cart>>("/me/cart/items", {
         method: "POST",
@@ -1011,12 +1014,14 @@ export class HaloraApiClient {
         (r) => r.data
       ),
 
+    /** Active supplier/SKU links provide unitCost on save; inputs only contain variantId and quantity. */
     createAdmin: (input: GoodsReceiptInput) =>
       this.request<ApiResponse<GoodsReceiptDetail>>("/admin/goods-receipts", {
         method: "POST",
         body: input,
       }).then((r) => r.data),
 
+    /** Saving a draft snapshots the current supplier quote; posting preserves that snapshot. */
     updateAdmin: (id: UUID, input: GoodsReceiptInput & { version: number }) =>
       this.request<ApiResponse<GoodsReceiptDetail>>(`/admin/goods-receipts/${id}`, {
         method: "PATCH",
@@ -1255,6 +1260,9 @@ export class HaloraApiClient {
 
   // ================= ADMIN ACCOUNTS =================
   public readonly accounts = {
+    /** Any active staff may create CUSTOMER accounts; STAFF accounts require ADMIN. */
+    createAdmin: (input: CreateAccountInput) =>
+      this.request<ApiResponse<Account>>("/admin/accounts", { method: "POST", body: input }).then(r => r.data),
     listAdmin: (query?: ListQuery & { realm?: string; status?: string }) =>
       this.request<PaginatedResponse<Account>>("/admin/accounts", {
         method: "GET",

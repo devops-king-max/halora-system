@@ -1,3 +1,4 @@
+import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
   Typography,
@@ -71,6 +72,7 @@ export const EmployeeDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "employees", id] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, accountForm);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -168,9 +170,6 @@ export const EmployeeDetailPage: React.FC = () => {
               </Descriptions.Item>
               <Descriptions.Item label="Họ và tên">
                 <Text strong>{employee.fullName}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Vị trí / Chức vụ">
-                {employee.position}
               </Descriptions.Item>
               <Descriptions.Item label="Số điện thoại">
                 {employee.phone}

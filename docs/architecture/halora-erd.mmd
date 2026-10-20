@@ -1,0 +1,716 @@
+erDiagram
+    %% Halora physical ERD - generated from database/schema.sql.
+    %% 45 tables, 420 columns, 74 physical foreign keys; API views are excluded.
+    %% PK = primary key; FK = foreign key; UK = single-column unique key.
+    %% UQ(a, b) in a column comment means one composite unique constraint.
+    %% Expression/partial unique indexes are defined in schema.sql, not marked UK here.
+    %% A foreign key does not require a parent to have child rows.
+    %% Polymorphic source_type/source_id references have no physical FK and are not drawn.
+    %% promotion_usage uses XOR plus UNIQUE NULLS NOT DISTINCT: at most one usage row per rule.
+    %% Generated constant promotion_type values are non-null by construction.
+    %% Solid relationship: all FK columns belong to the child PK; otherwise dotted.
+
+    accounts {
+        uuid id PK "NOT NULL; UQ(id, realm)"
+        text realm "NOT NULL; UQ(id, realm)"
+        text username "NOT NULL"
+        text email "NOT NULL"
+        text password_hash "NOT NULL"
+        text status "NOT NULL"
+        integer auth_version "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        text code UK "NOT NULL"
+    }
+
+    audit_logs {
+        uuid id PK "NOT NULL"
+        uuid account_id FK "NULL"
+        uuid employee_id FK "NULL"
+        text performed_by_name "NULL"
+        text action "NOT NULL"
+        text entity_type "NOT NULL"
+        uuid entity_id "NULL"
+        text request_id "NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    auth_sessions {
+        uuid id PK "NOT NULL"
+        uuid account_id FK "NOT NULL"
+        text refresh_token_hash UK "NOT NULL"
+        text previous_token_hash "NULL"
+        timestamp_with_time_zone expires_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone revoked_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    banners {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text title "NOT NULL"
+        text subtitle "NULL"
+        uuid media_id FK "NOT NULL"
+        text link_url "NULL"
+        integer sort_order "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    brands {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text description "NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        uuid thumbnail_media_id FK "NULL"
+    }
+
+    business_code_counters {
+        text prefix PK "NOT NULL"
+        bigint last_value "NOT NULL"
+    }
+
+    cart_items {
+        uuid id PK "NOT NULL"
+        uuid cart_id FK "NOT NULL; UQ(cart_id, variant_id)"
+        uuid product_id FK "NOT NULL"
+        uuid variant_id FK "NOT NULL; UQ(cart_id, variant_id)"
+        integer quantity "NOT NULL"
+    }
+
+    carts {
+        uuid id PK "NOT NULL"
+        uuid customer_id FK, UK "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    categories {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text description "NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    customer_addresses {
+        uuid id PK "NOT NULL"
+        uuid customer_id FK "NOT NULL"
+        text recipient_name "NOT NULL"
+        text recipient_phone "NOT NULL"
+        text address_line "NOT NULL"
+        text province_name "NOT NULL"
+        text ward_name "NOT NULL"
+        boolean is_default "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    customers {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        uuid account_id FK, UK "NOT NULL"
+        text account_realm FK "NOT NULL"
+        text full_name "NOT NULL"
+        text phone "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    employee_roles {
+        uuid employee_id PK, FK "NOT NULL"
+        uuid role_id PK, FK "NOT NULL"
+    }
+
+    employees {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        uuid account_id FK, UK "NULL"
+        text account_realm FK "NOT NULL"
+        text full_name "NOT NULL"
+        text phone "NOT NULL"
+        text email "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    goods_receipt_items {
+        uuid id PK "NOT NULL"
+        uuid receipt_id FK "NOT NULL; UQ(receipt_id, variant_id)"
+        uuid supplier_id FK "NOT NULL"
+        uuid product_id FK "NOT NULL"
+        uuid variant_id FK "NOT NULL; UQ(receipt_id, variant_id)"
+        text product_name "NOT NULL"
+        text variant_name "NOT NULL"
+        text sku "NOT NULL"
+        integer quantity "NOT NULL"
+        money_vnd unit_cost "NOT NULL"
+        money_vnd line_total "NOT NULL"
+    }
+
+    goods_receipts {
+        uuid id PK "NOT NULL; UQ(id, supplier_id)"
+        text receipt_code UK "NOT NULL"
+        uuid supplier_id FK "NOT NULL; UQ(id, supplier_id)"
+        text supplier_name "NOT NULL"
+        uuid employee_id FK "NOT NULL"
+        text employee_name "NOT NULL"
+        timestamp_with_time_zone received_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone posted_at "NULL; timestamp with time zone"
+        text status "NOT NULL"
+        text note "NULL"
+        money_vnd total_amount "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    idempotency_keys {
+        uuid account_id PK, FK "NOT NULL"
+        uuid key PK "NOT NULL"
+        text fingerprint "NOT NULL"
+        jsonb response_body "NOT NULL"
+        integer status_code "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    inventory_adjustment_items {
+        uuid id PK "NOT NULL"
+        uuid adjustment_id FK "NOT NULL; UQ(adjustment_id, variant_id)"
+        uuid variant_id FK "NOT NULL; UQ(adjustment_id, variant_id)"
+        text product_name "NOT NULL"
+        text variant_name "NOT NULL"
+        text sku "NOT NULL"
+        integer quantity_delta "NOT NULL"
+    }
+
+    inventory_adjustments {
+        uuid id PK "NOT NULL"
+        text adjustment_code UK "NOT NULL"
+        uuid employee_id FK "NOT NULL"
+        text employee_name "NOT NULL"
+        text reason "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone posted_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    inventory_balances {
+        uuid variant_id PK, FK "NOT NULL"
+        integer stock_quantity "NOT NULL"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+
+    invoice_items {
+        uuid id PK "NOT NULL"
+        uuid invoice_id FK "NOT NULL; UQ(invoice_id, variant_id)"
+        uuid product_id FK "NOT NULL"
+        uuid variant_id FK "NOT NULL; UQ(invoice_id, variant_id)"
+        text product_name "NOT NULL"
+        text variant_name "NOT NULL"
+        text sku "NOT NULL"
+        integer quantity "NOT NULL"
+        money_vnd unit_price "NOT NULL"
+        money_vnd line_total "NOT NULL"
+    }
+
+    invoices {
+        uuid id PK "NOT NULL"
+        text invoice_code UK "NOT NULL"
+        uuid order_id FK, UK "NOT NULL"
+        text order_code "NOT NULL"
+        uuid employee_id FK "NOT NULL"
+        text employee_name "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone issued_at "NULL; timestamp with time zone"
+        text note "NULL"
+        money_vnd total_amount "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    media_assets {
+        uuid id PK "NOT NULL"
+        text url "NOT NULL"
+        text storage_name UK "NOT NULL"
+        text mime_type "NOT NULL"
+        integer size "NOT NULL"
+        text original_name "NOT NULL"
+        uuid account_id FK "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    order_discounts {
+        uuid id PK "NOT NULL"
+        uuid order_id FK "NOT NULL"
+        text scope "NOT NULL"
+        uuid promotion_id FK "NOT NULL"
+        text promotion_name "NOT NULL"
+        uuid variant_id FK "NULL"
+        uuid product_rule_id FK "NULL"
+        uuid order_rule_id FK "NULL"
+        uuid voucher_id FK "NULL"
+        text voucher_code "NULL"
+        money_vnd amount "NOT NULL"
+    }
+
+    order_items {
+        uuid id PK "NOT NULL"
+        uuid order_id FK "NOT NULL; UQ(order_id, variant_id)"
+        uuid product_id FK "NOT NULL"
+        uuid variant_id FK "NOT NULL; UQ(order_id, variant_id)"
+        text product_name "NOT NULL"
+        text variant_name "NOT NULL"
+        text sku "NOT NULL"
+        text thumbnail_url "NULL"
+        integer quantity "NOT NULL"
+        money_vnd unit_price "NOT NULL"
+        money_vnd line_subtotal "NOT NULL"
+        money_vnd product_discount_amount "NOT NULL"
+        money_vnd line_total "NOT NULL"
+        uuid product_promotion_rule_id FK "NULL"
+    }
+
+    order_promotion_rules {
+        uuid id PK "NOT NULL"
+        uuid promotion_id FK "NOT NULL"
+        money_vnd min_order_amount "NOT NULL"
+        discount_percent discount_percent "NOT NULL"
+        money_vnd max_discount_amount "NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        text code UK "NOT NULL"
+        text promotion_type FK "GENERATED constant"
+        text discount_type "NOT NULL"
+        numeric_18_0 discount_amount "NULL; numeric(18,0)"
+    }
+
+    order_status_history {
+        uuid id PK "NOT NULL"
+        uuid order_id FK "NOT NULL"
+        text from_status "NULL"
+        text to_status "NOT NULL"
+        text note "NULL"
+        uuid account_id FK "NOT NULL"
+        text performed_by_name "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    orders {
+        uuid id PK "NOT NULL"
+        text order_code UK "NOT NULL"
+        uuid customer_id FK "NOT NULL"
+        text customer_name "NOT NULL"
+        text status "NOT NULL"
+        text payment_method "NOT NULL"
+        text recipient_name "NOT NULL"
+        text recipient_phone "NOT NULL"
+        text address_line "NOT NULL"
+        text province_name "NOT NULL"
+        text ward_name "NOT NULL"
+        text note "NULL"
+        money_vnd subtotal_amount "NOT NULL"
+        money_vnd product_discount_amount "NOT NULL"
+        money_vnd order_discount_amount "NOT NULL"
+        money_vnd voucher_discount_amount "NOT NULL"
+        money_vnd shipping_fee "NOT NULL"
+        money_vnd total_amount "NOT NULL"
+        timestamp_with_time_zone confirmed_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone shipped_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone completed_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone cancelled_at "NULL; timestamp with time zone"
+        text cancellation_reason "NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    password_reset_tokens {
+        uuid id PK "NOT NULL"
+        uuid account_id FK "NOT NULL"
+        text token_hash UK "NOT NULL"
+        timestamp_with_time_zone expires_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone used_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    payments {
+        uuid id PK "NOT NULL"
+        uuid order_id FK "NOT NULL"
+        text method "NOT NULL"
+        money_vnd amount "NOT NULL"
+        text status "NOT NULL"
+        text reference "NULL"
+        text note "NULL"
+        timestamp_with_time_zone paid_at "NULL; timestamp with time zone"
+        uuid created_by FK "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+
+    permissions {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text description "NOT NULL"
+    }
+
+    pgmigrations {
+        integer id PK "NOT NULL"
+        character_varying_255 name "NOT NULL; character varying(255)"
+        timestamp_without_time_zone run_on "NOT NULL; timestamp without time zone"
+    }
+
+    product_images {
+        uuid id PK "NOT NULL"
+        uuid product_id FK "NOT NULL"
+        uuid variant_id FK "NULL"
+        uuid media_id FK "NOT NULL"
+        text alt_text "NULL"
+        integer sort_order "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    product_promotion_rules {
+        uuid id PK "NOT NULL"
+        uuid promotion_id FK "NOT NULL"
+        uuid product_id FK "NOT NULL"
+        uuid variant_id FK "NULL"
+        discount_percent discount_percent "NOT NULL"
+        integer min_quantity "NOT NULL"
+        money_vnd max_discount_amount "NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        text code UK "NOT NULL"
+        text promotion_type FK "GENERATED constant"
+        text discount_type "NOT NULL"
+        numeric_18_0 discount_amount "NULL; numeric(18,0)"
+    }
+
+    product_variants {
+        uuid id PK "NOT NULL; UQ(product_id, id)"
+        uuid product_id FK "NOT NULL; UQ(product_id, id)"
+        text sku "NOT NULL"
+        text name "NOT NULL"
+        text color "NULL"
+        double_precision volume_ml "NULL; double precision"
+        double_precision weight_grams "NULL; double precision"
+        money_vnd sale_price "NOT NULL"
+        money_vnd reference_cost_price "NULL"
+        integer low_stock_threshold "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    products {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text slug UK "NOT NULL"
+        uuid category_id FK "NOT NULL"
+        uuid brand_id FK "NOT NULL"
+        text description "NULL"
+        text ingredients "NULL"
+        text benefits "NULL"
+        boolean is_featured "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        uuid thumbnail_media_id FK "NULL"
+    }
+
+    promotion_usage {
+        uuid id PK "NOT NULL"
+        uuid promotion_id FK "NOT NULL"
+        uuid product_rule_id FK "NULL; UQ(product_rule_id, order_rule_id, voucher_id)"
+        uuid order_rule_id FK "NULL; UQ(product_rule_id, order_rule_id, voucher_id)"
+        uuid voucher_id FK "NULL; UQ(product_rule_id, order_rule_id, voucher_id)"
+        uuid first_order_id FK "NOT NULL"
+        timestamp_with_time_zone used_at "NOT NULL; timestamp with time zone"
+    }
+
+    promotions {
+        uuid id PK "NOT NULL; UQ(id, type)"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text description "NULL"
+        timestamp_with_time_zone starts_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone ends_at "NOT NULL; timestamp with time zone"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        text type "NOT NULL; UQ(id, type)"
+        integer max_uses "NULL"
+    }
+
+    refunds {
+        uuid id PK "NOT NULL"
+        uuid order_id FK "NOT NULL"
+        uuid payment_id FK, UK "NOT NULL"
+        money_vnd amount "NOT NULL"
+        text status "NOT NULL"
+        text reference "NULL"
+        text reason "NULL"
+        timestamp_with_time_zone refunded_at "NULL; timestamp with time zone"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+    }
+
+    role_permissions {
+        uuid role_id PK, FK "NOT NULL"
+        uuid permission_id PK, FK "NOT NULL"
+    }
+
+    roles {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text description "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    stock_movements {
+        uuid id PK "NOT NULL"
+        uuid variant_id FK "NOT NULL; UQ(variant_id, source_type, source_id)"
+        text sku "NOT NULL"
+        text type "NOT NULL"
+        integer quantity_delta "NOT NULL"
+        integer quantity_after "NOT NULL"
+        text source_type "NOT NULL; UQ(variant_id, source_type, source_id)"
+        uuid source_id "NOT NULL; UQ(variant_id, source_type, source_id)"
+        uuid account_id FK "NOT NULL"
+        text performed_by_name "NOT NULL"
+        text note "NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    supplier_variants {
+        uuid id PK "NOT NULL"
+        uuid supplier_id FK "NOT NULL; UQ(supplier_id, variant_id)"
+        uuid variant_id FK "NOT NULL; UQ(supplier_id, variant_id)"
+        money_vnd quoted_cost_price "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    suppliers {
+        uuid id PK "NOT NULL"
+        text code UK "NOT NULL"
+        text name "NOT NULL"
+        text contact_name "NOT NULL"
+        text phone "NOT NULL"
+        text email "NOT NULL"
+        text address "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+    }
+
+    voucher_redemptions {
+        uuid id PK "NOT NULL"
+        uuid voucher_id FK "NOT NULL; UQ(voucher_id, order_id)"
+        uuid order_id FK "NOT NULL; UQ(voucher_id, order_id)"
+        uuid customer_id FK "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+    }
+
+    vouchers {
+        uuid id PK "NOT NULL"
+        uuid promotion_id FK "NOT NULL"
+        text code "NOT NULL"
+        discount_percent discount_percent "NOT NULL"
+        money_vnd min_order_amount "NOT NULL"
+        money_vnd max_discount_amount "NULL"
+        integer max_uses "NULL"
+        integer per_customer_limit "NOT NULL"
+        text status "NOT NULL"
+        timestamp_with_time_zone created_at "NOT NULL; timestamp with time zone"
+        timestamp_with_time_zone updated_at "NOT NULL; timestamp with time zone"
+        integer version "NOT NULL"
+        text promotion_type FK "GENERATED constant"
+        text discount_type "NOT NULL"
+        numeric_18_0 discount_amount "NULL; numeric(18,0)"
+    }
+
+    %% Physical foreign keys (including composite constraints).
+    %% audit_logs_account_id_fkey
+    accounts |o..o{ audit_logs : "account_id to id"
+    %% audit_logs_employee_id_fkey
+    employees |o..o{ audit_logs : "employee_id to id"
+    %% auth_sessions_account_id_fkey
+    accounts ||..o{ auth_sessions : "account_id to id"
+    %% banners_media_id_fkey
+    media_assets ||..o{ banners : "media_id to id"
+    %% brands_thumbnail_media_id_fkey
+    media_assets |o..o{ brands : "thumbnail_media_id to id"
+    %% cart_items_cart_id_fkey
+    carts ||..o{ cart_items : "cart_id to id"
+    %% cart_items_product_id_variant_id_fkey
+    product_variants ||..o{ cart_items : "product_id, variant_id to product_id, id"
+    %% carts_customer_id_fkey
+    customers ||..o| carts : "customer_id to id"
+    %% customer_addresses_customer_id_fkey
+    customers ||..o{ customer_addresses : "customer_id to id"
+    %% customers_account_id_account_realm_fkey
+    accounts ||..o| customers : "account_id, account_realm to id, realm"
+    %% employee_roles_employee_id_fkey
+    employees ||--o{ employee_roles : "employee_id to id"
+    %% employee_roles_role_id_fkey
+    roles ||--o{ employee_roles : "role_id to id"
+    %% employees_account_id_account_realm_fkey
+    accounts |o..o| employees : "account_id, account_realm to id, realm"
+    %% goods_receipt_items_receipt_id_supplier_id_fkey
+    goods_receipts ||..o{ goods_receipt_items : "receipt_id, supplier_id to id, supplier_id"
+    %% goods_receipt_items_product_id_variant_id_fkey
+    product_variants ||..o{ goods_receipt_items : "product_id, variant_id to product_id, id"
+    %% goods_receipt_items_supplier_id_variant_id_fkey
+    supplier_variants ||..o{ goods_receipt_items : "supplier_id, variant_id to supplier_id, variant_id"
+    %% goods_receipts_employee_id_fkey
+    employees ||..o{ goods_receipts : "employee_id to id"
+    %% goods_receipts_supplier_id_fkey
+    suppliers ||..o{ goods_receipts : "supplier_id to id"
+    %% idempotency_keys_account_id_fkey
+    accounts ||--o{ idempotency_keys : "account_id to id"
+    %% inventory_adjustment_items_adjustment_id_fkey
+    inventory_adjustments ||..o{ inventory_adjustment_items : "adjustment_id to id"
+    %% inventory_adjustment_items_variant_id_fkey
+    product_variants ||..o{ inventory_adjustment_items : "variant_id to id"
+    %% inventory_adjustments_employee_id_fkey
+    employees ||..o{ inventory_adjustments : "employee_id to id"
+    %% inventory_balances_variant_id_fkey
+    product_variants ||--o| inventory_balances : "variant_id to id"
+    %% invoice_items_invoice_id_fkey
+    invoices ||..o{ invoice_items : "invoice_id to id"
+    %% invoice_items_product_id_variant_id_fkey
+    product_variants ||..o{ invoice_items : "product_id, variant_id to product_id, id"
+    %% invoices_employee_id_fkey
+    employees ||..o{ invoices : "employee_id to id"
+    %% invoices_order_id_fkey
+    orders ||..o| invoices : "order_id to id"
+    %% media_assets_account_id_fkey
+    accounts ||..o{ media_assets : "account_id to id"
+    %% order_discounts_order_id_variant_id_fkey
+    order_items |o..o{ order_discounts : "order_id, variant_id to order_id, variant_id"
+    %% order_discounts_order_rule_id_fkey
+    order_promotion_rules |o..o{ order_discounts : "order_rule_id to id"
+    %% order_discounts_order_id_fkey
+    orders ||..o{ order_discounts : "order_id to id"
+    %% order_discounts_product_rule_id_fkey
+    product_promotion_rules |o..o{ order_discounts : "product_rule_id to id"
+    %% order_discounts_promotion_id_fkey
+    promotions ||..o{ order_discounts : "promotion_id to id"
+    %% order_discounts_voucher_id_fkey
+    vouchers |o..o{ order_discounts : "voucher_id to id"
+    %% order_items_order_id_fkey
+    orders ||..o{ order_items : "order_id to id"
+    %% order_items_product_promotion_rule_id_fkey
+    product_promotion_rules |o..o{ order_items : "product_promotion_rule_id to id"
+    %% order_items_product_id_variant_id_fkey
+    product_variants ||..o{ order_items : "product_id, variant_id to product_id, id"
+    %% order_promotion_rules_promotion_id_fkey
+    promotions ||..o{ order_promotion_rules : "promotion_id to id"
+    %% order_rules_promotion_type_fk
+    promotions ||..o{ order_promotion_rules : "promotion_id, promotion_type to id, type"
+    %% order_status_history_account_id_fkey
+    accounts ||..o{ order_status_history : "account_id to id"
+    %% order_status_history_order_id_fkey
+    orders ||..o{ order_status_history : "order_id to id"
+    %% orders_customer_id_fkey
+    customers ||..o{ orders : "customer_id to id"
+    %% password_reset_tokens_account_id_fkey
+    accounts ||..o{ password_reset_tokens : "account_id to id"
+    %% payments_created_by_fkey
+    accounts ||..o{ payments : "created_by to id"
+    %% payments_order_id_fkey
+    orders ||..o{ payments : "order_id to id"
+    %% product_images_media_id_fkey
+    media_assets ||..o{ product_images : "media_id to id"
+    %% product_images_product_id_variant_id_fkey
+    product_variants |o..o{ product_images : "product_id, variant_id to product_id, id"
+    %% product_images_product_id_fkey
+    products ||..o{ product_images : "product_id to id"
+    %% product_promotion_rules_product_id_variant_id_fkey
+    product_variants |o..o{ product_promotion_rules : "product_id, variant_id to product_id, id"
+    %% product_promotion_rules_product_id_fkey
+    products ||..o{ product_promotion_rules : "product_id to id"
+    %% product_promotion_rules_promotion_id_fkey
+    promotions ||..o{ product_promotion_rules : "promotion_id to id"
+    %% product_rules_promotion_type_fk
+    promotions ||..o{ product_promotion_rules : "promotion_id, promotion_type to id, type"
+    %% product_variants_product_id_fkey
+    products ||..o{ product_variants : "product_id to id"
+    %% products_brand_id_fkey
+    brands ||..o{ products : "brand_id to id"
+    %% products_category_id_fkey
+    categories ||..o{ products : "category_id to id"
+    %% products_thumbnail_media_id_fkey
+    media_assets |o..o{ products : "thumbnail_media_id to id"
+    %% promotion_usage_order_rule_id_fkey
+    order_promotion_rules |o..o| promotion_usage : "order_rule_id to id"
+    %% promotion_usage_first_order_id_fkey
+    orders ||..o{ promotion_usage : "first_order_id to id"
+    %% promotion_usage_product_rule_id_fkey
+    product_promotion_rules |o..o| promotion_usage : "product_rule_id to id"
+    %% promotion_usage_promotion_id_fkey
+    promotions ||..o{ promotion_usage : "promotion_id to id"
+    %% promotion_usage_voucher_id_fkey
+    vouchers |o..o| promotion_usage : "voucher_id to id"
+    %% refunds_order_id_fkey
+    orders ||..o{ refunds : "order_id to id"
+    %% refunds_payment_id_fkey
+    payments ||..o| refunds : "payment_id to id"
+    %% role_permissions_permission_id_fkey
+    permissions ||--o{ role_permissions : "permission_id to id"
+    %% role_permissions_role_id_fkey
+    roles ||--o{ role_permissions : "role_id to id"
+    %% stock_movements_account_id_fkey
+    accounts ||..o{ stock_movements : "account_id to id"
+    %% stock_movements_variant_id_fkey
+    product_variants ||..o{ stock_movements : "variant_id to id"
+    %% supplier_variants_variant_id_fkey
+    product_variants ||..o{ supplier_variants : "variant_id to id"
+    %% supplier_variants_supplier_id_fkey
+    suppliers ||..o{ supplier_variants : "supplier_id to id"
+    %% voucher_redemptions_customer_id_fkey
+    customers ||..o{ voucher_redemptions : "customer_id to id"
+    %% voucher_redemptions_order_id_fkey
+    orders ||..o{ voucher_redemptions : "order_id to id"
+    %% voucher_redemptions_voucher_id_fkey
+    vouchers ||..o{ voucher_redemptions : "voucher_id to id"
+    %% vouchers_promotion_id_fkey
+    promotions ||..o{ vouchers : "promotion_id to id"
+    %% vouchers_promotion_type_fk
+    promotions ||..o{ vouchers : "promotion_id, promotion_type to id, type"

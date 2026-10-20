@@ -4,7 +4,13 @@ Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Q
 
 ---
 
+Quy tắc tồn có thể bán: `availableQuantity = max(0, stockQuantity - lowStockThreshold)` theo SKU. GET /products/:id (variants) và GET /me/cart (items) trả trường mới; stockQuantity vẫn là tồn thực tế. Web khách hàng hiển thị/giới hạn mua theo availableQuantity, báo hết hàng khi bằng 0, chặn giỏ/báo giá/thanh toán vượt mức. Nút giảm số lượng trong giỏ đưa lượng đang vượt mức về giới hạn hiện tại. POST/PATCH giỏ, POST báo giá giỏ/thanh toán, POST/PATCH đơn khách và xác nhận đơn quản trị kiểm tra tại server; quá mức trả 409 INSUFFICIENT_STOCK kèm thông báo lượng tối đa. Cộng thêm giỏ kiểm tra lượng cộng dồn. Đơn chờ không giữ kho, xác nhận kiểm tra lại trước xuất kho. Ví dụ tồn 50/ngưỡng 10: 40 hợp lệ, 41–50 bị từ chối; quản trị vẫn thấy tồn 50.
+
 ## 1. Web Quản trị (`apps/admin`)
+
+Các bảng danh sách gửi `sortOrder=asc`: tài khoản, khách hàng, nhân viên, loại sản phẩm, thương hiệu, sản phẩm, nhà cung cấp, khuyến mãi và banner dùng `sortBy=code`; đơn hàng (kể cả trong chi tiết khách hàng) dùng `orderCode`; hóa đơn dùng `invoiceCode`; phiếu nhập dùng `receiptCode`; phiếu điều chỉnh dùng `adjustmentCode`; tồn kho, biến thể sản phẩm và biến thể cung ứng dùng `sku`. API so sánh tiền tố/phần số trước phân trang, bảo đảm mã 99 đứng trước 100 và khóa phụ UUID ổn định. `ListQuery` trong API client hỗ trợ toàn bộ các request này. Lịch sử biến động kho và các báo cáo giữ cách sắp xếp theo nghiệp vụ hiện hành.
+
+Trường tùy chọn: các trường nullable bắt buộc hiện diện trong request được gửi rõ `null` khi bỏ trống (mô tả loại sản phẩm/thương hiệu; mô tả/thành phần/công dụng sản phẩm; quy cách/giá vốn biến thể). Trường không nullable nhưng tùy chọn như ghi chú phiếu nhập, mã đối soát và ghi chú thanh toán được bỏ khỏi request khi trống. Form sửa gửi giá trị trống tương ứng để xóa thông tin; giữ phân biệt `0`, `false` và `null`. Đối chiếu tất cả form và các ngoại lệ: [admin-form-validation.md](admin-form-validation.md).
 
 Ảnh đại diện trên bảng Sản phẩm/Thương hiệu: `POST /api/v1/admin/media` (multipart `file`) trả MediaAsset; lưu bằng `PUT /api/v1/admin/products/:id/thumbnail` hoặc `PUT /api/v1/admin/brands/:id/thumbnail` với `{ mediaId, version }`. Response là Product/Brand, gồm `thumbnailMediaId`, `thumbnailUrl`; version thuộc bản ghi đích. Form tạo/sửa gửi `thumbnailMediaId` tùy chọn trong input hiện có. Không gửi URL tự nhập. Cột ảnh có preview và nút tải/thay; lưu thành công mới cập nhật danh sách, lỗi 409 yêu cầu đóng/mở để lấy version mới. Upload/lưu lỗi giữ thông báo và không báo thành công giả.
 
@@ -58,10 +64,16 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 ### 1.5. Quản lý Sản phẩm & Biến thể (`/products`, `/products/:id`)
 
+`BusinessCodeSelect` ở chế độ biến thể dùng nhãn `SKU · tên biến thể`, tooltip chứa đủ SKU/biến thể/sản phẩm. Dropdown ghi tên sản phẩm riêng bên dưới, không cắt tên biến thể và tìm theo cả ba thông tin qua `GET /admin/inventory/balances`. Phiếu nhập ghi rõ cột Biến thể / SKU, Số lượng nhập và Giá vốn báo giá (VND) chỉ đọc; nhập nhiều biến thể của cùng sản phẩm bằng nhiều dòng có `variantId` riêng. Không dùng productId làm dòng nhập kho. Dòng request phiếu nhập chỉ gửi variantId/quantity; đơn giá được API lấy từ liên kết nhà cung cấp–SKU.
+
+Form tạo mặc định **Không có biến thể**, hiển thị giá bán bắt buộc, giá vốn tham khảo tùy chọn và ngưỡng cảnh báo. Gửi `ProductCreateInput` với `initialVariant: { salePrice, referenceCostPrice, lowStockThreshold }`; API tạo sản phẩm + một SKU tên/trạng thái theo sản phẩm + số dư 0 trong cùng transaction. Chọn **Có nhiều biến thể** sẽ bỏ `initialVariant` và nhập giá từng biến thể ở trang chi tiết sau. Form sửa thông tin sản phẩm không gửi trường này. Trang chi tiết khi danh sách SKU tải thành công và tổng bằng 0 có **Thiết lập giá bán**; tổng bằng 1 có **Chỉnh sửa giá bán**. Hai thao tác dùng POST/PATCH biến thể, form ẩn tên/quy cách, giữ tên/quy cách của SKU đã có và version khi sửa. Không chỉnh tồn kho. Lỗi tải SKU có thông báo và thử lại, không coi là sản phẩm chưa có giá.
+
+Form tạo/sửa biến thể cho phép bỏ trống màu sắc, dung tích, khối lượng và giá vốn tham khảo; gửi các trường này bằng `null`. SKU trống được bỏ khỏi request để cấp tự động. Tiền nhập bằng chữ số liền (ví dụ `287100`); lỗi định dạng và `fieldErrors` từ API hiển thị tại ô nhập. Giá vốn `0` được giữ nguyên, không chuyển thành `null`.
+
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Danh sách sản phẩm** (`/products`) | Xem danh sách, lọc theo loại SP, thương hiệu, trạng thái | `GET /api/v1/admin/products` | Params: `page, limit, search, categoryId, brandId, status` | `{ data: Product[], meta: PaginationMeta }` | Bảng dữ liệu; liên kết trực tiếp sang trang chi tiết. |
-| **Tạo mới sản phẩm** (`/products`) | Nhập form thông tin cơ bản SP | `POST /api/v1/admin/products` | `{ name, slug, categoryId, brandId, description, ingredients, benefits, isFeatured, status }` | `{ data: Product }` | Điều hướng sang `/products/:id` để tiếp tục quản lý biến thể và hình ảnh. |
+| **Tạo mới sản phẩm** (`/products`) | Nhập thông tin SP và giá khi không có biến thể | `POST /api/v1/admin/products` | `ProductCreateInput`: `{ name, slug, categoryId, brandId, description, ingredients, benefits, isFeatured, status, thumbnailMediaId?, initialVariant? }` | `{ data: Product }` | Tạo kèm SKU khi có initialVariant; điều hướng sang `/products/:id` khi toàn bộ giao dịch thành công. |
 | **Chi tiết sản phẩm** (`/products/:id`) | Xem toàn diện SP, danh sách SKU/biến thể và thư viện ảnh | `GET /api/v1/admin/products/:id`<br/>`GET /api/v1/admin/products/:id/variants`<br/>`GET /api/v1/admin/products/:id/images` | ID sản phẩm trên URL | Thông tin SP, danh sách biến thể với số lượng tồn kho, giá bán, SKU | Tabs chi tiết; không cho phép chỉnh sửa tồn kho trực tiếp trên form này. |
 | **Cập nhật sản phẩm** (`/products/:id`) | Sửa thông tin mô tả, thành phần | `PATCH /api/v1/admin/products/:id` | `{ name, slug, categoryId, brandId, description, ingredients, benefits, isFeatured, status, version }` | `{ data: Product }` | Bảo toàn dữ liệu lịch sử và kiểm tra version. |
 | **Thêm biến thể / SKU** (`/products/:id`) | Thêm màu sắc, dung tích, giá bán, ngưỡng cảnh báo tồn | `POST /api/v1/admin/products/:id/variants` | `{ sku, name, color, volumeMl, weightGrams, salePrice, referenceCostPrice, lowStockThreshold, status }` | `{ data: ProductVariant }` | Tồn kho ban đầu = 0; tồn kho chỉ tăng qua Phiếu nhập hàng hoặc Điều chỉnh kho. |
@@ -82,10 +94,16 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 ### 1.7. Nhân viên, Tài khoản & Phân quyền (`/employees`, `/accounts`, `/roles`)
 
+Vai trò nhân viên dùng `roleIds`, không có trường Vị trí / Chức vụ riêng trên form cấp tài khoản, form hồ sơ, danh sách hoặc chi tiết nhân viên. `position` chỉ còn là dữ liệu legacy, tùy chọn/deprecated trong API tạo/cập nhật hồ sơ và cấp tài khoản; UI không gửi trường này. Phân quyền thực tế vẫn do vai trò đã gán quyết định.
+
+**Form hiện tại tại `/accounts`:** luôn tạo hồ sơ mới cùng tài khoản. Không có ô **Hồ sơ nhân viên** hay bộ chọn nhân viên đã có hồ sơ, không truy vấn danh sách nhân viên trong modal. Chọn loại tài khoản rồi nhập họ tên, điện thoại, thông tin đăng nhập và vai trò nếu là nhân viên; không nhập vị trí/chức vụ riêng. Form STAFF chỉ gửi nhánh `{ fullName, phone, roleIds? }`; nhánh `employeeId` mô tả bên dưới được giữ ở API để tương thích và không dùng trong form này.
+
+Mọi STAFF hoạt động được vào `/accounts` để cấp CUSTOMER; chỉ ADMIN được cấp STAFF. Người không có `accounts.read` thấy màn hình **Cấp tài khoản khách hàng**, không gọi GET danh sách tài khoản/vai trò/nhân viên; modal khóa loại Khách hàng và không có phần chọn nhân viên/vai trò. `/roles` vẫn chặn người không có quyền. `POST /api/v1/admin/accounts` nhận `CreateAccountInput`, trả `{ data: Account }` (201). Chung: `{ realm, username, email, password }`. CUSTOMER thêm `{ fullName, phone }`, không nhận `employeeId`, `position` hoặc `roleIds`; backend tạo cả hồ sơ và giỏ. STAFF thêm `{ fullName, phone, roleIds? }` để tạo hồ sơ mới, hoặc `{ employeeId, roleIds? }` để cấp cho nhân viên hoạt động chưa có tài khoản; cả hai yêu cầu ADMIN ở backend. Nhánh liên kết hồ sơ có sẵn chỉ giữ ở API để tương thích; server khóa và kiểm tra lại khi lưu, form Tài khoản hiện không dùng nhánh này. `roleIds` được gửi thì đặt các vai trò nhân viên đã chọn; bỏ trường thì giữ vai trò có sẵn hoặc để hồ sơ mới chưa gán vai trò. Form không gửi các trường của chế độ khác. Thành công làm mới các query được phép; lỗi giữ form, hiện thông báo và `fieldErrors`. Quyền xem tài khoản/đổi trạng thái/gán vai trò không được mở thêm. Không ghi mật khẩu ra danh sách hoặc tự gửi email.
+
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Danh sách nhân viên** (`/employees`) | Xem danh sách nhân sự | `GET /api/v1/admin/employees` | Params: `page, limit, search, status` | `{ data: Employee[], meta: PaginationMeta }` | Bảng quản lý nhân sự. |
-| **Thêm nhân viên** (`/employees`) | Tạo hồ sơ nhân viên mới | `POST /api/v1/admin/employees` | `{ fullName, phone, email, position, status }` | `{ data: Employee }` | Chuyển đến chi tiết nhân viên để gán vai trò. |
+| **Thêm nhân viên** (`/employees`) | Tạo hồ sơ nhân viên mới | `POST /api/v1/admin/employees` | `{ fullName, phone, email, status }` | `{ data: Employee }` | Chuyển đến chi tiết nhân viên để gán vai trò. |
 | **Chi tiết nhân viên** (`/employees/:id`) | Xem hồ sơ và gán vai trò | `GET /api/v1/admin/employees/:id`<br/>`GET /api/v1/admin/roles` | ID nhân viên | Chi tiết nhân viên, vai trò đã gán, danh sách vai trò hệ thống | Quản lý vai trò nhân viên. |
 | **Cấp tài khoản đăng nhập** (`/employees/:id`) | Tạo tài khoản đăng nhập cho nhân viên | `POST /api/v1/admin/employees/:id/account` | `{ username, email, password }` | `{ data: Account }` | Hiển thị thông tin tài khoản đã tạo. |
 | **Gán vai trò** (`/employees/:id`) | Chọn vai trò (`ADMIN`, `SALES`, `WAREHOUSE`, `ACCOUNTANT`) | `PUT /api/v1/admin/employees/:id/roles` | `{ roleIds: UUID[], version }` | `{ data: Employee }` | Cập nhật vai trò tức thì trên giao diện. |
@@ -98,13 +116,15 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Danh sách nhà cung cấp** (`/suppliers`) | Quản lý đối tác cung ứng mỹ phẩm | `GET /api/v1/admin/suppliers` | Params: `page, limit, search, status` | `{ data: Supplier[], meta: PaginationMeta }` | Bảng thông tin liên hệ NCC. |
-| **Tạo phiếu nhập hàng** (`/goods-receipts`) | Lập phiếu nhập: chọn NCC, thêm dòng SKU, số lượng, đơn giá nhập | `POST /api/v1/admin/goods-receipts` | `{ supplierId, receivedAt, note, items: [{ variantId, quantity, unitCost }] }` | `{ data: GoodsReceiptDetail }` | Phiếu ở trạng thái `DRAFT` (chưa tăng kho). |
+| **Tạo phiếu nhập hàng** (`/goods-receipts`) | Lập phiếu nhập: chọn NCC, thêm dòng SKU và số lượng; giá báo chỉ đọc | `POST /api/v1/admin/goods-receipts` | `{ supplierId, receivedAt, note, items: [{ variantId, quantity }] }` | `{ data: GoodsReceiptDetail }` | Phiếu ở trạng thái `DRAFT` (chưa tăng kho); API chốt unitCost từ quotedCostPrice của đúng NCC–SKU, tính tổng và giữ snapshot khi ghi nhận. |
 | **Chi tiết phiếu nhập** (`/goods-receipts/:id`) | Xem chi tiết mặt hàng nhập | `GET /api/v1/admin/goods-receipts/:id` | ID phiếu nhập | Chi tiết phiếu nhập và trạng thái | Hiển thị nút "Ghi nhận phiếu nhập" nếu đang ở `DRAFT`. |
 | **Ghi nhận phiếu nhập** (`/goods-receipts/:id`) | Xác nhận nhập hàng vào kho | `POST /api/v1/admin/goods-receipts/:id/post` | Header: `Idempotency-Key`<br/>Body: `{ version }` | `{ data: GoodsReceiptDetail }` | **Cộng tồn kho và ghi sổ lịch sử trong cùng transaction** phía backend; chuyển trạng thái sang `POSTED`. Không thể sửa sau khi đã ghi nhận. |
 
 ---
 
 ### 1.9. Quản lý Tồn kho & Kiểm kê (`/inventory`, `/inventory-adjustments`)
+
+Phiếu nhập `/goods-receipts` chọn nhà cung cấp trước, chỉ hiện SKU thuộc liên kết cung ứng ACTIVE từ `GET /admin/suppliers/{supplierId}/variants` (API client, tải đủ trang). BusinessCodeSelect ở chế độ supplierId tìm tên/SKU tại client, cache riêng từng nhà cung cấp. Chưa liên kết hiển thị hướng dẫn và link quản lý cung ứng mở tab mới; **Làm mới SKU** tải lại, giữ các ô đã nhập. Đổi nhà cung cấp xóa SKU đã chọn, giữ số lượng; giá báo đổi theo SKU mới. Không biến lỗi tải API thành danh sách rỗng. POST/PATCH phiếu nhập trả 400 với `supplierId` hoặc `items.{index}.variantId` khi nhà cung cấp/SKU/liên kết không hợp lệ; gắn lỗi tại ô và giữ form, không tạo chứng từ/đổi kho khi thất bại. Request dòng hàng chỉ còn variantId/quantity; response vẫn chứa unitCost và thành tiền đã chốt từ báo giá nhà cung cấp.
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |

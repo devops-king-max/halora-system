@@ -2,7 +2,7 @@ import { publicProductPrices } from '../commerce/promotion-pricing';
 import { Inject, Injectable } from '@nestjs/common';
 import { Database, Row, ident, snake, pagination, pageResult } from '../core/db';
 import { Context, Routes } from '../core/registry';
-import { assert, fail, version } from '../core/errors';
+import { AppError, assert, fail, version } from '../core/errors';
 import { AuthService, hashPassword } from '../auth/auth.service';
 
 interface Resource {
@@ -48,7 +48,7 @@ export class CatalogService {
     if(view==='api_products'||view==='api_public_products') {
       if(c.query.minPrice!==undefined) where.push(`${view==='api_products'?'EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=api_products.id AND v.sale_price>=':'price_from>='}${param(c.query.minPrice)}${view==='api_products'?')':''}`);
       if(c.query.maxPrice!==undefined) where.push(`${view==='api_products'?'EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=api_products.id AND v.sale_price<=':'price_from<='}${param(c.query.maxPrice)}${view==='api_products'?')':''}`);
-      if(c.query.inStock===true) where.push(`EXISTS(SELECT 1 FROM product_variants v JOIN inventory_balances b ON b.variant_id=v.id WHERE v.product_id=${ident(view)}.id AND v.status='ACTIVE' AND b.stock_quantity>0)`);
+      if(c.query.inStock===true) where.push(`EXISTS(SELECT 1 FROM product_variants v JOIN inventory_balances b ON b.variant_id=v.id WHERE v.product_id=${ident(view)}.id AND v.status='ACTIVE' AND b.stock_quantity>v.low_stock_threshold)`);
       if(c.query.search) { /* Product SKU search is included alongside product name. */
         const old=where.findIndex(w=>w.includes('ILIKE'));
         if(old>=0) where[old]=`(${where[old]} OR EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=${ident(view)}.id AND v.sku ILIKE $${initial.length+1}))`;
@@ -58,10 +58,16 @@ export class CatalogService {
     const {page,limit,offset}=pagination(c.query);
     const count=await this.db.one(`SELECT count(*)::integer AS total FROM ${ident(view)}${clause}`,args);
     const sort=snake(String(c.query.sortBy || (view==='api_balances'?'sku':'createdAt')));
-    const allowed=new Set(['id','created_at','updated_at','code','name','full_name','sku','sort_order','sale_price','price_from','stock_quantity','product_name','total_amount','order_code','receipt_code','invoice_code','received_at','issued_at','starts_at','ends_at','username','email']);
+    const allowed=new Set(['id','created_at','updated_at','code','name','full_name','sku','sort_order','sale_price','price_from','stock_quantity','product_name','total_amount','order_code','receipt_code','invoice_code','adjustment_code','received_at','issued_at','starts_at','ends_at','username','email']);
     assert(allowed.has(sort),'VALIDATION_ERROR','Trường sắp xếp không hợp lệ.',400);
     const direction=c.query.sortOrder==='asc'?'ASC':'DESC';
-    const rows=await this.db.query(`SELECT * FROM ${ident(view)}${clause} ORDER BY ${ident(sort)} ${direction}${sort==='id'?'':view==='api_balances'?',variant_id ASC':',id ASC'} LIMIT $${args.length+1} OFFSET $${args.length+2}`,[...args,limit,offset]);
+    // Compare the sequence numerically so SP99 precedes SP100, before pagination.
+    const codeColumns=new Set(['code','sku','order_code','receipt_code','invoice_code','adjustment_code']);
+    const column=ident(sort);
+    const ordering=codeColumns.has(sort)
+      ? `regexp_replace(${column}, '[0-9]+$', '') ${direction},substring(${column} from '[0-9]+$')::numeric ${direction} NULLS LAST,${column} ${direction}`
+      : `${column} ${direction}`;
+    const rows=await this.db.query(`SELECT * FROM ${ident(view)}${clause} ORDER BY ${ordering}${sort==='id'?'':view==='api_balances'?',variant_id ASC':',id ASC'} LIMIT $${args.length+1} OFFSET $${args.length+2}`,[...args,limit,offset]);
     return pageResult(rows,Number(count.total),page,limit);
   }
   private async parent(resource:Resource,c:Context):Promise<void>{
@@ -121,6 +127,7 @@ export class CatalogService {
     let old:Row|undefined;
     if(!create){old=await this.db.one<Row>(`SELECT * FROM ${ident(r.table)} WHERE id=$1 FOR UPDATE`,[c.params.id]);await this.read(r,c);version(old,c.body.version);}
     const data=this.payload(r,c);
+    if(r.table==='employees'&&create&&data.position===undefined)data.position='';
     if(r.table==='promotions'&&data.name!==undefined){data.name=String(data.name).trim();assert(String(data.name).length>0,'VALIDATION_ERROR','Nhập tên chương trình khuyến mãi.',400);}
     if(['brands','products'].includes(r.table)&&data.thumbnailMediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[data.thumbnailMediaId]);
     if(r.table==='banners'&&data.mediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[data.mediaId]);
@@ -134,6 +141,14 @@ export class CatalogService {
     if(r.parent) data[r.parent.column]=c.params[r.parent.param];
     if(r.table==='supplier_variants'&&!create&&old) assert(data.variantId===undefined||data.variantId===old.variantId,'INVALID_STATE','Không thay biến thể của liên kết cung ứng.');
     const saved=create?await this.db.insert(r.table,data):await this.db.update(r.table,c.params.id,data);
+    if(r.table==='products'&&create&&c.body.initialVariant!==undefined){
+      const price=c.body.initialVariant as Row;
+      const variantResource=definitions.find(resource=>resource.table==='product_variants')!;
+      await this.save(variantResource,{...c,params:{productId:String(saved.id)},body:{
+        name:saved.name,color:null,volumeMl:null,weightGrams:null,salePrice:price.salePrice,
+        referenceCostPrice:price.referenceCostPrice??null,lowStockThreshold:price.lowStockThreshold??5,status:saved.status,
+      }},true);
+    }
     if(r.table==='product_variants'&&create) await this.db.query('INSERT INTO inventory_balances(variant_id) VALUES($1)',[saved.id]);
     if(['employees','accounts','customers'].includes(r.table)&&!create&&old&&data.status!==undefined&&old.status!==data.status){
       const accountId=r.table==='accounts'?old.id:old.accountId;
@@ -164,7 +179,48 @@ export class CatalogService {
     await this.db.audit(c.actor,'ASSIGN_ROLES',byAccount?'account':'employee',byAccount?account!.id:employee.id);
     return this.db.one(`SELECT * FROM ${byAccount?'api_accounts':'api_employees'} WHERE id=$1`,[byAccount?account!.id:employee.id]);
   }
+  private async createAccount(c:Context):Promise<Row>{
+    const body=c.body,staff=body.realm==='STAFF';
+    if(staff)await this.auth.guardAdministrator(c.actor);
+    else assert(c.actor.realm==='STAFF'&&c.actor.employeeId,'FORBIDDEN','Chỉ nhân viên được cấp tài khoản khách hàng.',403);
+    const invalid=(field:string,message:string):never=>{throw new AppError(400,'VALIDATION_ERROR',message,{[field]:[message]});};
+    const requiredText=(field:string):string=>{
+      const value=body[field];
+      if(typeof value!=='string'||!value.trim())invalid(field,'Vui lòng nhập đầy đủ thông tin hồ sơ.');
+      return String(value).trim();
+    };
+    if(!staff){
+      if(body.employeeId!==undefined)invalid('employeeId','Tài khoản khách hàng không liên kết hồ sơ nhân viên.');
+      if(body.roleIds!==undefined)invalid('roleIds','Khách hàng luôn có vai trò Khách hàng.');
+      if(body.position!==undefined)invalid('position','Chức vụ chỉ dành cho hồ sơ nhân viên.');
+    }
+    let employee:Row|undefined;
+    if(staff&&body.employeeId){
+      employee=await this.db.one<Row>('SELECT * FROM employees WHERE id=$1 FOR UPDATE',[body.employeeId]);
+      assert(!employee.accountId&&employee.status==='ACTIVE','INVALID_STATE','Nhân viên đã có tài khoản hoặc không hoạt động.');
+      for(const field of ['fullName','phone','position'])if(body[field]!==undefined)invalid(field,'Hồ sơ nhân viên đã có; vui lòng sửa thông tin tại mục Nhân viên.');
+    }
+    const profile=employee?null:{fullName:requiredText('fullName'),phone:requiredText('phone'),...(staff?{position:body.position===undefined?'':requiredText('position')}:{})};
+    const roleIds=staff?(body.roleIds as string[]|undefined)||[]:[];
+    for(const id of [...roleIds].sort()){
+      const role=(await this.db.query('SELECT code FROM roles WHERE id=$1',[id]))[0];
+      if(!role||role.code==='CUSTOMER')invalid('roleIds','Chọn vai trò nhân viên hợp lệ.');
+    }
+    const account=await this.db.insert('accounts',{realm:body.realm,username:String(body.username).trim(),email:String(body.email).trim().toLowerCase(),passwordHash:await hashPassword(body.password)});
+    if(staff){
+      if(employee)await this.db.update('employees',employee.id,{accountId:account.id});
+      else employee=await this.db.insert('employees',{...profile,accountId:account.id,email:account.email});
+      if(body.roleIds!==undefined)await this.db.query('DELETE FROM employee_roles WHERE employee_id=$1',[employee.id]);
+      for(const roleId of [...roleIds].sort())await this.db.insert('employee_roles',{employeeId:employee.id,roleId});
+    }else{
+      const customer=await this.db.insert('customers',{...profile,accountId:account.id});
+      await this.db.insert('carts',{customerId:customer.id});
+    }
+    await this.db.audit(c.actor,'CREATE_ACCOUNT','account',account.id);
+    return this.db.one('SELECT * FROM api_accounts WHERE id=$1',[account.id]);
+  }
   registerRoutes(routes:Routes):void{
+    routes.add('POST','/admin/accounts',{},c=>this.createAccount(c));
     for(const resource of ['products','brands'])routes.add('PUT',`/admin/${resource}/{id}/thumbnail`,{permission:`${resource}.update`},async c=>{
       const row=await this.db.one(`SELECT * FROM ${ident(resource)} WHERE id=$1 FOR UPDATE`,[c.params.id]);version(row,c.body.version);
       if(c.body.mediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[c.body.mediaId]);
@@ -211,7 +267,7 @@ export class CatalogService {
     routes.add('GET','/products/{id}',{public:true},async c=>{
       const p=await this.db.one('SELECT * FROM api_public_products WHERE id=$1',[c.params.id]);
       const info=await this.db.one('SELECT description,ingredients,benefits FROM products WHERE id=$1',[c.params.id]);
-      const variants=await this.db.query("SELECT id,product_id,sku,name,color,volume_ml,weight_grams,sale_price,stock_quantity,status FROM api_variants WHERE product_id=$1 AND status='ACTIVE' ORDER BY created_at,id",[c.params.id]);
+      const variants=await this.db.query("SELECT id,product_id,sku,name,color,volume_ml,weight_grams,sale_price,stock_quantity,GREATEST(stock_quantity-low_stock_threshold,0)::integer AS available_quantity,status FROM api_variants WHERE product_id=$1 AND status='ACTIVE' ORDER BY created_at,id",[c.params.id]);
       const images=await this.db.query('SELECT * FROM api_images WHERE product_id=$1 ORDER BY sort_order,id',[c.params.id]);
       return (await publicProductPrices(this.db,[{...p,...info,variants,images}],Number(c.query.quantity||1)))[0];
     });

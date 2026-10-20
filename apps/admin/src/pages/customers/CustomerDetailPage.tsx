@@ -1,3 +1,4 @@
+import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
   Typography,
@@ -75,7 +76,7 @@ export const CustomerDetailPage: React.FC = () => {
     refetch: refetchOrders,
   } = useQuery({
     queryKey: ["admin", "customers", id, "orders"],
-    queryFn: () => apiClient.customers.listOrdersAdmin(id!),
+    queryFn: () => apiClient.customers.listOrdersAdmin(id!, { sortBy: "orderCode", sortOrder: "asc" }),
     enabled: !!id,
   });
 
@@ -91,6 +92,7 @@ export const CustomerDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "customers", id] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu khách hàng đã bị thay đổi bởi người khác. Vui lòng tải lại.");

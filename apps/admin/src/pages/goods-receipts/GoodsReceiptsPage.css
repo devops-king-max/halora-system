@@ -1,0 +1,30 @@
+.goods-receipt-item-row .ant-form-item-label {
+  white-space: nowrap;
+}
+
+.goods-receipt-item-cost {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.goods-receipt-item-row .ant-select,
+.goods-receipt-item-row .ant-input-number,
+.goods-receipt-item-row .ant-input-group-wrapper {
+  width: 100%;
+  vertical-align: top;
+}
+
+.goods-receipt-item-row .ant-input-group-wrapper {
+  display: block;
+}
+
+.goods-receipt-item-row .ant-select-single,
+.goods-receipt-item-row .ant-input-number,
+.goods-receipt-item-row .ant-input-group .ant-input {
+  height: 32px;
+}
+
+.goods-receipt-item-row .ant-input-number-input {
+  height: 30px;
+}

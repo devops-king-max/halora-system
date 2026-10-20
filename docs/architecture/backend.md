@@ -1,12 +1,34 @@
 # Backend và tích hợp Halora
 
+## Sắp xếp mã hiển thị trên bảng quản trị
+
+Frontend gửi `sortOrder=asc` và `sortBy=code`, `sku`, `orderCode`, `invoiceCode`, `receiptCode` hoặc `adjustmentCode` theo loại bảng. `CatalogService.list` kiểm tra tên cột bằng danh sách cho phép, so sánh tiền tố và phần số cuối bằng PostgreSQL `numeric`, rồi dùng mã đầy đủ và UUID làm khóa phụ ổn định trước `LIMIT/OFFSET` (tồn kho dùng `variant_id`). Không sắp xếp riêng dữ liệu của từng trang trong trình duyệt. SP99/SKU99 đứng trước SP100/SKU100; không đổi khóa UUID hay mã nghiệp vụ đã lưu. API mặc định và các yêu cầu sắp xếp theo thời gian/giá/tên vẫn được giữ. Hợp đồng bổ sung `code` cho tài khoản, tham số sắp xếp cho bảng biến thể sản phẩm/cung ứng, đơn của khách và phiếu điều chỉnh. API client tiếp tục truyền các trường `ListQuery` hiện có.
+
 API NestJS dùng PostgreSQL thật, theo `docs/api/openapi.yaml` và `packages/api-client`. Tên trường, endpoint và enum giữ đúng hợp đồng. Không có mock API hoặc dữ liệu nghiệp vụ tự tạo khi khởi động.
 
 Ngoài Compose, `npm run dev` tại root build API client rồi chạy song song API (tsx watch), admin (Vite 5173) và storefront (Vite 5174) trên máy. Lệnh dùng pnpm workspace hiện có, không tự khởi động Docker/migrate/bootstrap hoặc chuyển dữ liệu. API nạp `.env` tại root; `DATABASE_URL` ưu tiên hơn các biến PostgreSQL rời. PostgreSQL và SMTP phải được cung cấp riêng; ảnh trên host mặc định ở `.local/uploads` hoặc `UPLOAD_DIR`. Hướng dẫn cấu hình Windows và giới hạn dữ liệu/ảnh Docker nằm trong README.
 
 Web khách hàng `apps/storefront` đã được triển khai theo [customer-web-migration.md](customer-web-migration.md) (17/10/2026), dùng lại backend/database và API client. CUSTOMER login/refresh/logout chấp nhận body `sessionTransport: COOKIE` để dùng cookie HttpOnly `haloraCustomerRefresh`, path `/api/v1/auth/customer`; response không có refreshToken. TOKEN mặc định vẫn phục vụ máy khách tương thích cũ, response có refreshToken; repository không còn app native. Cookie login/refresh/logout kiểm tra Origin/Fetch Metadata; không thay cookie STAFF. Web dùng access token trong bộ nhớ, Web Locks điều phối nhiều tab và BroadcastChannel đồng bộ đổi tài khoản/đăng xuất. Docker dùng `STOREFRONT_ORIGIN` cho CORS và reset URL; API trên host dùng `CUSTOMER_RESET_URL` mặc định URL web cổng 5174. Không thay schema hoặc nghiệp vụ kho/đơn hàng.
 
+## Cấp tài khoản theo loại tài khoản đích
+
+`POST /admin/accounts` trong `CatalogService` kiểm tra quyền theo `realm` đích: mọi STAFF đang hoạt động, gồm cả nhân viên chưa có vai trò, được tạo CUSTOMER; STAFF đích luôn yêu cầu ADMIN, cả hồ sơ mới lẫn nhân viên có sẵn. Controller xác thực STAFF/hồ sơ hoạt động trước khi handler chạy; không dùng quyền `employees.createAccount` làm điều kiện chung cho endpoint này. Endpoint cũ `POST /admin/employees/{id}/account` vẫn giữ quyền đó và kiểm tra ADMIN. Không cấp thêm quyền đọc tài khoản/nhân viên, đổi trạng thái hoặc gán vai trò.
+
+`CreateAccountInput` phân biệt CUSTOMER/STAFF; frontend/API client có kiểu union cho hồ sơ mới hoặc nhân viên có sẵn. Backend kiểm tra các trường hồ sơ theo chế độ, chặn trộn CUSTOMER với liên kết/vai trò nhân viên, băm mật khẩu Argon2id và lưu tài khoản/hồ sơ/vai trò/giỏ hàng/audit trong transaction của controller. Cấp cho nhân viên có sẵn khóa hàng `FOR UPDATE`, chỉ cho hồ sơ ACTIVE chưa có `accountId`; không đổi nội dung hồ sơ hoặc tài khoản đã tồn tại. Nếu gửi `roleIds`, backend kiểm tra rồi đặt đúng các vai trò nhân viên; nếu bỏ qua thì giữ vai trò cũ. Unique theo realm bảo vệ username/email, lỗi hoặc cạnh tranh không để tài khoản/hồ sơ dở dang. Response chỉ dùng `api_accounts`, không chứa mật khẩu, hash hoặc phiên đăng nhập. Không thêm permission, thay schema hoặc chạy lại bootstrap.
+
+Menu Tài khoản hiện cho mọi STAFF. `AccountsPage` chỉ tải danh sách tài khoản/vai trò khi người dùng có quyền tương ứng; người không có `accounts.read` chỉ nhận màn hình cấp khách hàng, `/roles` trả trạng thái không có quyền trên UI. Modal của nhân viên khóa loại CUSTOMER, không tải danh sách nhân viên/vai trò và chỉ dựng payload khách hàng; backend vẫn tự chặn request giả mạo STAFF hoặc thêm roleIds/employeeId.
+
+Form cấp tài khoản tại `/accounts` luôn tạo hồ sơ mới kèm tài khoản: chọn loại rồi nhập họ tên/điện thoại, chọn vai trò nếu là nhân viên. Đã bỏ lựa chọn Hồ sơ nhân viên, nhánh chọn hồ sơ có sẵn và truy vấn danh sách nhân viên trong modal. Backend/API client vẫn giữ khả năng liên kết hồ sơ có sẵn để tương thích; form này không gửi `employeeId`. Quyền STAFF/CUSTOMER giữ theo chính sách ở trên.
+
 ## Luồng xử lý
+
+Phiếu nhập bắt buộc nhà cung cấp đang hoạt động và liên kết cung ứng đang hoạt động cho từng SKU. UI đợi chọn nhà cung cấp rồi gọi API client `suppliers.listVariants`, tải đủ các trang, lọc ACTIVE và tìm kiếm theo SKU/biến thể/sản phẩm tại client; không dùng toàn bộ số dư kho để chọn hàng nhập. Cache tách theo nhà cung cấp; đổi nhà cung cấp bỏ variantId, giữ số lượng; giá báo được lấy theo SKU mới. Link quản lý SKU mở tab mới, nút làm mới tải lại liên kết mà không mất form. Thiếu dữ liệu/thiếu liên kết/ngừng cung ứng trả 400 VALIDATION_ERROR với fieldErrors `supplierId` hoặc `items.{index}.variantId`, không trả 404 chung. Kiểm tra trước ghi chứng từ; lỗi PATCH giữ bản nháp cũ, không đổi kho. Không tự liên kết hay sửa schema/quyền.
+
+Ô chọn SKU dùng chung trên Admin lấy `variantId`, `sku`, `variantName`, `productName` từ API tồn kho hiện hữu. Nhãn được chọn ưu tiên `SKU · tên biến thể`; dropdown có dòng tên sản phẩm riêng và cho xuống dòng để tránh tên sản phẩm dài che mất biến thể. Tìm kiếm vẫn theo mã SKU, tên biến thể hoặc sản phẩm. Phiếu nhập có nhãn riêng biến thể/số lượng/giá báo chỉ đọc; CSS giới hạn trong `.goods-receipt-item-row` căn trên và đồng bộ chiều cao. Dòng request chỉ gửi `variantId`/`quantity`; backend lấy giá báo theo liên kết cung ứng, không thay schema hoặc thời điểm ghi kho.
+
+Giá và tồn kho vẫn thuộc SKU, kể cả sản phẩm không có lựa chọn biến thể. `POST /admin/products` nhận `ProductCreateInput` với `initialVariant` tùy chọn gồm `salePrice`, `referenceCostPrice?`, `lowStockThreshold?`. Khi có trường này, catalog tạo sản phẩm, một SKU lấy tên/trạng thái sản phẩm, số dư kho 0 và audit trong cùng transaction của request; lỗi ở bất kỳ bước nào rollback toàn bộ. Giá vốn bỏ trống thành null, ngưỡng mặc định 5, giữ nguyên giá/ngưỡng bằng 0. Khi không có `initialVariant`, API giữ luồng tạo sản phẩm rồi thêm nhiều biến thể sau. `PATCH` sản phẩm không nhận trường tạo SKU này. UI thiết lập/sửa giá trên sản phẩm đã có dùng endpoint biến thể và version hiện hữu; không sao chép giá vào bảng products, không đổi SQL hoặc tạo bút toán nhập kho.
+
+Vai trò nhân viên chỉ lấy từ `employee_roles`/`roleIds` để hiển thị và kiểm tra quyền. Web quản trị không nhập/hiển thị `position` riêng trong cấp tài khoản, danh sách, form hay chi tiết nhân viên. `EmployeeInput.position` và nhánh STAFF của `CreateAccountInput.position` là trường tùy chọn deprecated cho client cũ; tạo hồ sơ không gửi trường này sẽ lưu chuỗi rỗng vào cột legacy NOT NULL, cập nhật bỏ trường sẽ giữ giá trị cũ. Không sao chép tên vai trò vào cột này, không dùng nó cấp quyền và không sửa/xóa dữ liệu cũ hoặc schema đang chạy.
 
 `api.controller.ts` ghép từng operation OpenAPI với handler đã đăng ký; thiếu hoặc thừa handler khiến startup thất bại. Adapter kiểm tra path/query/body/header bằng Ajv, xác thực, quyền, transaction và envelope. `VALIDATE_RESPONSES=true` bật kiểm tra response theo hợp đồng, được dùng trong bộ tích hợp.
 
@@ -60,7 +82,15 @@ Migration 008 bổ sung `promotions.type` bắt buộc PRODUCT/ORDER/VOUCHER. M�
 
 Danh sách chương trình hỗ trợ mã/tên, loại (`type`), trạng thái, sản phẩm và khoảng hiệu lực giao nhau với `from`/`to` (ISO 8601, gồm hai đầu). Output chương trình có `type, hasConditions, hasUsage, version`. Trang chi tiết chỉ hiện danh sách điều kiện tương ứng loại đã chọn; danh sách phân trang/tìm mã ở server; output điều kiện có `hasUsage` và version. Phần trăm 0–100, ngưỡng/trần không âm; trần null không giới hạn, trần 0 giảm 0 đồng. UI gọi PATCH có version và hiển thị lỗi 409 để tải lại, không tự tính số tiền giảm.
 
+## Giới hạn tồn có thể bán
+
+Mỗi SKU có `availableQuantity = max(0, stockQuantity - lowStockThreshold)`. Giữ nguyên tồn thực tế và cấu hình ngưỡng, không đổi schema/view SQL chính thức. API chi tiết sản phẩm công khai và dòng giỏ thêm availableQuantity; isAvailable chỉ đúng khi hàng đang bán và availableQuantity > 0. Lọc sản phẩm inStock dùng tồn lớn hơn ngưỡng. Storefront dùng giới hạn này, báo hết hàng ở ngưỡng và chặn thanh toán nếu giỏ cũ vượt mức mới; nút giảm đưa lượng vượt mức về giới hạn hiện tại.
+
+Backend kiểm tra tổng số lượng đã có khi thêm giỏ, cập nhật giỏ, báo giá giỏ/thanh toán, tạo/sửa đơn và xác nhận. Lỗi 409 INSUFFICIENT_STOCK nêu SKU và lượng tối đa hoặc hết hàng. Báo giá/đặt hàng khóa chia sẻ SKU rồi số dư kho theo UUID; xác nhận khóa chia sẻ SKU trước khóa cập nhật số dư, đọc lại ngưỡng và số dư rồi mới xuất kho/ghi sổ cùng transaction. Điều chỉnh/nhập/hủy hoàn kho vẫn dùng quy trình hiện có và được phép phản ánh tồn dưới ngưỡng. Đơn chờ không giữ kho; xác nhận cạnh tranh chỉ thành công khi lượng còn lại ít nhất bằng ngưỡng.
+
 ## Kho, chứng từ và thanh toán
+
+Tạo/sửa nháp phiếu nhập: request dòng hàng chỉ có `variantId` và `quantity`, không nhận `unitCost`. Trong transaction, backend khóa chia sẻ nhà cung cấp ACTIVE và liên kết `supplier_variants` tương ứng ACTIVE, lấy `quoted_cost_price` (kể cả 0), tính bằng BigInt rồi lưu snapshot đơn giá/thành tiền/tổng phiếu. Khóa giữ giá/trạng thái nhất quán đến khi lưu xong. Khi sửa nháp, chốt lại theo báo giá hiện tại; đọc phiếu hoặc ghi nhận không tự lấy giá mới. Đổi báo giá sau khi lưu không thay dữ liệu phiếu; chứng từ đã ghi nhận vẫn không sửa trực tiếp. UI dùng chung cache danh sách cung ứng đủ trang cho ô SKU và giá báo chỉ đọc, có trạng thái tải/lỗi và làm mới. Đổi NCC xóa SKU cũ, giữ số lượng; giá hiển thị theo cặp mới. Hợp đồng OpenAPI và `GoodsReceiptItemInput` đã bỏ trường đơn giá đầu vào; response vẫn có `unitCost`.
 
 ```text
 PENDING_CONFIRMATION → CONFIRMED → SHIPPING → COMPLETED

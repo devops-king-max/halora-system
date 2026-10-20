@@ -30,6 +30,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api";
+import { nullableText, applyApiFieldErrors } from "../../utils/form";
 import { useAuth } from "../../context/AuthContext";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
@@ -82,8 +83,8 @@ export const PromotionsPage: React.FC = () => {
         from: dateFilter?.[0],
         to: dateFilter?.[1],
         productId: productFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -107,6 +108,7 @@ export const PromotionsPage: React.FC = () => {
       openEditModal(promo);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -147,6 +149,7 @@ export const PromotionsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "promotions"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -226,7 +229,7 @@ export const PromotionsPage: React.FC = () => {
       type: values.type,
       maxUses: values.maxUses ?? null,
       name: values.name,
-      description: values.description || null,
+      description: nullableText(values.description),
       startsAt: values.dates[0].toISOString(),
       endsAt: values.dates[1].toISOString(),
       status: values.status,

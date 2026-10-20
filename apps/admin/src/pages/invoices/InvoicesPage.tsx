@@ -50,8 +50,8 @@ export const InvoicesPage: React.FC = () => {
         status: statusFilter,
         from: dateRange[0]?.toISOString(),
         to: dateRange[1]?.toISOString(),
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "invoiceCode",
+        sortOrder: "asc",
       }),
   });
 

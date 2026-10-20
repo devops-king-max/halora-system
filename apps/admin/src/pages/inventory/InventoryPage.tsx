@@ -58,6 +58,8 @@ export const InventoryPage: React.FC = () => {
         limit: balanceLimit,
         search: balanceSearch || undefined,
         lowStockOnly: lowStockOnly || undefined,
+        sortBy: "sku",
+        sortOrder: "asc",
       }),
   });
 

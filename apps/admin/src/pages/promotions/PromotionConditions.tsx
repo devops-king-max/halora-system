@@ -3,13 +3,14 @@ import type { FormInstance } from 'antd';
 import { Form, Input, InputNumber, Select } from 'antd';
 import type { ActiveStatus, OrderPromotionRule, ProductPromotionRule, Promotion, Voucher } from '@halora/api-client';
 import { apiClient } from '../../api';
+import { vndRule } from '../../utils/form';
 import { BusinessCodeSelect } from '../../components/common/BusinessCodeSelect';
 
 export type Condition = ProductPromotionRule | OrderPromotionRule | Voucher;
 type Kind = 'product' | 'order' | 'voucher';
 export interface Values { productId?: string; variantId?: string | null; discountType?: 'PERCENT' | 'FIXED'; discountAmount?: string | null; discountPercent: string; minQuantity?: number; minOrderAmount?: string; maxDiscountAmount?: string | null; code?: string; maxUses?: number | null; perCustomerLimit?: number; status?: ActiveStatus }
 const percentRules = [{ required: true, message: 'Nhập phần trăm giảm.' }, { pattern: /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/, message: 'Từ 0 đến 100, tối đa 2 chữ số thập phân.' }];
-const moneyRules = [{ pattern: /^\d{1,18}$/, message: 'Nhập số nguyên VND không âm, tối đa 18 chữ số.' }];
+const moneyRules = [vndRule];
 
 export function PromotionConditionFields({ kind, form, editing = null, prefix, watchPrefix, disabled }: { watchPrefix?: (string | number)[]; disabled?: boolean; prefix?: string | (string | number)[]; kind: Kind; form: FormInstance; editing?: Condition | null }) {
   const field = (name: string) => prefix ? [...(Array.isArray(prefix) ? prefix : [prefix]), name] : name;

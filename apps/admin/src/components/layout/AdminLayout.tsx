@@ -174,7 +174,7 @@ export const AdminLayout: React.FC = () => {
           icon: <TeamOutlined />,
           label: <Link to="/employees">Nhân viên</Link>,
         },
-        hasPermission("accounts.read") && {
+        (hasPermission("accounts.read") || principal?.realm === 'STAFF') && {
           key: "/accounts",
           icon: <IdcardOutlined />,
           label: <Link to="/accounts">Tài khoản</Link>,

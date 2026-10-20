@@ -5,6 +5,7 @@ import { Database, Row } from '../core/db';
 import { assert, fail } from '../core/errors';
 import { secret, settings } from '../core/config';
 import type { Context } from '../core/registry';
+import { assertPurchasableStock } from '../inventory/availability';
 
 export { money, discount } from './promotion-pricing';
 import { money, ruleDiscount, bestProductRule, promotionAvailability } from './promotion-pricing';
@@ -34,6 +35,7 @@ export class PricingService {
     await this.db.query("SELECT id FROM vouchers WHERE lower(trim(code))=lower(trim($1)) OR id IN (SELECT voucher_id FROM voucher_redemptions WHERE order_id=$2 AND status='HELD') ORDER BY id FOR UPDATE",[c.body.voucherCode||'',editingOrderId||null]);
     const ids=input.map(i=>i.variantId).sort();
     await this.db.query('SELECT id FROM product_variants WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE',[ids]);
+    await this.db.query('SELECT variant_id FROM inventory_balances WHERE variant_id=ANY($1::uuid[]) ORDER BY variant_id FOR SHARE',[ids]);
     const promotionIds=active.map(p=>String(p.id));
     const productRules=await this.db.query('SELECT r.*,p.name AS promotion_name FROM product_promotion_rules r JOIN promotions p ON p.id=r.promotion_id WHERE p.id=ANY($1::uuid[]) AND p.type=\'PRODUCT\' ORDER BY r.id',[promotionIds]);
     const orderRules=await this.db.query('SELECT r.*,p.name AS promotion_name FROM order_promotion_rules r JOIN promotions p ON p.id=r.promotion_id WHERE p.id=ANY($1::uuid[]) AND p.type=\'ORDER\' ORDER BY r.id',[promotionIds]);
@@ -45,7 +47,7 @@ export class PricingService {
         COALESCE((SELECT i.url FROM api_images i WHERE i.product_id=p.id AND i.variant_id=v.id ORDER BY i.sort_order,i.id LIMIT 1),(SELECT m.url FROM media_assets m WHERE m.id=p.thumbnail_media_id),(SELECT i.url FROM api_images i WHERE i.product_id=p.id AND i.variant_id IS NULL ORDER BY i.sort_order,i.id LIMIT 1)) AS thumbnail_url
         FROM product_variants v JOIN products p ON p.id=v.product_id JOIN api_public_products pub ON pub.id=p.id JOIN inventory_balances b ON b.variant_id=v.id WHERE v.id=$1`,[selected.variantId]);
       assert(v.status==='ACTIVE'&&v.productStatus==='ACTIVE','INVALID_STATE','Biến thể đã ngừng bán.');
-      assert(Number(v.stockQuantity)>=selected.quantity,'INSUFFICIENT_STOCK','Không đủ tồn kho cho biến thể đã chọn.');
+      assertPurchasableStock(Number(v.stockQuantity),Number(v.lowStockThreshold),selected.quantity,v.sku);
       const base=money(v.salePrice)*BigInt(selected.quantity);
       const {rule:best,amount:bestAmount}=bestProductRule(productRules,v,selected.quantity);
       items.push({productId:v.productId,variantId:v.id,productName:v.productName,variantName:v.name,sku:v.sku,thumbnailUrl:v.thumbnailUrl,quantity:selected.quantity,unitPrice:v.salePrice,lineSubtotal:base.toString(),productDiscountAmount:bestAmount.toString(),lineTotal:(base-bestAmount).toString(),productPromotionRuleId:best?.id||null});

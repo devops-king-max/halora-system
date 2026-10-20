@@ -83,6 +83,7 @@ export interface ListQuery {
   page?: number;
   limit?: number;
   search?: string;
+  /** Business code / SKU sorting compares the prefix and numeric sequence before pagination. */
   sortBy?: string;
   sortOrder?: "asc" | "desc";
 }
@@ -201,6 +202,15 @@ export interface ProductInput {
   status: ActiveStatus;
 }
 
+/** Creates a single sellable SKU atomically when initialVariant is supplied. */
+export interface ProductCreateInput extends ProductInput {
+  initialVariant?: {
+    salePrice: Money;
+    referenceCostPrice?: Money | null;
+    lowStockThreshold?: number;
+  };
+}
+
 export interface ProductVariant extends EntityMetadata {
   productId: UUID;
   sku: string;
@@ -267,6 +277,8 @@ export interface PublicProductVariant {
   weightGrams: number | null;
   salePrice: Money;
   stockQuantity: number;
+  /** Maximum purchasable quantity after retaining the SKU low-stock threshold. */
+  availableQuantity: number;
   status: ActiveStatus;
 }
 
@@ -360,7 +372,8 @@ export interface EmployeeInput {
   fullName: string;
   phone: string;
   email: string;
-  position: string;
+  /** @deprecated Use assigned roleIds for employee roles. */
+  position?: string;
   status: ActiveStatus;
 }
 
@@ -390,6 +403,17 @@ export interface AccountStatusUpdateInput {
   status: AccountStatus;
   version: number;
 }
+
+/** CUSTOMER can be provisioned by any active staff; STAFF requires ADMIN. */
+export type CreateAccountInput = {
+  username: string;
+  email: string;
+  password: string;
+} & (
+  | { realm: 'CUSTOMER'; fullName: string; phone: string; employeeId?: never; position?: never; roleIds?: never }
+  | { realm: 'STAFF'; fullName: string; phone: string; position?: string; employeeId?: never; roleIds?: UUID[] }
+  | { realm: 'STAFF'; employeeId: UUID; fullName?: never; phone?: never; position?: never; roleIds?: UUID[] }
+);
 
 export interface Role extends EntityMetadata {
   code: string;
@@ -423,6 +447,8 @@ export interface CartItem {
   unitPrice: Money;
   lineSubtotal: Money;
   stockQuantity: number;
+  /** Maximum purchasable quantity after retaining the SKU low-stock threshold. */
+  availableQuantity: number;
   isAvailable: boolean;
 }
 
@@ -703,9 +729,9 @@ export interface GoodsReceiptDetail extends GoodsReceipt {
 }
 
 export interface GoodsReceiptItemInput {
+  /** unitCost is derived from the active supplier/SKU quote and only appears in the response. */
   variantId: UUID;
   quantity: number;
-  unitCost: Money;
 }
 
 export interface GoodsReceiptInput {

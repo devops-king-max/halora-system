@@ -27,6 +27,7 @@ import {
 } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { nullableText, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -57,7 +58,7 @@ export const BannersPage: React.FC = () => {
         limit,
         search: search || undefined,
         status: statusFilter as "ACTIVE" | "INACTIVE" | undefined,
-        sortBy: "sortOrder",
+        sortBy: "code",
         sortOrder: "asc",
       }),
   });
@@ -71,6 +72,7 @@ export const BannersPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "banners"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -90,6 +92,7 @@ export const BannersPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "banners"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -154,8 +157,8 @@ export const BannersPage: React.FC = () => {
           input: {
             version: editingBanner.version,
             title: values.title,
-            subtitle: values.subtitle || null,
-            linkUrl: values.linkUrl || null,
+            subtitle: nullableText(values.subtitle),
+            linkUrl: nullableText(values.linkUrl),
             sortOrder: values.sortOrder ?? 0,
             status: values.status,
             mediaId: values.mediaId,
@@ -164,8 +167,8 @@ export const BannersPage: React.FC = () => {
       } else {
         createMutation.mutate({
           title: values.title,
-          subtitle: values.subtitle || null,
-          linkUrl: values.linkUrl || null,
+          subtitle: nullableText(values.subtitle),
+          linkUrl: nullableText(values.linkUrl),
           sortOrder: values.sortOrder ?? 0,
           status: values.status || "ACTIVE",
           mediaId: values.mediaId,
@@ -302,6 +305,7 @@ export const BannersPage: React.FC = () => {
               type="text"
               size="small"
               icon={<EditOutlined style={{ color: "#1890ff" }} />}
+              aria-label={`Chỉnh sửa banner ${record.title}`}
               onClick={() => handleOpenEditModal(record)}
             />
           </PermissionGuard>
@@ -472,7 +476,7 @@ export const BannersPage: React.FC = () => {
               <InputNumber min={0} max={9999} style={{ width: 140 }} />
             </Form.Item>
 
-            <Form.Item name="status" label="Trạng thái">
+            <Form.Item name="status" label="Trạng thái" rules={[{ required: true, message: 'Vui lòng chọn trạng thái' }]}>
               <Select style={{ width: 180 }}>
                 <Select.Option value="ACTIVE">Đang hoạt động</Select.Option>
                 <Select.Option value="INACTIVE">Tạm ngưng</Select.Option>

@@ -14,6 +14,7 @@ import {
   Modal,
   Alert,
   Checkbox,
+  Result,
 } from "antd";
 import {
   SearchOutlined,
@@ -22,9 +23,12 @@ import {
   StopOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
+  UserAddOutlined,
 } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { useAuth } from "../../context/AuthContext";
+import { CreateAccountModal } from "./CreateAccountModal";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -36,6 +40,11 @@ const { Title, Text } = Typography;
 
 export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissionMode = false }) => {
   const queryClient = useQueryClient();
+  const { principal, hasPermission } = useAuth();
+  const canReadAccounts = hasPermission('accounts.read');
+  const canCreateStaff = principal?.roles.includes('ADMIN') ?? false;
+  const canProvision = principal?.realm === 'STAFF';
+  const [createOpen, setCreateOpen] = useState(false);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -44,7 +53,7 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
-  const rolesQuery = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => apiClient.roles.listAdmin() });
+  const rolesQuery = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => apiClient.roles.listAdmin(), enabled: canReadAccounts && hasPermission('roles.read') });
   const assignRolesMutation = useMutation({
     mutationFn: () => apiClient.accounts.assignRoles(editingAccount!.id, { roleIds: selectedRoles, version: editingAccount!.version }),
     onSuccess: () => {
@@ -58,6 +67,7 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["admin", "accounts", page, limit, search, realmFilter, statusFilter],
+    enabled: canReadAccounts,
     queryFn: () =>
       apiClient.accounts.listAdmin({
         page,
@@ -65,8 +75,8 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
         search: search || undefined,
         realm: realmFilter,
         status: statusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -188,6 +198,18 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
     },
   ];
 
+  const createModal = canProvision && <CreateAccountModal open={createOpen} onClose={() => setCreateOpen(false)} canCreateStaff={canCreateStaff} roles={rolesQuery.data ?? []} rolesLoading={rolesQuery.isFetching} rolesError={rolesQuery.isError} onRetryRoles={() => rolesQuery.refetch()} />;
+
+  if (!canReadAccounts) {
+    if (permissionMode) return <Result status="403" title="Không có quyền truy cập" subTitle="Chỉ quản trị viên được phân quyền tài khoản." />;
+    return <div>
+      <Title level={4}>Cấp tài khoản khách hàng</Title>
+      <Typography.Paragraph>Nhập thông tin khách hàng để cấp tài khoản đăng nhập trên web khách hàng.</Typography.Paragraph>
+      {canProvision && <Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Cấp tài khoản khách hàng</Button>}
+      {createModal}
+    </div>;
+  }
+
   return (
     <div>
       <div style={{ marginBottom: 20 }}>
@@ -195,6 +217,7 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
           {permissionMode ? 'Phân quyền tài khoản' : 'Quản lý tài khoản hệ thống'}
         </Title>
         <Text type="secondary">Gán vai trò cho từng tài khoản; quyền của mỗi vai trò được hệ thống quy định cố định. Khách hàng luôn có vai trò Khách hàng.</Text>
+        {!permissionMode && canProvision && <div style={{ marginTop: 16 }}><Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Cấp tài khoản</Button></div>}
       </div>
 
       {rolesQuery.isError && <Alert type="error" showIcon message="Không tải được vai trò" action={<Button onClick={() => rolesQuery.refetch()}>Thử lại</Button>} style={{ marginBottom: 16 }} />}
@@ -269,6 +292,7 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
         <Typography.Paragraph>Mỗi vai trò có bộ quyền cố định. Sau khi đổi vai trò, các phiên đăng nhập của tài khoản này sẽ hết hiệu lực.</Typography.Paragraph>
         <Checkbox.Group aria-label="Vai trò tài khoản" value={selectedRoles} onChange={values => setSelectedRoles(values.map(String))} style={{ display: 'flex', flexDirection: 'column', gap: 12 }} options={rolesQuery.data?.filter(role => role.code !== 'CUSTOMER').map(role => ({ value: role.id, label: role.name }))} />
       </Modal>
+      {createModal}
     </div>
   );
 };

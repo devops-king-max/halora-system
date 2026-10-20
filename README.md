@@ -1,5 +1,7 @@
 # Halora
 
+Các bảng danh sách quản trị sắp xếp tăng dần theo mã hiển thị: mã tài khoản/hồ sơ/loại sản phẩm/thương hiệu/sản phẩm/nhà cung cấp/khuyến mãi/banner, mã đơn hàng/hóa đơn/phiếu nhập/điều chỉnh và SKU trong bảng tồn kho, biến thể, cung ứng. Thứ tự được xử lý tại API trước phân trang, so sánh phần số để SP99 đứng trước SP100. Lịch sử biến động kho giữ thứ tự thời gian; thứ tự banner trên web khách hàng vẫn theo cấu hình hiển thị.
+
 Web quản trị, web khách hàng và API dùng chung cho hệ thống bán mỹ phẩm. Backend triển khai 12 nhóm chức năng theo [OpenAPI](docs/api/openapi.yaml), không tự tạo dữ liệu nghiệp vụ khi khởi động.
 
 | Thành phần | Công nghệ / vị trí |
@@ -16,6 +18,28 @@ Quy ước trong [AGENTS.md](AGENTS.md); ERD và từ điển dữ liệu trong 
 Web khách hàng đã triển khai tại `apps/storefront`, dùng lại API và dữ liệu hiện có. Xem [kiến trúc và phạm vi chuyển đổi](docs/architecture/customer-web-migration.md), [mapping màn hình/API](docs/handoff/screen-api-mapping.md) và [kết quả kiểm chứng](docs/handoff/verification.md). Mã nguồn native, script Android/Expo, tham chiếu Docker/CI và dependency mobile đã được gỡ. Workspace dùng pnpm isolated và chỉ còn API, hai web cùng API client.
 
 Mỗi tài khoản, gồm quản trị viên, nhân viên và khách hàng, có thể sửa họ tên, email và số điện thoại của chính mình. Web: mở menu tài khoản → **Hồ sơ tài khoản**; web khách hàng: **Tài khoản** → **Thông tin cá nhân**. Lưu thành công cập nhật tên hiển thị; tên đăng nhập, vai trò và trạng thái không thuộc form này. Trang hồ sơ không hiển thị danh sách mã quyền.
+
+## Cấp tài khoản từ web quản trị
+
+Quản trị viên vào **Tài khoản → Cấp tài khoản**, chọn **Khách hàng** hoặc **Nhân viên**, nhập tên đăng nhập, email và mật khẩu khởi tạo từ 10 đến 128 ký tự. Form luôn tạo hồ sơ mới cùng tài khoản, không có bước chọn hồ sơ đã tồn tại. Khách hàng nhập thêm họ tên/điện thoại; hệ thống tạo hồ sơ khách, giỏ hàng và vai trò Khách hàng. Nhân viên nhập họ tên, điện thoại và chọn vai trò; không nhập vị trí/chức vụ riêng. Vai trò có thể chọn ngay hoặc gán sau. Nhân viên đăng nhập ở web quản trị, khách hàng ở web khách hàng. Tài khoản/hồ sơ được lưu cùng giao dịch, không thay mật khẩu hoặc cấp chồng lên tài khoản đã có. Mật khẩu không được ghi vào localStorage hay trả lại trong danh sách tài khoản.
+
+Nhân viên đang hoạt động cũng được vào **Tài khoản → Cấp tài khoản khách hàng**, kể cả khi chưa được gán vai trò. Nhân viên chỉ cấp được tài khoản khách hàng; cấp tài khoản nhân viên vẫn dành riêng cho ADMIN. Nhân viên không có quyền xem danh sách tài khoản sẽ chỉ thấy màn hình cấp khách hàng; quyền xem tài khoản, đổi trạng thái và gán vai trò giữ theo bộ quyền hiện tại.
+
+## Giới hạn mua theo ngưỡng cảnh báo kho
+
+Số lượng khách có thể mua của mỗi SKU bằng `max(0, tồn kho − ngưỡng cảnh báo)`. Tồn 50 và ngưỡng 10 cho mua tối đa 40; từ 41 đến 50 bị chặn. Khi tồn bằng hoặc thấp hơn ngưỡng, web báo hết hàng. Ngưỡng 0 cho phép mua hết tồn thực tế. Web dùng `availableQuantity` cho giới hạn mua, còn quản trị vẫn hiển thị tồn thực tế. Backend kiểm tra số lượng cộng dồn trong giỏ, báo giá, tạo/sửa đơn và xác nhận đơn. Đơn chờ chưa giữ kho; xác nhận kiểm tra lại trong transaction để tránh bán phần tồn cần giữ khi nhiều đơn cùng xử lý.
+
+## Đơn giá phiếu nhập hàng
+
+Phiếu nhập chỉ cần chọn nhà cung cấp, SKU đang cung ứng và số lượng. Giá vốn báo giá hiển thị để đối chiếu, không có ô nhập giá. Backend lấy `quotedCostPrice` từ đúng liên kết nhà cung cấp–SKU khi tạo hoặc lưu sửa bản nháp, lưu `unitCost`/thành tiền/tổng phiếu làm snapshot. Thay đổi báo giá không tự đổi phiếu đã lưu; ghi nhận nhập kho giữ giá trên phiếu. Request mỗi dòng chỉ gửi `variantId` và `quantity`; không nhận `unitCost` từ máy khách.
+
+## Nhập giá sản phẩm
+
+Tại **Sản phẩm → Thêm sản phẩm mới**, mặc định chọn **Không có biến thể**: nhập giá bán ngay trong form, giá vốn tham khảo có thể để trống. Hệ thống tạo sản phẩm và một SKU cùng giao dịch, tồn kho ban đầu bằng 0. Với **Có nhiều biến thể**, nhập giá từng biến thể sau khi tạo. Sản phẩm đã tạo nhưng chưa có SKU có nút **Thiết lập giá bán** trên trang chi tiết; sản phẩm có một SKU có nút **Chỉnh sửa giá bán**. Thay giá không thay đổi tồn kho hoặc giao dịch cũ.
+
+Trong **Phiếu nhập hàng**, mỗi dòng chọn một **Biến thể / SKU**. Ô chọn hiện mã SKU và tên biến thể, danh sách xổ xuống ghi tên sản phẩm riêng bên dưới. Ô biến thể, số lượng và giá báo chỉ đọc thẳng hàng trên màn hình rộng; màn hình nhỏ tách dòng để dễ nhập. Muốn nhập nhiều màu/dung tích của cùng sản phẩm thì thêm một dòng cho từng biến thể, nhập số lượng; giá vốn lấy riêng theo liên kết cung ứng của mỗi SKU. Tạo bản nháp chưa tăng tồn; ghi nhận phiếu mới tăng tồn đúng từng SKU.
+
+Chọn nhà cung cấp trước; danh sách SKU chỉ gồm liên kết cung ứng đang hoạt động của nhà cung cấp đó. Nếu chưa có SKU, mở **Liên kết SKU với nhà cung cấp** ngay trong form (tab mới), thêm SKU và giá vốn báo giá, rồi quay lại bấm **Làm mới SKU**. Đổi nhà cung cấp sẽ bỏ lựa chọn SKU cũ và giữ số lượng; giá báo hiển thị theo SKU mới được chọn. API báo lỗi ở dòng hàng cụ thể nếu liên kết thiếu hoặc đã ngừng, giữ form để sửa; không tự tạo liên kết cung ứng.
 
 ## Khuyến mãi trong quy trình mua hàng
 
@@ -215,7 +239,15 @@ pnpm dev:storefront
 
 Web mặc định gọi `/api/v1` cùng origin; Vite proxy tới `http://127.0.0.1:3000`. Trong Docker proxy tới `http://api:3000`. Chỉ đặt `VITE_API_BASE_URL` khi cố ý tách origin và đã cấu hình CORS. Không chứa secret trong biến `VITE_*`/`EXPO_PUBLIC_*`.
 
+## Nhập biến thể trên web quản trị
+
+Trong chi tiết sản phẩm, chọn **Thêm biến thể mới**. Chỉ cần tên biến thể, giá bán, ngưỡng cảnh báo tồn và trạng thái. Mã SKU để trống được cấp tự động; màu sắc, dung tích, khối lượng và giá vốn tham khảo có thể bỏ trống. Nhập tiền VND bằng các chữ số liền nhau, ví dụ `287100`, không dùng dấu chấm/phẩy. Form báo định dạng tiền ngay tại ô nhập và hiển thị lỗi trường do API trả về. Tạo biến thể chưa tăng tồn kho; nhập hàng bằng phiếu nhập và ghi nhận phiếu để cộng kho.
+
+Các ô ghi **Tùy chọn** trên web quản trị được phép bỏ trống cả khi tạo và khi sửa. Xóa nội dung rồi lưu sẽ xóa giá trị tùy chọn tương ứng; giới hạn bằng `0` khác với để trống. Các trường bắt buộc vẫn phải nhập theo nhãn trên form. Phạm vi rà soát từng form, quy tắc tiền/ảnh và cách gửi dữ liệu: [kiểm tra form quản trị](docs/handoff/admin-form-validation.md).
+
 ## Database: một file SQL
+
+ERD đầy đủ để dán trực tiếp vào Mermaid: [halora-erd.mmd](docs/architecture/halora-erd.mmd), gồm 45 bảng, 420 cột và 74 khóa ngoại từ schema hiện tại.
 
 `database/schema.sql` là nguồn duy nhất cho toàn bộ bảng, domain, khóa ngoại, chỉ mục, hàm, trigger, view API, quyền/vai trò cố định và bộ đếm mã từ 0. Không chứa tài khoản, mật khẩu hoặc dữ liệu nghiệp vụ.
 

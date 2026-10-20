@@ -1,12 +1,16 @@
 import React from 'react';
-import { Card, Table, Typography } from 'antd';
+import { Card, Result, Table, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { ApiStateWrapper } from '../../components/common/ApiStateWrapper';
 import { AccountsPage } from '../accounts/AccountsPage';
+import { useAuth } from '../../context/AuthContext';
 
 export const RolesPage: React.FC = () => {
-  const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => apiClient.roles.listAdmin() });
+  const { hasPermission } = useAuth();
+  const canReadRoles = hasPermission('roles.read') && hasPermission('accounts.read');
+  const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => apiClient.roles.listAdmin(), enabled: canReadRoles });
+  if (!canReadRoles) return <Result status="403" title="Không có quyền truy cập" subTitle="Chỉ quản trị viên được phân quyền tài khoản." />;
   return <>
     <AccountsPage permissionMode />
     <Card title="Vai trò hệ thống" style={{ marginTop: 24 }}>

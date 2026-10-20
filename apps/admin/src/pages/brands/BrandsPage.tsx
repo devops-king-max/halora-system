@@ -27,6 +27,7 @@ import {
 } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { nullableText, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -57,8 +58,8 @@ export const BrandsPage: React.FC = () => {
         limit,
         search: search || undefined,
         status: statusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -71,6 +72,7 @@ export const BrandsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "brands"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -90,6 +92,7 @@ export const BrandsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "brands"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -162,14 +165,15 @@ export const BrandsPage: React.FC = () => {
   };
 
   const handleFormSubmit = (values: BrandInput) => {
+    const input: BrandInput = { ...values, description: nullableText(values.description) };
     if (editingBrand) {
       updateMutation.mutate({
         id: editingBrand.id,
-        input: values,
+        input,
         version: editingBrand.version,
       });
     } else {
-      createMutation.mutate(values);
+      createMutation.mutate(input);
     }
   };
 
@@ -231,6 +235,7 @@ export const BrandsPage: React.FC = () => {
                 type="text"
                 size="small"
                 icon={<EditOutlined />}
+                aria-label={`Chỉnh sửa ${record.code}`}
                 onClick={() => openEditModal(record)}
               />
             </Tooltip>

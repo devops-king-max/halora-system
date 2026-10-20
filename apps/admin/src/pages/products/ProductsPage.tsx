@@ -16,6 +16,8 @@ import {
   Tooltip,
   Switch,
   Tag,
+  Radio,
+  InputNumber,
 } from "antd";
 import {
   PlusOutlined,
@@ -31,12 +33,13 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "../../api";
+import { nullableText, vndRule, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
 import { formatDateTime } from "../../utils/format";
 import { ApiClientError } from "@halora/api-client";
-import type { Product, ProductInput } from "@halora/api-client";
+import type { Product, ProductInput, ProductCreateInput } from "@halora/api-client";
 
 const { Title, Text } = Typography;
 
@@ -54,6 +57,7 @@ export const ProductsPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form] = Form.useForm();
+  const productMode = Form.useWatch('productMode', form);
   const [imageUploading, setImageUploading] = useState(false);
   const [thumbnailTarget, setThumbnailTarget] = useState<Product | null>(null);
 
@@ -80,13 +84,13 @@ export const ProductsPage: React.FC = () => {
         categoryId,
         brandId,
         status: statusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
   const createMutation = useMutation({
-    mutationFn: (input: ProductInput) => apiClient.products.createAdmin(input),
+    mutationFn: (input: ProductCreateInput) => apiClient.products.createAdmin(input),
     onSuccess: (created) => {
       message.success("Thêm sản phẩm thành công!");
       setModalOpen(false);
@@ -95,6 +99,7 @@ export const ProductsPage: React.FC = () => {
       navigate(`/products/${created.id}`);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -114,6 +119,7 @@ export const ProductsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -148,12 +154,13 @@ export const ProductsPage: React.FC = () => {
   const openCreateModal = () => {
     setEditingProduct(null);
     form.resetFields();
-    form.setFieldsValue({ status: "ACTIVE", isFeatured: false });
+    form.setFieldsValue({ status: "ACTIVE", isFeatured: false, productMode: 'SINGLE', initialVariant: { lowStockThreshold: 5 } });
     setModalOpen(true);
   };
 
   const openEditModal = (prod: Product) => {
     setEditingProduct(prod);
+    form.resetFields();
     form.setFieldsValue({
       thumbnailMediaId: prod.thumbnailMediaId,
       name: prod.name,
@@ -169,15 +176,26 @@ export const ProductsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleFormSubmit = (values: ProductInput) => {
+  const handleFormSubmit = (values: ProductCreateInput & { productMode?: 'SINGLE' | 'MULTIPLE' }) => {
+    const { productMode: mode, initialVariant, ...productValues } = values;
+    const input: ProductInput = {
+      ...productValues,
+      description: nullableText(values.description),
+      ingredients: nullableText(values.ingredients),
+      benefits: nullableText(values.benefits),
+    };
     if (editingProduct) {
       updateMutation.mutate({
         id: editingProduct.id,
-        input: values,
+        input,
         version: editingProduct.version,
       });
     } else {
-      createMutation.mutate(values);
+      createMutation.mutate({ ...input, ...(mode === 'SINGLE' ? { initialVariant: {
+        salePrice: String(initialVariant!.salePrice),
+        referenceCostPrice: nullableText(initialVariant?.referenceCostPrice),
+        lowStockThreshold: initialVariant?.lowStockThreshold ?? 5,
+      } } : {}) });
     }
   };
 
@@ -277,6 +295,7 @@ export const ProductsPage: React.FC = () => {
                 type="text"
                 size="small"
                 icon={<EditOutlined />}
+                aria-label={`Chỉnh sửa ${record.code}`}
                 onClick={() => openEditModal(record)}
               />
             </Tooltip>
@@ -464,6 +483,23 @@ export const ProductsPage: React.FC = () => {
               />
             </Form.Item>
           </Space>
+
+          {!editingProduct && <>
+            <Form.Item name="productMode" label="Hình thức sản phẩm" rules={[{ required: true }]}>
+              <Radio.Group options={[{ value: 'SINGLE', label: 'Không có biến thể' }, { value: 'MULTIPLE', label: 'Có nhiều biến thể' }]} />
+            </Form.Item>
+            {productMode === 'SINGLE' ? <>
+              <Form.Item name={['initialVariant', 'salePrice']} label="Giá bán (VND)" rules={[{ required: true, message: 'Vui lòng nhập giá bán' }, vndRule]}>
+                <Input placeholder="Ví dụ: 287100" addonAfter="₫" />
+              </Form.Item>
+              <Form.Item name={['initialVariant', 'referenceCostPrice']} label="Giá vốn tham khảo (VND)" rules={[vndRule]}>
+                <Input placeholder="Ví dụ: 220000" addonAfter="₫" />
+              </Form.Item>
+              <Form.Item name={['initialVariant', 'lowStockThreshold']} label="Ngưỡng cảnh báo sắp hết hàng" rules={[{ required: true, message: 'Vui lòng nhập ngưỡng tồn' }]}>
+                <InputNumber min={0} max={2147483647} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </> : <Text type="secondary">Nhập giá riêng cho từng biến thể tại trang chi tiết sau khi tạo sản phẩm.</Text>}
+          </>}
 
           <Form.Item name="description" label="Mô tả sản phẩm">
             <Input.TextArea rows={3} placeholder="Mô tả chi tiết về công dụng và đặc điểm sản phẩm..." />

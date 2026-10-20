@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { Client } from 'pg';
 import { execFileSync, spawn } from 'node:child_process';
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { root, settings } from '../src/core/config';
@@ -29,7 +29,7 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
   const uploadedFiles:string[]=[];
   const categoryInput={name:`Loại ${name}`,description:null,status:'ACTIVE'};
   const brandInput={name:`Thương hiệu ${name}`,description:null,status:'ACTIVE'};
-  const variantInput={sku:'SKU01',name:'Biến thể kiểm chứng',color:null,volumeMl:50,weightGrams:null,salePrice:'200000',referenceCostPrice:'100000',lowStockThreshold:2,status:'ACTIVE'};
+  const variantInput={sku:'SKU01',name:'Biến thể kiểm chứng',color:null,volumeMl:50,weightGrams:null,salePrice:'200000',referenceCostPrice:'100000',lowStockThreshold:0,status:'ACTIVE'};
   const endpoint=(method:string,path:string,body?:unknown,token=adminToken,key?:string)=>{
     const agent=request(app.getHttpServer());
     const req=method==='GET'?agent.get(`/api/v1${path}`):method==='POST'?agent.post(`/api/v1${path}`):method==='PATCH'?agent.patch(`/api/v1${path}`):method==='PUT'?agent.put(`/api/v1${path}`):agent.delete(`/api/v1${path}`);
@@ -41,6 +41,43 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     const res=await endpoint(method,path,body,token,key);
     if(res.status>=400)throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(res.body)}`);
     return res.body.data as Row;
+  };
+  const limitedStockProduct=async()=>{
+    const item=await data('POST','/admin/products',{name:`Sản phẩm giới hạn mua ${randomUUID()}`,slug:`stock-limit-${randomUUID()}`,categoryId:category.id,brandId:brand.id,description:null,ingredients:null,benefits:null,isFeatured:false,status:'ACTIVE'});
+    const config={name:'Quy cách giới hạn mua',color:null,volumeMl:null,weightGrams:null,salePrice:'1000',referenceCostPrice:null,lowStockThreshold:10,status:'ACTIVE'};
+    const sku=await data('POST',`/admin/products/${item.id}/variants`,config);
+    const document=await data('POST','/admin/inventory-adjustments',{reason:'Thiết lập tồn kiểm chứng ngưỡng cảnh báo',items:[{variantId:sku.id,quantityDelta:50}]});
+    await data('POST',`/admin/inventory-adjustments/${document.id}/post`,{version:document.version},adminToken,randomUUID());
+    return {product:item,variant:sku,config};
+  };
+  const withAdminPage=async(action:(page:Page)=>Promise<void>)=>{
+    const address=app.getHttpServer().address() as {port:number};
+    const origin='http://127.0.0.1:5175';settings.origins.push(origin);
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
+    try{
+      for(let i=0;i<100;i++){try{if((await fetch(`${origin}/login`)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
+      browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
+      const page=await browser.newPage();
+      page.setDefaultTimeout(10000);
+      await page.goto(`${origin}/login`);
+      await page.getByLabel('Tên đăng nhập hoặc Email').fill(username);
+      await page.getByLabel('Mật khẩu',{exact:true}).fill(password);
+      const loaded=page.waitForResponse(r=>r.url().includes('/admin/dashboard')&&r.status()===200);
+      await page.getByRole('button',{name:'Đăng nhập hệ thống'}).click();await loaded;
+      await page.getByRole('heading',{name:'Tổng quan hệ thống'}).waitFor();
+      try{await action(page);}catch(error){await page.screenshot({path:resolve(root,'.local/admin-optional-failure.png'),fullPage:true});throw error;}
+    }finally{
+      if(browser)await browser.close();
+      if(server.exitCode===null){const stopped=once(server,'exit');server.kill();await stopped;}
+    }
+  };
+  const browserSave=async(page:Page,method:string,suffix:string,action:()=>Promise<unknown>,status=200):Promise<Row>=>{
+    const pending=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith(suffix)&&r.request().method()===method);
+    await action();const response=await pending;
+    if(response.status()!==status)throw new Error(`${method} ${suffix}: ${response.status()} ${await response.text()}`);
+    return (await response.json()).data as Row;
   };
   beforeAll(async()=>{
     const url=new URL(configured!);url.pathname='/postgres';
@@ -101,6 +138,130 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect(JSON.stringify(publicProduct)).not.toContain('referenceCostPrice');
     expect((publicProduct.variants as Row[])[0].salePrice).toBe('200000');
   });
+  it('keeps the low-stock threshold when adding, quoting, placing and editing customer orders',async()=>{
+    const fixture=await limitedStockProduct(),id=fixture.variant.id;
+    const input={items:[{variantId:id,quantity:40}],addressId:address.id,paymentMethod:'COD'};
+    const detail=await data('GET',`/products/${fixture.product.id}`,undefined,'');
+    expect((detail.variants as Row[])[0]).toMatchObject({stockQuantity:50,availableQuantity:40});
+    const cart=await data('POST','/me/cart/items',{variantId:id,quantity:40},customerToken);
+    const line=(cart.items as Row[]).find(item=>item.variantId===id)!;
+    expect(line).toMatchObject({quantity:40,stockQuantity:50,availableQuantity:40,isAvailable:true});
+    const quote=await data('POST','/me/checkout/quote',input,customerToken);
+    const before=await db.one('SELECT count(*)::integer AS count FROM orders');
+    try{
+      for(let quantity=41;quantity<=50;quantity++){
+        const request={...input,items:[{variantId:id,quantity}]};
+        for(const path of ['/me/cart/quote','/me/checkout/quote','/me/orders']){
+          const body=path==='/me/cart/quote'?{items:request.items}:path==='/me/orders'?{...request,quoteToken:quote.quoteToken}:request;
+          const rejected=await endpoint('POST',path,body,customerToken,path==='/me/orders'?randomUUID():undefined);
+          expect({path,quantity,status:rejected.status,code:rejected.body.error?.code}).toEqual({path,quantity,status:409,code:'INSUFFICIENT_STOCK'});
+          expect(rejected.body.error.message).toContain('40');
+        }
+      }
+      expect(await db.one('SELECT count(*)::integer AS count FROM orders')).toEqual(before);
+      const added=await endpoint('POST','/me/cart/items',{variantId:id,quantity:1},customerToken);
+      expect(added.status).toBe(409);expect(added.body.error.code).toBe('INSUFFICIENT_STOCK');
+      const changed=await endpoint('PATCH',`/me/cart/items/${line.id}`,{quantity:41,version:cart.version},customerToken);
+      expect(changed.status).toBe(409);expect((await data('GET','/me/cart',undefined,customerToken)).version).toBe(cart.version);
+      let pending=await data('POST','/me/orders',{...input,quoteToken:quote.quoteToken},customerToken,randomUUID());
+      expect(pending.status).toBe('PENDING_CONFIRMATION');expect((await db.one('SELECT stock_quantity FROM inventory_balances WHERE variant_id=$1',[id])).stockQuantity).toBe(50);
+      const editQuote=await data('POST','/me/checkout/quote',{...input,orderId:pending.id},customerToken);
+      const edited=await endpoint('PATCH',`/me/orders/${pending.id}`,{...input,items:[{variantId:id,quantity:41}],version:pending.version,quoteToken:editQuote.quoteToken},customerToken,randomUUID());
+      expect(edited.status).toBe(409);expect(edited.body.error.code).toBe('INSUFFICIENT_STOCK');
+      let variant=await data('PATCH',`/admin/products/${fixture.product.id}/variants/${id}`,{...fixture.config,lowStockThreshold:11,version:fixture.variant.version});
+      expect((await endpoint('POST','/me/orders',{...input,quoteToken:quote.quoteToken},customerToken,randomUUID())).body.error.code).toBe('INSUFFICIENT_STOCK');
+      expect((await endpoint('POST',`/admin/orders/${pending.id}/confirm`,{version:pending.version},adminToken,randomUUID())).body.error.code).toBe('INSUFFICIENT_STOCK');
+      variant=await data('PATCH',`/admin/products/${fixture.product.id}/variants/${id}`,{...fixture.config,lowStockThreshold:50,version:variant.version});
+      expect(((await data('GET',`/products/${fixture.product.id}`,undefined,'')).variants as Row[])[0]).toMatchObject({stockQuantity:50,availableQuantity:0});
+      const filtered=await endpoint('GET',`/products?inStock=true&search=${encodeURIComponent(String(fixture.product.name))}`,undefined,'');
+      expect(filtered.status).toBe(200);expect(filtered.body.data).toEqual([]);
+      const noStock=await endpoint('POST','/me/cart/items',{variantId:id,quantity:1},customerToken);
+      expect(noStock.status).toBe(409);expect(noStock.body.error.message).toContain('hết hàng');
+      await data('PATCH',`/admin/products/${fixture.product.id}/variants/${id}`,{...fixture.config,lowStockThreshold:0,version:variant.version});
+      const all={...input,items:[{variantId:id,quantity:50}]};
+      expect((await endpoint('POST','/me/checkout/quote',all,customerToken)).status).toBe(200);
+      pending=await data('GET',`/me/orders/${pending.id}`,undefined,customerToken);
+      await data('POST',`/me/orders/${pending.id}/cancel`,{version:pending.version,reason:'Kết thúc kiểm chứng ngưỡng'},customerToken,randomUUID());
+    }finally{
+      await db.query('DELETE FROM cart_items WHERE variant_id=$1',[id]);
+    }
+  });
+  it('serializes competing confirmations without selling the low-stock threshold and restores stock once',async()=>{
+    const fixture=await limitedStockProduct(),id=fixture.variant.id;
+    const orders:Row[]=[];
+    for(const [token,shipTo] of [[customerToken,address],[secondToken,secondAddress]] as [string,Row][]){
+      const input={items:[{variantId:id,quantity:40}],addressId:shipTo.id,paymentMethod:'COD'};
+      const quote=await data('POST','/me/checkout/quote',input,token);
+      orders.push(await data('POST','/me/orders',{...input,quoteToken:quote.quoteToken},token,randomUUID()));
+    }
+    const confirmations=await Promise.all(orders.map(order=>endpoint('POST',`/admin/orders/${order.id}/confirm`,{version:order.version},adminToken,randomUUID())));
+    expect(confirmations.map(result=>result.status).sort()).toEqual([200,409]);
+    expect(confirmations.find(result=>result.status===409)!.body.error.code).toBe('INSUFFICIENT_STOCK');
+    expect((await db.one('SELECT stock_quantity FROM inventory_balances WHERE variant_id=$1',[id])).stockQuantity).toBe(10);
+    expect((await db.one("SELECT count(*)::integer AS count FROM stock_movements WHERE variant_id=$1 AND type='SALE'",[id])).count).toBe(1);
+    const soldOut=await data('GET',`/products/${fixture.product.id}`,undefined,'');
+    expect((soldOut.variants as Row[])[0]).toMatchObject({stockQuantity:10,availableQuantity:0});
+    for(const result of confirmations){
+      const current=result.status===200?result.body.data:await data('GET',`/admin/orders/${orders[confirmations.indexOf(result)].id}`);
+      const key=randomUUID(),path=`/admin/orders/${current.id}/cancel`,body={version:current.version,reason:'Kết thúc kiểm chứng cạnh tranh ngưỡng'};
+      await data('POST',path,body,adminToken,key);await data('POST',path,body,adminToken,key);
+    }
+    expect((await db.one('SELECT stock_quantity FROM inventory_balances WHERE variant_id=$1',[id])).stockQuantity).toBe(50);
+    expect((await db.one("SELECT count(*)::integer AS count FROM stock_movements WHERE variant_id=$1 AND type='CANCELLATION'",[id])).count).toBe(1);
+    expect(await app.get(StockService).assertLedger()).toEqual([]);
+  });
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('blocks storefront purchases above the low-stock threshold and rechecks a stale cart',async()=>{
+    const fixture=await limitedStockProduct();
+    const origin='http://127.0.0.1:5176',address=app.getHttpServer().address() as {port:number};settings.origins.push(origin);
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/storefront')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5176','--strictPort'],{cwd:resolve(root,'apps/storefront'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
+    try{
+      for(let i=0;i<100;i++){try{if((await fetch(`${origin}/login`)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
+      browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
+      const page=await browser.newPage();page.setDefaultTimeout(10000);
+      await page.goto(`${origin}/login`);
+      await page.getByLabel('Tên đăng nhập hoặc email',{exact:true}).fill('integration_customer1');
+      await page.getByLabel('Mật khẩu',{exact:true}).fill(password);
+      await page.getByRole('button',{name:'Đăng nhập vào Halora',exact:true}).click();
+      await page.getByRole('heading',{name:'Tài khoản của tôi',exact:true}).waitFor();
+      await page.goto(`${origin}/products/${fixture.product.id}`);
+      const quantity=page.getByLabel('Số lượng',{exact:true}),add=page.getByRole('button',{name:'Thêm vào giỏ hàng',exact:true});
+      await quantity.waitFor();expect(await quantity.getAttribute('max')).toBe('40');
+      for(const count of ['41','50']){
+        await quantity.fill(count);expect(await add.isDisabled()).toBe(true);
+        await page.getByRole('alert').filter({hasText:'Chỉ có thể mua tối đa 40 sản phẩm'}).waitFor();
+      }
+      await quantity.fill('40');await add.click();await page.getByRole('status').filter({hasText:'Đã thêm sản phẩm'}).waitFor();
+      await page.goto(`${origin}/cart`);
+      const increase=page.getByRole('button',{name:`Tăng số lượng ${fixture.product.name}`,exact:true});
+      await increase.waitFor();expect(await increase.isDisabled()).toBe(true);
+      const document=await data('POST','/admin/inventory-adjustments',{reason:'Kiểm chứng giỏ hàng khi tồn khả dụng giảm',items:[{variantId:fixture.variant.id,quantityDelta:-5}]});
+      await data('POST',`/admin/inventory-adjustments/${document.id}/post`,{version:document.version},adminToken,randomUUID());
+      await page.reload();await page.getByText('Chỉ có thể mua tối đa 35 sản phẩm. Vui lòng giảm số lượng.',{exact:true}).waitFor();
+      await page.getByRole('checkbox',{name:`Chọn ${fixture.product.name}`,exact:true}).check();
+      const checkout=page.getByRole('button',{name:'Tiến hành thanh toán',exact:true});expect(await checkout.isDisabled()).toBe(true);
+      {
+        const saved=page.waitForResponse(r=>r.url().includes('/me/cart/items/')&&r.request().method()==='PATCH');
+        const refreshed=page.waitForResponse(r=>r.url().endsWith('/me/cart')&&r.request().method()==='GET');
+        await page.getByRole('button',{name:`Giảm số lượng ${fixture.product.name}`,exact:true}).click();
+        expect((await saved).status()).toBe(200);await refreshed;
+      }
+      await checkout.click();await page.getByRole('heading',{name:'Thanh toán đơn hàng',exact:true}).waitFor();
+      const placed=page.waitForResponse(r=>r.url().endsWith('/me/orders')&&r.request().method()==='POST');
+      await page.getByRole('button',{name:'Xác nhận đặt hàng',exact:true}).click();
+      const response=await placed;expect(response.status()).toBe(201);
+      const order=(await response.json()).data;
+      await data('POST',`/admin/orders/${order.id}/confirm`,{version:order.version},adminToken,randomUUID());
+      await page.goto(`${origin}/products/${fixture.product.id}`);
+      await page.getByRole('alert').filter({hasText:'Sản phẩm đã hết hàng.'}).waitFor();
+      expect(await page.getByRole('button',{name:'Thêm vào giỏ hàng',exact:true}).isDisabled()).toBe(true);
+      await page.screenshot({path:resolve(root,'.local/storefront-low-stock-limit.png'),fullPage:true});
+    }finally{
+      if(browser)await browser.close();
+      if(server.exitCode===null){const stopped=once(server,'exit');server.kill();await stopped;}
+    }
+  },150000);
   it('lets administrators edit their own profile without changing roles or losing the session',async()=>{
     const profile=await data('GET','/auth/profile');
     const input={fullName:'Quản trị đã cập nhật',phone:'0900000088',email:`updated-admin-${name}@example.test`,version:profile.version};
@@ -143,10 +304,38 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect((list as unknown as Row[]).filter(a=>a.isDefault)).toHaveLength(1);
     const own=await data('GET','/me/profile',undefined,customerToken);expect(own.id).toBe(customerId);
   });
+  it('reports missing or inactive supplier links as receipt field errors without changing documents or stock',async()=>{
+    const source=await data('POST','/admin/suppliers',{name:'Nhà cung cấp kiểm tra liên kết',contactName:'Liên hệ',phone:'0900000092',email:'receipt-link-errors@example.test',address:'Địa chỉ liên hệ',status:'ACTIVE'});
+    const body={supplierId:source.id,receivedAt:new Date().toISOString(),items:[{variantId:variant.id,quantity:20}]};
+    const before=await db.one('SELECT count(*)::integer AS count FROM goods_receipts');
+    const stocks=await db.query('SELECT variant_id,stock_quantity FROM inventory_balances ORDER BY variant_id');
+    let response=await endpoint('POST','/admin/goods-receipts',body);
+    expect(response.status).toBe(400);expect(response.body.error.fieldErrors['items.0.variantId'][0]).toContain('chưa được liên kết');
+    await data('POST',`/admin/suppliers/${source.id}/variants`,{variantId:variant.id,quotedCostPrice:'150000',status:'ACTIVE'});
+    const two={...body,items:[...body.items,{variantId:secondVariant.id,quantity:8}]};
+    response=await endpoint('POST','/admin/goods-receipts',two);
+    expect(response.status).toBe(400);expect(response.body.error.fieldErrors['items.1.variantId'][0]).toContain(String(secondVariant.sku));
+    const link=await data('POST',`/admin/suppliers/${source.id}/variants`,{variantId:secondVariant.id,quotedCostPrice:'150000',status:'INACTIVE'});
+    response=await endpoint('POST','/admin/goods-receipts',two);
+    expect(response.status).toBe(400);expect(response.body.error.fieldErrors['items.1.variantId'][0]).toContain('ngừng cung ứng');
+    response=await endpoint('POST','/admin/goods-receipts',{...body,supplierId:randomUUID()});
+    expect(response.status).toBe(400);expect(response.body.error.fieldErrors.supplierId).toBeDefined();
+    response=await endpoint('POST','/admin/goods-receipts',{...body,items:[{...body.items[0],variantId:randomUUID()}]});
+    expect(response.status).toBe(400);expect(response.body.error.fieldErrors['items.0.variantId']).toBeDefined();
+    expect(await db.one('SELECT count(*)::integer AS count FROM goods_receipts')).toEqual(before);
+    await data('PATCH',`/admin/suppliers/${source.id}/variants/${link.id}`,{version:link.version,status:'ACTIVE'});
+    const receipt=await data('POST','/admin/goods-receipts',two);
+    response=await endpoint('PATCH',`/admin/goods-receipts/${receipt.id}`,{...body,version:receipt.version,supplierId:randomUUID()});
+    expect(response.status).toBe(400);expect((await data('GET',`/admin/goods-receipts/${receipt.id}`)).items).toEqual(receipt.items);
+    await data('PATCH',`/admin/suppliers/${source.id}`,{name:source.name,contactName:source.contactName,phone:source.phone,email:source.email,address:source.address,version:source.version,status:'INACTIVE'});
+    response=await endpoint('POST','/admin/goods-receipts',body);expect(response.status).toBe(400);expect(response.body.error.fieldErrors.supplierId).toBeDefined();
+    expect(await db.query('SELECT variant_id,stock_quantity FROM inventory_balances ORDER BY variant_id')).toEqual(stocks);
+  });
+
   it('posts receipts once, preserves historical supplier links and rejects a version conflict',async()=>{
     supplier=await data('POST','/admin/suppliers',{name:'Nhà cung cấp kiểm chứng',contactName:'Người liên hệ',phone:'0900000002',email:`supplier-${name}@example.test`,address:'Địa chỉ cung ứng',status:'ACTIVE'});
     const supply=await data('POST',`/admin/suppliers/${supplier.id}/variants`,{variantId:secondVariant.id,quotedCostPrice:'100000',status:'ACTIVE'});
-    const receipt=await data('POST','/admin/goods-receipts',{supplierId:supplier.id,receivedAt:new Date().toISOString(),items:[{variantId:secondVariant.id,quantity:2,unitCost:'100000'}]});
+    const receipt=await data('POST','/admin/goods-receipts',{supplierId:supplier.id,receivedAt:new Date().toISOString(),items:[{variantId:secondVariant.id,quantity:2}]});
     const key=randomUUID();const posted=await data('POST',`/admin/goods-receipts/${receipt.id}/post`,{version:receipt.version},adminToken,key);
     const repeated=await data('POST',`/admin/goods-receipts/${receipt.id}/post`,{version:receipt.version},adminToken,key);expect(repeated.id).toBe(posted.id);
     expect((await endpoint('POST',`/admin/goods-receipts/${receipt.id}/post`,{version:receipt.version},adminToken,randomUUID())).status).toBe(409);
@@ -154,6 +343,39 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect((await endpoint('DELETE',`/admin/goods-receipts/${receipt.id}`)).status).toBe(409);
     const balances=await endpoint('GET','/admin/inventory/balances');expect(balances.body.data.find((b:Row)=>b.variantId===secondVariant.id).stockQuantity).toBe(12);
     expect((await endpoint('PATCH',`/admin/categories/${category.id}`,{...categoryInput,version:0})).status).toBe(400);
+  });
+  it('takes receipt costs from the matching supplier quote and preserves saved and posted snapshots',async()=>{
+    const item=await data('POST','/admin/products',{name:'Mặt hàng đối chiếu giá nhập',slug:`receipt-cost-${randomUUID()}`,categoryId:category.id,brandId:brand.id,description:null,ingredients:null,benefits:null,isFeatured:false,status:'ACTIVE'});
+    const sku=await data('POST',`/admin/products/${item.id}/variants`,{name:'Quy cách giá nhập',color:null,volumeMl:null,weightGrams:null,salePrice:'300000',referenceCostPrice:'90000',lowStockThreshold:0,status:'ACTIVE'});
+    const sources:Row[]=[];
+    for(const label of ['A','B'])sources.push(await data('POST','/admin/suppliers',{name:`Nhà cung cấp đối chiếu giá ${label}`,contactName:'Liên hệ',phone:'0900000095',email:`receipt-cost-${label}@example.test`,address:'Địa chỉ cung ứng',status:'ACTIVE'}));
+    let link=await data('POST',`/admin/suppliers/${sources[0].id}/variants`,{variantId:sku.id,quotedCostPrice:'150000',status:'ACTIVE'});
+    await data('POST',`/admin/suppliers/${sources[1].id}/variants`,{variantId:sku.id,quotedCostPrice:'170000',status:'ACTIVE'});
+    const body={supplierId:sources[0].id,receivedAt:new Date().toISOString(),items:[{variantId:sku.id,quantity:2}]};
+    const before=await db.one('SELECT count(*)::integer AS count FROM goods_receipts');
+    const injected=await endpoint('POST','/admin/goods-receipts',{...body,items:[{...body.items[0],unitCost:'1'}]});
+    expect(injected.status).toBe(400);expect(injected.body.error.code).toBe('VALIDATION_ERROR');
+    expect(await db.one('SELECT count(*)::integer AS count FROM goods_receipts')).toEqual(before);
+    let receipt=await data('POST','/admin/goods-receipts',body);
+    expect(receipt.totalAmount).toBe('300000');expect((receipt.items as Row[])[0]).toMatchObject({variantId:sku.id,unitCost:'150000',lineTotal:'300000'});
+    expect((await db.one('SELECT stock_quantity FROM inventory_balances WHERE variant_id=$1',[sku.id])).stockQuantity).toBe(0);
+    const other=await data('POST','/admin/goods-receipts',{...body,supplierId:sources[1].id});
+    expect(other.totalAmount).toBe('340000');expect((other.items as Row[])[0].unitCost).toBe('170000');
+    link=await data('PATCH',`/admin/suppliers/${sources[0].id}/variants/${link.id}`,{quotedCostPrice:'200000',version:link.version});
+    expect((await data('GET',`/admin/goods-receipts/${receipt.id}`)).items).toEqual(receipt.items);
+    const tampered=await endpoint('PATCH',`/admin/goods-receipts/${receipt.id}`,{...body,version:receipt.version,items:[{variantId:sku.id,quantity:4,unitCost:'1'}]});
+    expect(tampered.status).toBe(400);expect((await data('GET',`/admin/goods-receipts/${receipt.id}`)).items).toEqual(receipt.items);
+    receipt=await data('PATCH',`/admin/goods-receipts/${receipt.id}`,{...body,version:receipt.version,items:[{variantId:sku.id,quantity:4}]});
+    expect(receipt.totalAmount).toBe('800000');expect((receipt.items as Row[])[0]).toMatchObject({unitCost:'200000',quantity:4,lineTotal:'800000'});
+    link=await data('PATCH',`/admin/suppliers/${sources[0].id}/variants/${link.id}`,{quotedCostPrice:'250000',version:link.version});
+    const posted=await data('POST',`/admin/goods-receipts/${receipt.id}/post`,{version:receipt.version},adminToken,randomUUID());
+    expect(posted.totalAmount).toBe('800000');expect(posted.items).toEqual(receipt.items);
+    expect((await db.one('SELECT stock_quantity FROM inventory_balances WHERE variant_id=$1',[sku.id])).stockQuantity).toBe(4);
+    link=await data('PATCH',`/admin/suppliers/${sources[0].id}/variants/${link.id}`,{quotedCostPrice:'0',version:link.version});
+    expect((await data('GET',`/admin/goods-receipts/${receipt.id}`)).items).toEqual(posted.items);
+    const free=await data('POST','/admin/goods-receipts',body);
+    expect(free.totalAmount).toBe('0');expect((free.items as Row[])[0]).toMatchObject({unitCost:'0',lineTotal:'0'});
+    expect((await endpoint('PATCH',`/admin/goods-receipts/${receipt.id}`,{...body,version:posted.version})).status).toBe(409);
   });
   it('reserves the last voucher once, prices exactly and removes only purchased cart lines',async()=>{
     const promotion=await data('POST','/admin/promotions',{type:'PRODUCT',name:'Ưu đãi kiểm chứng',description:null,startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),status:'ACTIVE'});
@@ -275,6 +497,42 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect(codes.some(row=>row.code==='ZZ01')).toBe(true);expect(codes.some(row=>row.code==='ZZ100')).toBe(true);expect(codes.some(row=>row.code==='ZZ110')).toBe(true);
     const created=await data('POST',`/admin/products/${product.id}/variants`,{name:'SKU cấp tự động',color:null,volumeMl:10,weightGrams:null,salePrice:'100000',referenceCostPrice:null,lowStockThreshold:5,status:'ACTIVE'});
     expect(created.sku).toMatch(/^SKU[0-9]{2,}$/);
+  });
+  it('sorts visible business codes numerically across filtered paginated results',async()=>{
+    const marker=`Thứ tự ${randomUUID()}`;
+    const created:Row[]=[];
+    try{
+      // Insert out of sequence to distinguish code order from creation time and UUIDs.
+      for(const code of ['LSP100','LSP98','LSP101','LSP99'])created.push(await db.insert('categories',{code,name:`${marker} ${code}`,status:'ACTIVE'}));
+      const search=encodeURIComponent(marker);
+      const first=await endpoint('GET',`/admin/categories?search=${search}&sortBy=code&sortOrder=asc&limit=2&page=1`);
+      const second=await endpoint('GET',`/admin/categories?search=${search}&sortBy=code&sortOrder=asc&limit=2&page=2`);
+      expect(first.status).toBe(200);expect(second.status).toBe(200);
+      expect(first.body.data.map((row:Row)=>row.code)).toEqual(['LSP98','LSP99']);
+      expect(second.body.data.map((row:Row)=>row.code)).toEqual(['LSP100','LSP101']);
+      expect(first.body.meta.total).toBe(4);expect(first.body.meta.totalPages).toBe(2);
+      const descending=await endpoint('GET',`/admin/categories?search=${search}&sortBy=code&sortOrder=desc`);
+      expect(descending.status).toBe(200);
+      expect(descending.body.data.map((row:Row)=>row.code)).toEqual(['LSP101','LSP100','LSP99','LSP98']);
+    }finally{
+      await db.query('DELETE FROM categories WHERE id=ANY($1::uuid[])',[created.map(row=>row.id)]);
+    }
+  });
+  it('accepts visible-code sorting for every admin list and nested SKU/order table',async()=>{
+    const lists:[string,string][]=[
+      ...['accounts','brands','categories','customers','employees','products','suppliers','promotions','banners'].map(path=>[`/admin/${path}`,'code'] as [string,string]),
+      ['/admin/orders','orderCode'],['/admin/invoices','invoiceCode'],['/admin/goods-receipts','receiptCode'],
+      ['/admin/inventory-adjustments','adjustmentCode'],['/admin/inventory/balances','sku'],
+      [`/admin/products/${product.id}/variants`,'sku'],[`/admin/suppliers/${supplier.id}/variants`,'sku'],
+      [`/admin/customers/${customerId}/orders`,'orderCode'],
+    ];
+    const collator=new Intl.Collator('en',{numeric:true});
+    for(const [path,field] of lists){
+      const response=await endpoint('GET',`${path}?sortBy=${field}&sortOrder=asc`);
+      expect({path,status:response.status}).toEqual({path,status:200});
+      const codes=response.body.data.map((row:Row)=>String(row[field]));
+      expect(codes).toEqual([...codes].sort(collator.compare));
+    }
   });
   it('serializes the final voucher redemption and releases it when a pending order is cancelled',async()=>{
     const p=await data('POST','/admin/promotions',{type:'VOUCHER',name:'Voucher cạnh tranh',description:null,startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),status:'ACTIVE'});
@@ -599,6 +857,558 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       for(const [key,value] of Object.entries({SMTP_HOST:previousMail.host,SMTP_PORT:previousMail.port,CUSTOMER_RESET_URL:previousMail.reset})) { if(value===undefined)delete process.env[key];else process.env[key]=value; }
     }
   },150000);
+
+  it('provisions customer and staff accounts atomically with fixed roles and realm-specific access',async()=>{
+    const roles=await data('GET','/admin/roles') as unknown as Row[];
+    const sales=roles.find(role=>role.code==='SALES')!,customerRole=roles.find(role=>role.code==='CUSTOMER')!;
+    const input={realm:'CUSTOMER',username:'provision_customer',email:'provision-customer@example.test',password,fullName:'Khách hàng được cấp',phone:'0900000031'};
+    const customer=await data('POST','/admin/accounts',input);
+    expect(customer).toMatchObject({realm:'CUSTOMER',status:'ACTIVE',employeeId:null,roleIds:[customerRole.id]});
+    expect(customer.customerId).toBeTruthy();expect(customer.code).toMatch(/^TK[0-9]{2,}$/);
+    expect(customer).not.toHaveProperty('password');expect(customer).not.toHaveProperty('passwordHash');
+    expect((await db.one('SELECT code FROM customers WHERE id=$1',[customer.customerId])).code).toMatch(/^KH[0-9]{2,}$/);
+    const login=await data('POST','/auth/customer/login',{identifier:input.username,password},'');
+    expect((await data('GET','/me/cart',undefined,String(login.accessToken))).items).toEqual([]);
+    expect((await endpoint('POST','/auth/staff/login',{identifier:input.username,password},'')).status).toBe(401);
+    const staff=await data('POST','/admin/accounts',{...input,realm:'STAFF',username:'provision_staff',email:'provision-staff@example.test',roleIds:[sales.id]});
+    expect(staff).toMatchObject({realm:'STAFF',customerId:null,roleIds:[sales.id]});
+    const profile=await data('GET',`/admin/employees/${staff.employeeId}`);expect(profile).toMatchObject({fullName:input.fullName,phone:input.phone,position:'',accountId:staff.id,roleIds:[sales.id]});
+    const staffLogin=await data('POST','/auth/staff/login',{identifier:'provision_staff',password},'');
+    expect((await endpoint('GET','/admin/orders',undefined,String(staffLogin.accessToken))).status).toBe(200);
+    expect((await endpoint('POST','/admin/accounts',{...input,username:'forbidden_account',email:'forbidden@example.test'},String(login.accessToken))).status).toBe(403);
+    expect((await endpoint('POST','/admin/accounts',{...input,realm:'STAFF',username:'forbidden_account',email:'forbidden@example.test',position:'Bán hàng'},String(staffLogin.accessToken))).status).toBe(403);
+    expect((await endpoint('POST','/admin/accounts',{...input,username:'injected_roles',email:'injected@example.test',roleIds:[sales.id]})).status).toBe(400);
+    expect((await endpoint('POST','/admin/accounts',{...input,username:'missing_profile',email:'missing@example.test',phone:undefined})).status).toBe(400);
+    expect((await endpoint('POST','/admin/accounts',{...input,realm:'STAFF',username:'customer_role',email:'badrole@example.test',position:'Bán hàng',roleIds:[customerRole.id]})).status).toBe(400);
+    expect((await endpoint('POST','/admin/accounts',{...input,username:'duplicate_email'})).status).toBe(409);
+    expect((await endpoint('POST','/admin/accounts',{...input,email:'duplicate-username@example.test'})).status).toBe(409);
+    expect((await db.one('SELECT count(*)::integer AS count FROM accounts WHERE username IN ($1,$2,$3,$4)', ['forbidden_account','injected_roles','missing_profile','customer_role'])).count).toBe(0);
+    expect((await db.one('SELECT count(*)::integer AS count FROM carts WHERE customer_id=$1',[customer.customerId])).count).toBe(1);
+    expect((await db.one("SELECT count(*)::integer AS count FROM audit_logs WHERE entity_type='account' AND entity_id IN ($1,$2) AND action='CREATE_ACCOUNT'",[customer.id,staff.id])).count).toBe(2);
+  });
+
+  it('allows every active employee to provision customers while blocking staff creation, role injection and account administration',async()=>{
+    const roles=await data('GET','/admin/roles') as unknown as Row[],administrator=roles.find(role=>role.code==='ADMIN')!;
+    const target=await data('POST','/admin/employees',{fullName:'Nhân viên chưa có tài khoản',phone:'0900000050',email:'provision-target@example.test',status:'ACTIVE'});
+    expect(target.position).toBe('');
+    for(const code of ['SALES','WAREHOUSE','ACCOUNTANT','UNASSIGNED']){
+      const selected=roles.find(role=>role.code===code);
+      const staff=await data('POST','/admin/accounts',{realm:'STAFF',username:'issuer_'+code.toLowerCase(),email:'issuer_'+code.toLowerCase()+'@example.test',password,fullName:'Nhân viên cấp khách hàng',phone:'0900000051',position:'Nhân viên',roleIds:selected?[selected.id]:[]});
+      const login=await data('POST','/auth/staff/login',{identifier:staff.username,password},'');
+      const token=String(login.accessToken),input={realm:'CUSTOMER',username:'issued_'+code.toLowerCase(),email:'issued_'+code.toLowerCase()+'@example.test',password,fullName:'Khách được nhân viên cấp',phone:'0900000052'};
+      const customer=await data('POST','/admin/accounts',input,token);expect(customer.realm).toBe('CUSTOMER');
+      const buyer=await data('POST','/auth/customer/login',{identifier:input.username,password},'');
+      expect((buyer.principal as Row).roles).toEqual(['CUSTOMER']);expect((await data('GET','/me/cart',undefined,String(buyer.accessToken))).items).toEqual([]);
+      expect((await endpoint('POST','/admin/accounts',{...input,realm:'STAFF',username:'blocked_'+code,email:'blocked_'+code+'@example.test',position:'Nhân viên'},token)).status).toBe(403);
+      expect((await endpoint('POST','/admin/accounts',{realm:'STAFF',employeeId:target.id,username:'linked_'+code,email:'linked_'+code+'@example.test',password},token)).status).toBe(403);
+      expect((await endpoint('POST',`/admin/employees/${target.id}/account`,{username:'legacy_'+code,email:'legacy_'+code+'@example.test',password},token)).status).toBe(403);
+      expect((await endpoint('POST','/admin/accounts',{...input,username:'injected_'+code,email:'injected_'+code+'@example.test',roleIds:[administrator.id]},token)).status).toBe(400);
+      expect((await endpoint('POST','/admin/accounts',{...input,employeeId:target.id},token)).status).toBe(400);
+      expect((await endpoint('GET','/admin/accounts',undefined,token)).status).toBe(403);
+      expect((await endpoint('GET','/admin/employees',undefined,token)).status).toBe(((login.principal as Row).permissions as string[]).includes('employees.read')?200:403);
+      expect((await endpoint('PUT',`/admin/accounts/${staff.id}/roles`,{roleIds:[administrator.id],version:staff.version},token)).status).toBe(403);
+      expect((await endpoint('PATCH',`/admin/accounts/${customer.id}`,{status:'LOCKED',version:customer.version},token)).status).toBe(403);
+      if(code==='UNASSIGNED'){
+        await data('PATCH',`/admin/accounts/${staff.id}`,{status:'LOCKED',version:staff.version});
+        expect((await endpoint('POST','/admin/accounts',{...input,username:'locked_issuer_customer',email:'locked-issuer-customer@example.test'},token)).status).toBe(401);
+      }
+    }
+    expect((await data('GET',`/admin/employees/${target.id}`)).accountId).toBeNull();
+    expect((await db.one("SELECT count(*)::integer AS count FROM accounts WHERE username ~ '^(blocked|linked|legacy|injected)_' OR username='locked_issuer_customer'")).count).toBe(0);
+  });
+
+  it('serializes account provisioning for an existing employee and preserves profiles and prior roles',async()=>{
+    const roles=await data('GET','/admin/roles') as unknown as Row[],warehouse=roles.find(role=>role.code==='WAREHOUSE')!;
+    const employee=await data('POST','/admin/employees',{fullName:'Nhân viên có hồ sơ',phone:'0900000032',email:'existing-employee@example.test',position:'Kho',status:'ACTIVE'});
+    await data('PUT',`/admin/employees/${employee.id}/roles`,{roleIds:[warehouse.id],version:employee.version});
+    const input={realm:'STAFF',employeeId:employee.id,username:'provision_existing',email:'existing-login@example.test',password};
+    const attempts=await Promise.all([endpoint('POST','/admin/accounts',input),endpoint('POST','/admin/accounts',{...input,username:'provision_competing',email:'competing@example.test'})]);
+    expect(attempts.map(response=>response.status).sort()).toEqual([201,409]);
+    const account=attempts.find(response=>response.status===201)!.body.data;
+    expect(account.roleIds).toEqual([warehouse.id]);
+    const saved=await data('GET',`/admin/employees/${employee.id}`);
+    expect(saved).toMatchObject({fullName:employee.fullName,phone:employee.phone,email:employee.email,position:employee.position,accountId:account.id});
+    expect((await db.one('SELECT count(*)::integer AS count FROM accounts WHERE username IN ($1,$2)',['provision_existing','provision_competing'])).count).toBe(1);
+    const inactive=await data('POST','/admin/employees',{fullName:'Nhân viên đã nghỉ',phone:'0900000033',email:'inactive-employee@example.test',position:'Kho',status:'INACTIVE'});
+    expect((await endpoint('POST','/admin/accounts',{...input,employeeId:inactive.id,username:'inactive_login',email:'inactive-login@example.test'})).status).toBe(409);
+    expect((await endpoint('POST','/admin/accounts',{realm:'CUSTOMER',username:'customer_employee',email:'customer-employee@example.test',password,fullName:'Khách',phone:'0900000034',employeeId:employee.id})).status).toBe(400);
+  });
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('provisions both account realms with new profiles from the actual Accounts page',async()=>{
+    await withAdminPage(async page=>{
+      const origin='http://127.0.0.1:5175',dialog=page.getByRole('dialog');
+      for(const mode of ['CUSTOMER','STAFF']){
+        await page.goto(`${origin}/accounts`);
+        await page.getByRole('button',{name:/Cấp tài khoản/}).click();
+        if(mode!=='CUSTOMER'){
+          await dialog.getByLabel('Loại tài khoản',{exact:true}).focus();await dialog.getByLabel('Loại tài khoản',{exact:true}).press('ArrowDown');
+          await page.locator('.ant-select-dropdown:visible').getByText('Nhân viên',{exact:true}).click();
+        }
+        expect(await dialog.getByLabel('Hồ sơ nhân viên',{exact:true}).count()).toBe(0);
+        expect(await dialog.getByLabel('Nhân viên được cấp tài khoản',{exact:true}).count()).toBe(0);
+        await dialog.getByLabel('Họ và tên',{exact:true}).fill('Tài khoản cấp trên web '+mode);
+        await dialog.getByLabel('Số điện thoại',{exact:true}).fill('0900000042');
+        expect(await dialog.getByLabel('Vị trí / Chức vụ',{exact:true}).count()).toBe(0);
+        const username='ui_provision_'+mode.toLowerCase();
+        await dialog.getByLabel('Tên đăng nhập',{exact:true}).fill(username);
+        await dialog.getByLabel('Email tài khoản',{exact:true}).fill(username+'@example.test');
+        await dialog.getByLabel('Mật khẩu khởi tạo',{exact:true}).fill(password);
+        if(mode!=='CUSTOMER'){
+          await dialog.getByLabel('Vai trò nhân viên',{exact:false}).focus();await dialog.getByLabel('Vai trò nhân viên',{exact:false}).press('ArrowDown');
+          await page.locator('.ant-select-dropdown:visible').getByText('Bán hàng',{exact:true}).click();
+          await dialog.getByLabel('Tên đăng nhập',{exact:true}).click();
+        }
+        const account=await browserSave(page,'POST','/admin/accounts',()=>dialog.getByRole('button',{name:'Cấp tài khoản',exact:true}).click(),201);
+        expect(account.realm).toBe(mode==='CUSTOMER'?'CUSTOMER':'STAFF');
+        const profile=await data('GET',mode==='CUSTOMER'?`/admin/customers/${account.customerId}`:`/admin/employees/${account.employeeId}`);
+        expect(profile).toMatchObject({fullName:'Tài khoản cấp trên web '+mode,phone:'0900000042',accountId:account.id});
+        if(mode==='STAFF')expect(profile.position).toBe('');
+        await dialog.waitFor({state:'hidden'});
+        const login=await data('POST',`/auth/${mode==='CUSTOMER'?'customer':'staff'}/login`,{identifier:username,password},'');
+        expect((login.principal as Row).roles).toEqual([mode==='CUSTOMER'?'CUSTOMER':'SALES']);
+        await page.getByRole('cell',{name:username,exact:true}).waitFor();
+      }
+      await page.getByRole('button',{name:/Cấp tài khoản/}).click();
+      await dialog.getByLabel('Họ và tên',{exact:true}).fill('Khách trùng thông tin');
+      await dialog.getByLabel('Số điện thoại',{exact:true}).fill('0900000043');
+      await dialog.getByLabel('Tên đăng nhập',{exact:true}).fill('ui_provision_customer');
+      await dialog.getByLabel('Email tài khoản',{exact:true}).fill('ui_provision_customer@example.test');
+      await dialog.getByLabel('Mật khẩu khởi tạo',{exact:true}).fill(password);
+      const duplicate=page.waitForResponse(r=>r.url().endsWith('/admin/accounts')&&r.request().method()==='POST');
+      await dialog.getByRole('button',{name:'Cấp tài khoản',exact:true}).click();expect((await duplicate).status()).toBe(409);
+      await dialog.waitFor();
+      await dialog.getByRole('button',{name:'Hủy',exact:true}).click();
+      await dialog.waitFor({state:'hidden'});
+      await page.goto(`${origin}/employees`);
+      await page.getByRole('button',{name:/Thêm nhân viên mới/}).click();
+      expect(await dialog.getByLabel('Vị trí / Chức vụ',{exact:true}).count()).toBe(0);
+      await dialog.getByLabel('Họ và tên',{exact:true}).fill('Hồ sơ không nhập chức vụ');
+      await dialog.getByLabel('Số điện thoại',{exact:true}).fill('0900000045');
+      await dialog.getByLabel('Email',{exact:true}).fill('no-position@example.test');
+      const employee=await browserSave(page,'POST','/admin/employees',()=>dialog.getByRole('button',{name:'Tạo nhân viên',exact:true}).click(),201);
+      expect(employee).toMatchObject({position:'',roleIds:[],accountId:null});await dialog.waitFor({state:'hidden'});
+      await page.waitForURL(`${origin}/employees/${employee.id}`);
+      await page.goto(`${origin}/employees`);
+      await page.getByRole('button',{name:`Chỉnh sửa ${employee.code}`,exact:true}).click();
+      expect(await dialog.getByLabel('Vị trí / Chức vụ',{exact:true}).count()).toBe(0);
+      await dialog.getByLabel('Họ và tên',{exact:true}).fill('Hồ sơ sửa không nhập chức vụ');
+      expect((await browserSave(page,'PATCH',`/admin/employees/${employee.id}`,()=>dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click())).position).toBe('');
+      await dialog.waitFor({state:'hidden'});
+      await page.screenshot({path:resolve(root,'.local/account-provisioning.png'),fullPage:true});
+    });
+  },150000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('lets employees provision customers from Accounts without fetching account or employee lists',async()=>{
+    const roles=await data('GET','/admin/roles') as unknown as Row[],sales=roles.find(role=>role.code==='SALES')!;
+    await data('POST','/admin/accounts',{realm:'STAFF',username:'ui_customer_issuer',email:'ui-customer-issuer@example.test',password,fullName:'Nhân viên cấp tài khoản khách',phone:'0900000061',position:'Bán hàng',roleIds:[sales.id]});
+    await withAdminPage(async page=>{
+      const origin='http://127.0.0.1:5175';
+      await page.getByRole('button',{name:'Mở menu tài khoản',exact:true}).click();
+      await page.getByText('Đăng xuất',{exact:true}).click();
+      await page.getByLabel('Tên đăng nhập hoặc Email').fill('ui_customer_issuer');
+      await page.getByLabel('Mật khẩu',{exact:true}).fill(password);
+      await page.getByRole('button',{name:'Đăng nhập hệ thống'}).click();await page.getByRole('heading',{name:'Tổng quan hệ thống'}).waitFor();
+      const restricted:string[]=[];
+      page.on('request',request=>{if(request.method()==='GET'&&/\/admin\/(accounts|roles|employees)(?:\?|$)/.test(request.url()))restricted.push(request.url());});
+      await page.getByRole('link',{name:'Tài khoản',exact:true}).click();
+      await page.getByRole('heading',{name:'Cấp tài khoản khách hàng',exact:true}).waitFor();
+      expect(await page.getByRole('table').count()).toBe(0);
+      await page.getByRole('button',{name:/Cấp tài khoản khách hàng/}).click();
+      const dialog=page.getByRole('dialog');
+      expect(await dialog.getByLabel('Loại tài khoản',{exact:true}).isDisabled()).toBe(true);
+      expect(await dialog.getByLabel('Hồ sơ nhân viên',{exact:true}).count()).toBe(0);
+      expect(await dialog.getByLabel('Vai trò nhân viên',{exact:false}).count()).toBe(0);
+      await dialog.getByLabel('Họ và tên',{exact:true}).fill('Khách hàng được nhân viên tạo');
+      await dialog.getByLabel('Số điện thoại',{exact:true}).fill('0900000062');
+      await dialog.getByLabel('Tên đăng nhập',{exact:true}).fill('ui_employee_created_customer');
+      await dialog.getByLabel('Email tài khoản',{exact:true}).fill('ui-employee-created@example.test');
+      await dialog.getByLabel('Mật khẩu khởi tạo',{exact:true}).fill(password);
+      const customer=await browserSave(page,'POST','/admin/accounts',()=>dialog.getByRole('button',{name:'Cấp tài khoản',exact:true}).click(),201);expect(customer.realm).toBe('CUSTOMER');
+      await dialog.waitFor({state:'hidden'});expect(restricted).toEqual([]);
+      const buyer=await data('POST','/auth/customer/login',{identifier:'ui_employee_created_customer',password},'');expect((buyer.principal as Row).roles).toEqual(['CUSTOMER']);
+      await page.reload();await page.getByRole('heading',{name:'Cấp tài khoản khách hàng',exact:true}).waitFor();expect(restricted).toEqual([]);
+      await page.goto(origin+'/roles');await page.getByText('Không có quyền truy cập',{exact:true}).waitFor();expect(restricted).toEqual([]);
+      await page.goto(origin+'/accounts');await page.getByRole('heading',{name:'Cấp tài khoản khách hàng',exact:true}).waitFor();
+      await page.screenshot({path:resolve(root,'.local/staff-customer-provisioning.png'),fullPage:true});
+    });
+  },150000);
+
+  it('creates single-SKU products with prices atomically and keeps deferred variants compatible',async()=>{
+    const input={name:'Sản phẩm một phiên bản',slug:`single-${randomUUID()}`,categoryId:category.id,brandId:brand.id,description:null,ingredients:null,benefits:null,isFeatured:false,status:'ACTIVE'};
+    const key=randomUUID(),body={...input,initialVariant:{salePrice:'287100',referenceCostPrice:'0',lowStockThreshold:0}};
+    const created=await data('POST','/admin/products',body,adminToken,key);
+    expect((await data('POST','/admin/products',body,adminToken,key)).id).toBe(created.id);
+    const variants=await endpoint('GET',`/admin/products/${created.id}/variants`);
+    expect(variants.body.meta.total).toBe(1);
+    const single=variants.body.data[0];
+    expect(single).toMatchObject({name:input.name,salePrice:'287100',referenceCostPrice:'0',lowStockThreshold:0,stockQuantity:0,color:null,volumeMl:null,weightGrams:null});
+    expect(single.sku).toMatch(/^SKU[0-9]{2,}$/);
+    expect((await data('GET',`/products/${created.id}`,undefined,'')).priceFrom).toBe('287100');
+    const stock=await db.one('SELECT stock_quantity FROM inventory_balances WHERE variant_id=$1',[single.id]);expect(stock.stockQuantity).toBe(0);
+    expect((await db.one('SELECT count(*)::integer AS total FROM stock_movements WHERE variant_id=$1',[single.id])).total).toBe(0);
+    for(const initialVariant of [{salePrice:'287.100'},{},{salePrice:'-1'},{salePrice:'1',stockQuantity:10},{salePrice:'1',lowStockThreshold:2147483648}]){
+      const slug=`invalid-single-${randomUUID()}`;
+      expect((await endpoint('POST','/admin/products',{...input,slug,initialVariant})).status).toBe(400);
+      expect((await db.one('SELECT count(*)::integer AS total FROM products WHERE slug=$1',[slug])).total).toBe(0);
+    }
+    // Force a real database failure at SKU creation to check the product is rolled back too.
+    await db.query("ALTER TABLE product_variants ADD CONSTRAINT single_sku_rollback_check CHECK (sale_price <> 87654321)");
+    const failedSlug=`rollback-single-${randomUUID()}`;
+    try{
+      expect((await endpoint('POST','/admin/products',{...input,slug:failedSlug,initialVariant:{salePrice:'87654321'}})).status).toBe(400);
+      expect((await db.one('SELECT count(*)::integer AS total FROM products WHERE slug=$1',[failedSlug])).total).toBe(0);
+    }finally{await db.query('ALTER TABLE product_variants DROP CONSTRAINT single_sku_rollback_check');}
+    const deferred=await data('POST','/admin/products',{...input,slug:`deferred-${randomUUID()}`});
+    expect((await endpoint('GET',`/admin/products/${deferred.id}/variants`)).body.meta.total).toBe(0);
+    const zero=await data('POST','/admin/products',{...input,slug:`zero-${randomUUID()}`,initialVariant:{salePrice:'0'}});
+    expect((await endpoint('GET',`/admin/products/${zero.id}/variants`)).body.data[0]).toMatchObject({salePrice:'0',referenceCostPrice:null,lowStockThreshold:5});
+    expect((await endpoint('PATCH',`/admin/products/${created.id}`,{version:created.version,initialVariant:{salePrice:'1'}})).status).toBe(400);
+  });
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('prices single-SKU products directly from product creation and existing product detail',async()=>{
+    await withAdminPage(async page=>{
+      const origin='http://127.0.0.1:5175',dialog=page.getByRole('dialog');
+      await page.goto(`${origin}/products`);await page.getByRole('button',{name:/Thêm sản phẩm mới/}).click();
+      await dialog.getByLabel('Tên sản phẩm',{exact:true}).fill('Sản phẩm không chọn biến thể');
+      for(const [label,text] of [['Loại sản phẩm',String(category.name)],['Thương hiệu',String(brand.name)]]){
+        await dialog.getByLabel(label,{exact:true}).click();await page.locator('.ant-select-dropdown:visible').getByText(text,{exact:true}).click();
+      }
+      await dialog.getByRole('button',{name:'Tạo sản phẩm',exact:true}).click();
+      await dialog.getByText('Vui lòng nhập giá bán',{exact:true}).waitFor();
+      await dialog.getByLabel('Giá bán (VND)',{exact:true}).fill('287.100');
+      await dialog.getByRole('button',{name:'Tạo sản phẩm',exact:true}).click();await dialog.getByText(/không dùng dấu chấm hoặc dấu phẩy/).waitFor();
+      await dialog.getByLabel('Giá bán (VND)',{exact:true}).fill('287100');
+      const created=await browserSave(page,'POST','/admin/products',()=>dialog.getByRole('button',{name:'Tạo sản phẩm',exact:true}).click(),201);
+      await dialog.waitFor({state:'hidden'});await page.waitForURL(`${origin}/products/${created.id}`);
+      let single=(await endpoint('GET',`/admin/products/${created.id}/variants`)).body.data[0];
+      expect(single).toMatchObject({name:'Sản phẩm không chọn biến thể',salePrice:'287100',referenceCostPrice:null,stockQuantity:0});
+      await page.getByRole('button',{name:'Chỉnh sửa giá bán',exact:true}).click();
+      expect(await dialog.getByLabel('Tên biến thể',{exact:true}).count()).toBe(0);
+      await dialog.getByLabel('Giá bán (VND)',{exact:true}).fill('300000');
+      await dialog.getByLabel(/Giá vốn tham khảo/).fill('0');
+      expect(await browserSave(page,'PATCH',`/admin/products/${created.id}/variants/${single.id}`,()=>dialog.getByRole('button',{name:'Lưu giá bán',exact:true}).click())).toMatchObject({salePrice:'300000',referenceCostPrice:'0',stockQuantity:0});
+      await dialog.waitFor({state:'hidden'});await page.reload();await page.getByRole('button',{name:'Chỉnh sửa giá bán',exact:true}).waitFor();
+      single=(await endpoint('GET',`/admin/products/${created.id}/variants`)).body.data[0];expect(single.salePrice).toBe('300000');
+      const legacy=await data('POST','/admin/products',{name:'Sản phẩm chưa thiết lập giá',slug:`legacy-price-${randomUUID()}`,categoryId:category.id,brandId:brand.id,description:null,ingredients:null,benefits:null,isFeatured:false,status:'ACTIVE'});
+      await page.goto(`${origin}/products/${legacy.id}`);await page.getByRole('button',{name:'Thiết lập giá bán',exact:true}).click();
+      expect(await dialog.getByLabel('Tên biến thể',{exact:true}).count()).toBe(0);
+      await dialog.getByLabel('Giá bán (VND)',{exact:true}).fill('0');
+      expect(await browserSave(page,'POST',`/admin/products/${legacy.id}/variants`,()=>dialog.getByRole('button',{name:'Lưu giá bán',exact:true}).click(),201)).toMatchObject({name:legacy.name,salePrice:'0',referenceCostPrice:null,stockQuantity:0});
+      await dialog.waitFor({state:'hidden'});await page.screenshot({path:resolve(root,'.local/single-product-price.png'),fullPage:true});
+      await page.goto(`${origin}/products`);await page.getByRole('button',{name:/Thêm sản phẩm mới/}).click();
+      await dialog.getByLabel('Có nhiều biến thể',{exact:true}).check();expect(await dialog.getByLabel('Giá bán (VND)',{exact:true}).count()).toBe(0);
+      await dialog.getByRole('button',{name:'Hủy',exact:true}).click();
+    });
+  },120000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('saves empty optional catalog fields through admin create and edit forms',async()=>{
+    await withAdminPage(async page=>{
+      const origin='http://127.0.0.1:5175';
+      const created:Record<string,Row>={};
+      for(const resource of ['categories','brands','products']){
+        await page.goto(`${origin}/${resource}`);
+        const names={categories:'Loại sản phẩm tối giản',brands:'Thương hiệu tối giản',products:'Sản phẩm tối giản'};
+        const title=names[resource as keyof typeof names];
+        await page.getByRole('button',{name:resource==='categories'?/Thêm loại sản phẩm/:resource==='brands'?/Thêm thương hiệu/:/Thêm sản phẩm mới/}).click();
+        const dialog=page.getByRole('dialog');
+        await dialog.getByLabel(resource==='categories'?'Tên loại sản phẩm':resource==='brands'?'Tên thương hiệu':'Tên sản phẩm',{exact:true}).fill(title);
+        if(resource==='products'){
+          await dialog.getByLabel('Có nhiều biến thể',{exact:true}).check();
+          await dialog.getByLabel('Loại sản phẩm',{exact:true}).click();
+          await page.locator('.ant-select-dropdown:visible').getByText('Loại sản phẩm tối giản',{exact:true}).click();
+          await dialog.getByLabel('Thương hiệu',{exact:true}).click();
+          await page.locator('.ant-select-dropdown:visible').getByText('Thương hiệu tối giản',{exact:true}).click();
+        }
+        const save=()=>dialog.getByRole('button',{name:resource==='products'?'Tạo sản phẩm':'Tạo mới',exact:true}).click();
+        const saved=await browserSave(page,'POST',`/admin/${resource}`,save,201);created[resource]=saved;
+        const nullable=resource==='products'?['description','ingredients','benefits']:['description'];
+        for(const field of nullable)expect(saved[field]).toBeNull();
+        if(resource!=='categories')expect(saved.thumbnailMediaId).toBeNull();
+        await dialog.waitFor({state:'hidden'});
+        if(resource==='products')await page.getByRole('heading',{name:/Chi tiết sản phẩm:/}).waitFor();
+        const labels=resource==='products'?['Mô tả sản phẩm','Thành phần','Công dụng chính']:['Mô tả'];
+        for(const clear of [false,true]){
+          await page.goto(`${origin}/${resource}`);
+          await page.getByRole('button',{name:`Chỉnh sửa ${saved.code}`,exact:true}).click();
+          for(const label of labels)await dialog.getByLabel(label,{exact:false}).fill(clear?'':'Thông tin bổ sung');
+          const result=await browserSave(page,'PATCH',`/admin/${resource}/${saved.id}`,()=>dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click());
+          for(const field of nullable)expect(result[field]).toBe(clear?null:'Thông tin bổ sung');
+          await dialog.waitFor({state:'hidden'});
+        }
+        const persisted=await data('GET',`/admin/${resource}/${saved.id}`);
+        for(const field of nullable)expect(persisted[field]).toBeNull();
+        if(resource!=='categories')expect(persisted.thumbnailMediaId).toBeNull();
+      }
+      expect(created.products.categoryId).toBe(created.categories.id);
+      expect(created.products.brandId).toBe(created.brands.id);
+      await page.screenshot({path:resolve(root,'.local/admin-optional-catalog.png'),fullPage:true});
+    });
+  },120000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('saves empty optional media and promotion fields and preserves zero limits in admin forms',async()=>{
+    await withAdminPage(async page=>{
+      const origin='http://127.0.0.1:5175',image={name:'optional-fields.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jM1sAAAAASUVORK5CYII=','base64')};
+      await page.goto(`${origin}/banners`);
+      await page.getByRole('button',{name:/Thêm banner/i}).click();
+      const dialog=page.getByRole('dialog');
+      await dialog.getByLabel('Tiêu đề Banner',{exact:true}).fill('Banner tối giản');
+      const upload=page.waitForResponse(r=>r.url().endsWith('/admin/media')&&r.request().method()==='POST');
+      await dialog.locator('input[type="file"]').setInputFiles(image);
+      const media=(await (await upload).json()).data;uploadedFiles.push(new URL(media.url).pathname.split('/').pop()!);
+      await dialog.getByLabel(/Thứ tự hiển thị/).fill('');
+      const banner=await browserSave(page,'POST','/admin/banners',()=>dialog.getByRole('button',{name:'Tạo banner',exact:true}).click(),201);
+      expect(banner).toMatchObject({subtitle:null,linkUrl:null,sortOrder:0});await dialog.waitFor({state:'hidden'});
+      for(const clear of [false,true]){
+        await page.getByRole('button',{name:'Chỉnh sửa banner Banner tối giản',exact:true}).click();
+        await dialog.getByLabel(/Phụ đề/).fill(clear?'':'Thông tin banner');
+        await dialog.getByLabel(/Đường dẫn liên kết/).fill(clear?'':'/products');
+        const result=await browserSave(page,'PATCH',`/admin/banners/${banner.id}`,()=>dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click());
+        expect(result).toMatchObject({subtitle:clear?null:'Thông tin banner',linkUrl:clear?null:'/products',sortOrder:0});
+        await dialog.waitFor({state:'hidden'});
+      }
+      await page.goto(`${origin}/products/${product.id}`);
+      await page.getByRole('tab',{name:/Hình ảnh sản phẩm/}).click();
+      await page.getByRole('button',{name:/Thêm ảnh mới/}).click();
+      await dialog.getByRole('button',{name:'Lưu hình ảnh',exact:true}).click();
+      await dialog.getByText('Vui lòng tải tệp ảnh lên',{exact:true}).waitFor();
+      const imageUpload=page.waitForResponse(r=>r.url().endsWith('/admin/media')&&r.request().method()==='POST');
+      await dialog.locator('input[type="file"]').setInputFiles(image);
+      const productMedia=(await (await imageUpload).json()).data;uploadedFiles.push(new URL(productMedia.url).pathname.split('/').pop()!);
+      await dialog.getByLabel(/Thứ tự hiển thị/).fill('');
+      const linked=await browserSave(page,'POST',`/admin/products/${product.id}/images`,()=>dialog.getByRole('button',{name:'Lưu hình ảnh',exact:true}).click(),201);
+      expect(linked).toMatchObject({variantId:null,altText:null,sortOrder:0});await dialog.waitFor({state:'hidden'});
+      for(const type of ['PRODUCT','ORDER','VOUCHER']){
+        await page.goto(`${origin}/promotions`);
+        await page.getByRole('button',{name:/Tạo chương trình khuyến mãi/}).click();
+        await dialog.getByLabel('Loại khuyến mãi',{exact:true}).click();
+        await page.locator('.ant-select-dropdown:visible').getByText(type==='PRODUCT'?'Theo sản phẩm':type==='ORDER'?'Theo hóa đơn':'Theo voucher',{exact:true}).click();
+        await dialog.getByLabel('Tên chương trình khuyến mãi',{exact:true}).fill('Chương trình tối giản '+type);
+        if(type==='PRODUCT'){
+          await dialog.getByLabel('Sản phẩm áp dụng',{exact:true}).click();
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(product.code)}).click();
+        }
+        if(type==='VOUCHER'){
+          await dialog.getByLabel('Mã voucher',{exact:false}).fill('VC99');
+          await dialog.getByLabel('Mã voucher',{exact:false}).fill('');
+        }
+        const promotion=await browserSave(page,'POST','/admin/promotions',()=>dialog.getByRole('button',{name:'Tạo chương trình',exact:true}).click(),201);
+        expect(promotion).toMatchObject({description:null,maxUses:null});
+        await dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).waitFor();
+        const conditionPath=`/admin/promotions/${promotion.id}/${type==='PRODUCT'?'product-rules':type==='ORDER'?'order-rules':'vouchers'}`;
+        await dialog.getByLabel(type==='VOUCHER'?/Số tiền giảm tối đa/:/Trần giảm/).waitFor();
+        const rules=await endpoint('GET',conditionPath);expect(rules.status).toBe(200);
+        const rule=rules.body.data[0];expect(rule.maxDiscountAmount).toBeNull();
+        if(type==='PRODUCT')expect(rule.variantId).toBeNull();
+        if(type==='VOUCHER'){expect(rule.maxUses).toBeNull();expect(rule.code).toMatch(/^VC[0-9]{2,}$/);}
+        for(const clear of [false,true]){
+          await dialog.getByLabel(/Tổng lượt chương trình/).fill(clear?'':'0');
+          await dialog.getByLabel(type==='VOUCHER'?/Số tiền giảm tối đa/:/Trần giảm/).fill(clear?'':'0');
+          if(type==='VOUCHER')await dialog.getByLabel(/Tổng lượt tối đa/).fill(clear?'':'0');
+          const savedRule=page.waitForResponse(r=>r.url().endsWith(`${conditionPath}/${rule.id}`)&&r.request().method()==='PATCH');
+          await browserSave(page,'PATCH',`/admin/promotions/${promotion.id}`,()=>dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click());
+          const response=await savedRule;expect(response.status()).toBe(200);
+          const condition=(await response.json()).data;expect(condition.maxDiscountAmount).toBe(clear?null:'0');
+          if(type==='VOUCHER')expect(condition.maxUses).toBe(clear?null:0);
+          await dialog.waitFor({state:'hidden'});
+          const persisted=await data('GET',`/admin/promotions/${promotion.id}`);expect(persisted.maxUses).toBe(clear?null:0);
+          if(!clear){await page.goto(`${origin}/promotions?edit=${promotion.id}`);await dialog.getByLabel(/Trần giảm|Số tiền giảm tối đa/).waitFor();}
+        }
+      }
+      await page.screenshot({path:resolve(root,'.local/admin-optional-media-promotions.png'),fullPage:true});
+    });
+  },180000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('filters receipt SKUs by supplier and recovers from supply link changes without losing entered values',async()=>{
+    const source=await data('POST','/admin/suppliers',{name:'Nhà cung cấp chưa liên kết',contactName:'Liên hệ',phone:'0900000093',email:'receipt-picker-empty@example.test',address:'Địa chỉ liên hệ',status:'ACTIVE'});
+    const other=await data('POST','/admin/suppliers',{name:'Nhà cung cấp khác',contactName:'Liên hệ',phone:'0900000094',email:'receipt-picker-other@example.test',address:'Địa chỉ liên hệ',status:'ACTIVE'});
+    await data('POST',`/admin/suppliers/${other.id}/variants`,{variantId:secondVariant.id,quotedCostPrice:'1',status:'ACTIVE'});
+    await withAdminPage(async page=>{
+      const dialog=page.getByRole('dialog');await page.goto('http://127.0.0.1:5175/goods-receipts');
+      await page.getByRole('button',{name:/Lập phiếu nhập mới/}).click();
+      const picker=dialog.getByLabel('Biến thể / SKU',{exact:true});expect(await picker.isDisabled()).toBe(true);
+      const selectSupplier=async(text:string)=>{const input=dialog.getByLabel('Nhà cung cấp',{exact:true});await input.focus();await input.press('ArrowDown');await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:text}).click();};
+      await selectSupplier(String(source.name));
+      expect(await dialog.getByRole('link',{name:'Liên kết SKU với nhà cung cấp',exact:true}).getAttribute('href')).toBe(`/suppliers/${source.id}`);
+      await picker.click();await page.getByText('Nhà cung cấp chưa có SKU đang cung ứng. Hãy liên kết SKU trước.',{exact:true}).waitFor();await picker.press('Escape');
+      const link=await data('POST',`/admin/suppliers/${source.id}/variants`,{variantId:variant.id,quotedCostPrice:'150000',status:'ACTIVE'});
+      const refresh=()=>dialog.getByRole('button',{name:'Làm mới SKU',exact:true}).click();await refresh();
+      await picker.click();const dropdown=page.locator('.ant-select-dropdown:visible');
+      await dropdown.locator('.ant-select-item-option').filter({hasText:String(variant.sku)}).waitFor();
+      expect(await dropdown.locator('.ant-select-item-option').filter({hasText:String(secondVariant.sku)}).count()).toBe(0);
+      await dropdown.locator('.ant-select-item-option').filter({hasText:String(variant.sku)}).click();
+      await dialog.getByLabel('Số lượng nhập',{exact:true}).fill('20');
+      expect(await dialog.locator('input[id$="unitCost"]').count()).toBe(0);
+      await dialog.locator('.goods-receipt-item-cost').getByText('150.000', {exact:false}).waitFor();
+      await selectSupplier(String(other.name));
+      expect(await dialog.locator('.ant-select-selection-item').filter({hasText:String(variant.sku)}).count()).toBe(0);
+      expect(await dialog.getByLabel('Số lượng nhập',{exact:true}).inputValue()).toBe('20');
+      await dialog.locator('.goods-receipt-item-cost').getByText('Chọn SKU để xem giá',{exact:true}).waitFor();
+      await picker.click();await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(secondVariant.sku)}).click();
+      await dialog.locator('.goods-receipt-item-cost').getByText('1', {exact:false}).waitFor();
+      await selectSupplier(String(source.name));await picker.click();await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(variant.sku)}).click();
+      const inactive=await data('PATCH',`/admin/suppliers/${source.id}/variants/${link.id}`,{version:link.version,status:'INACTIVE'});
+      const pending=page.waitForResponse(r=>r.url().endsWith('/admin/goods-receipts')&&r.request().method()==='POST');
+      await dialog.getByRole('button',{name:'Tạo bản nháp',exact:true}).click();const rejected=await pending;expect(rejected.status()).toBe(400);
+      expect(rejected.request().postDataJSON().items).toEqual([{variantId:variant.id,quantity:20}]);
+      await dialog.getByText(/ngừng cung ứng/).waitFor();expect(await dialog.getByLabel('Số lượng nhập',{exact:true}).inputValue()).toBe('20');
+      await data('PATCH',`/admin/suppliers/${source.id}/variants/${link.id}`,{version:inactive.version,status:'ACTIVE',quotedCostPrice:'160000'});await refresh();
+      await dialog.locator('.goods-receipt-item-cost').getByText('160.000', {exact:false}).waitFor();
+      const receipt=await browserSave(page,'POST','/admin/goods-receipts',()=>dialog.getByRole('button',{name:'Tạo bản nháp',exact:true}).click(),201);
+      expect((receipt.items as Row[])[0]).toMatchObject({variantId:variant.id,quantity:20,unitCost:'160000',lineTotal:'3200000'});
+      await dialog.waitFor({state:'hidden'});await page.screenshot({path:resolve(root,'.local/receipt-supplier-links.png'),fullPage:true});
+    });
+  },120000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('distinguishes variant names of the same product when receiving stock through admin',async()=>{
+    const source=await data('POST','/admin/suppliers',{name:'Nhà cung cấp nhiều màu son',contactName:'Liên hệ',phone:'0900000091',email:'variant-receipt@example.test',address:'Địa chỉ liên hệ',status:'ACTIVE'});
+    const parent=await data('POST','/admin/products',{name:'Son kem lì nhung mịn với tên sản phẩm dài để kiểm tra lựa chọn từng màu khi nhập kho',slug:`variant-receipt-${randomUUID()}`,categoryId:category.id,brandId:brand.id,description:null,ingredients:null,benefits:null,isFeatured:false,status:'ACTIVE'});
+    const variants:Row[]=[];
+    for(const name of ['Đỏ cam 4g','Hồng đất 4g','Đỏ nâu 4g']){
+      const item=await data('POST',`/admin/products/${parent.id}/variants`,{name,color:name,volumeMl:null,weightGrams:4,salePrice:'287100',referenceCostPrice:null,lowStockThreshold:5,status:'ACTIVE'});
+      variants.push(item);await data('POST',`/admin/suppliers/${source.id}/variants`,{variantId:item.id,quotedCostPrice:String(150000+variants.length*1000),status:'ACTIVE'});
+    }
+    await withAdminPage(async page=>{
+      const dialog=page.getByRole('dialog');await page.goto('http://127.0.0.1:5175/goods-receipts');
+      await page.getByRole('button',{name:/Lập phiếu nhập mới/}).click();
+      await dialog.getByLabel('Nhà cung cấp',{exact:true}).click();await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(source.name)}).click();
+      for(let i=0;i<2;i++){
+        if(i)await dialog.getByRole('button',{name:/Thêm dòng mặt hàng/}).click();
+        const input=dialog.getByLabel('Biến thể / SKU',{exact:true}).nth(i);await input.fill(String(variants[i].name));
+        const option=page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(variants[i].sku)});
+        await option.getByText(String(variants[i].sku)+' · '+String(variants[i].name),{exact:true}).waitFor();
+        await option.getByText(String(parent.name),{exact:true}).waitFor();await option.click();
+        await dialog.locator('.ant-select-selection-item').filter({hasText:String(variants[i].sku)+' · '+String(variants[i].name)}).waitFor();
+        await dialog.getByLabel('Số lượng nhập',{exact:true}).nth(i).fill(i?'8':'20');
+        await dialog.locator('.goods-receipt-item-cost').nth(i).getByText(i?'152.000':'151.000',{exact:false}).waitFor();
+      }
+      await page.locator('.ant-select-dropdown:visible').waitFor({state:'hidden'});
+      await page.screenshot({path:resolve(root,'.local/receipt-variant-picker.png'),fullPage:true});
+      const receipt=await browserSave(page,'POST','/admin/goods-receipts',()=>dialog.getByRole('button',{name:'Tạo bản nháp',exact:true}).click(),201);
+      expect(receipt.items).toEqual(expect.arrayContaining([expect.objectContaining({variantId:variants[0].id,variantName:'Đỏ cam 4g',quantity:20,unitCost:'151000'}),expect.objectContaining({variantId:variants[1].id,variantName:'Hồng đất 4g',quantity:8,unitCost:'152000'})]));
+      expect(receipt.totalAmount).toBe('4236000');
+      expect((receipt.items as Row[]).length).toBe(2);
+      expect((await endpoint('GET',`/admin/products/${parent.id}/variants`)).body.data.map((item:Row)=>item.stockQuantity)).toEqual([0,0,0]);
+      await dialog.waitFor({state:'hidden'});await page.getByRole('button',{name:/Ghi nhận nhập kho/}).click();
+      await browserSave(page,'POST',`/admin/goods-receipts/${receipt.id}/post`,()=>dialog.getByRole('button',{name:'Ghi nhận & Tăng tồn kho',exact:true}).click());
+      const balances=(await endpoint('GET',`/admin/products/${parent.id}/variants`)).body.data as Row[];
+      for(let i=0;i<3;i++)expect(balances.find(row=>row.id===variants[i].id)?.stockQuantity).toBe([20,8,0][i]);
+    });
+  },120000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('saves empty optional document and payment fields through admin forms',async()=>{
+    const source=await data('POST','/admin/suppliers',{name:'Nhà cung cấp kiểm chứng form',contactName:'Liên hệ',phone:'0900000000',email:'forms@example.test',address:'Địa chỉ liên hệ',status:'ACTIVE'});
+    await data('POST',`/admin/suppliers/${source.id}/variants`,{variantId:secondVariant.id,quotedCostPrice:'0',status:'ACTIVE'});
+    await withAdminPage(async page=>{
+      const origin='http://127.0.0.1:5175',dialog=page.getByRole('dialog');
+      await page.goto(`${origin}/goods-receipts`);
+      await page.getByRole('button',{name:/Lập phiếu nhập mới/}).click();
+      await dialog.getByLabel('Nhà cung cấp',{exact:true}).click();
+      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(source.name)}).click();
+      await dialog.locator('#items_0_variantId').focus();await dialog.locator('#items_0_variantId').press('ArrowDown');
+      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(secondVariant.sku)}).click();
+      expect(await dialog.getByPlaceholder('Đơn giá vốn',{exact:true}).count()).toBe(0);
+      await dialog.locator('.goods-receipt-item-cost').getByText('0', {exact:false}).waitFor();
+      const receipt=await browserSave(page,'POST','/admin/goods-receipts',()=>dialog.getByRole('button',{name:'Tạo bản nháp',exact:true}).click(),201);
+      expect(receipt.note).toBeNull();expect((receipt.items as Row[])[0].unitCost).toBe('0');
+      await dialog.waitFor({state:'hidden'});
+      await page.getByRole('button',{name:/Ghi nhận nhập kho/}).click();
+      expect((await browserSave(page,'POST',`/admin/goods-receipts/${receipt.id}/post`,()=>dialog.getByRole('button',{name:'Ghi nhận & Tăng tồn kho',exact:true}).click())).status).toBe('POSTED');
+      await dialog.waitFor({state:'hidden'});
+      await page.goto(`${origin}/inventory-adjustments`);
+      await page.getByRole('button',{name:/Lập phiếu điều chỉnh/}).click();
+      await dialog.getByLabel('Lý do điều chỉnh kiểm kê',{exact:true}).fill('Đối chiếu tồn kho');
+      await dialog.locator('#items_0_variantId').fill(String(secondVariant.sku));
+      await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({hasText:String(secondVariant.sku)}).click();
+      await dialog.getByPlaceholder('+ tăng, - giảm',{exact:true}).fill('1');
+      const adjustment=await browserSave(page,'POST','/admin/inventory-adjustments',()=>dialog.getByRole('button',{name:'Tạo bản nháp',exact:true}).click(),201);
+      await dialog.waitFor({state:'hidden'});
+      await page.getByRole('button',{name:/Ghi nhận điều chỉnh kho/}).click();
+      expect((await browserSave(page,'POST',`/admin/inventory-adjustments/${adjustment.id}/post`,()=>dialog.getByRole('button',{name:'Ghi nhận & Cập nhật tồn kho',exact:true}).click())).status).toBe('POSTED');
+      await dialog.waitFor({state:'hidden'});
+      const input={items:[{variantId:secondVariant.id,quantity:1}],addressId:address.id,paymentMethod:'COD'};
+      const quote=await data('POST','/me/checkout/quote',input,customerToken);
+      let purchase=await data('POST','/me/orders',{...input,quoteToken:quote.quoteToken},customerToken,randomUUID());
+      purchase=await data('POST',`/admin/orders/${purchase.id}/confirm`,{version:purchase.version},adminToken,randomUUID());
+      await page.goto(`${origin}/orders/${purchase.id}`);
+      await page.getByRole('button',{name:/Tạo lượt thanh toán mới/}).click();
+      const payment=await browserSave(page,'POST',`/admin/orders/${purchase.id}/payments`,()=>dialog.getByRole('button',{name:'Tạo bản ghi thanh toán',exact:true}).click(),201);
+      expect(payment).toMatchObject({reference:null,note:null});await dialog.waitFor({state:'hidden'});
+      await data('POST',`/admin/payments/${payment.id}/confirm`,{},adminToken,randomUUID());
+      purchase=await data('GET',`/admin/orders/${purchase.id}`);
+      purchase=await data('POST',`/admin/orders/${purchase.id}/dispatch`,{version:purchase.version});
+      purchase=await data('POST',`/admin/orders/${purchase.id}/complete`,{version:purchase.version});
+      await page.reload();await page.getByRole('button',{name:/Lập hóa đơn từ đơn hàng/}).click();
+      const bill=await browserSave(page,'POST',`/admin/orders/${purchase.id}/invoice`,()=>dialog.getByRole('button',{name:'Tạo bản nháp hóa đơn',exact:true}).click(),201);
+      expect(bill.note).toBeNull();await dialog.waitFor({state:'hidden'});
+      for(const clear of [false,true]){
+        await page.getByRole('button',{name:/Sửa ghi chú/}).click();
+        await dialog.getByRole('textbox').fill(clear?'':'Ghi chú bổ sung');
+        const result=await browserSave(page,'PATCH',`/admin/invoices/${bill.id}`,()=>dialog.getByRole('button',{name:'Lưu ghi chú',exact:true}).click());
+        expect(result.note).toBe(clear?'':'Ghi chú bổ sung');await dialog.waitFor({state:'hidden'});
+      }
+      await page.getByRole('button',{name:/Ghi nhận phát hành/}).click();
+      expect((await browserSave(page,'POST',`/admin/invoices/${bill.id}/post`,()=>dialog.getByRole('button',{name:'Ghi nhận (POST)',exact:true}).click())).status).toBe('POSTED');
+      await dialog.waitFor({state:'hidden'});
+      await page.screenshot({path:resolve(root,'.local/admin-optional-documents.png'),fullPage:true});
+    });
+  },150000);
+
+  (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('creates and edits variants with optional fields empty through the actual admin UI',async()=>{
+    const address=app.getHttpServer().address() as {port:number};
+    const origin='http://127.0.0.1:5175';settings.origins.push(origin);
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
+    try{
+      for(let i=0;i<100;i++){try{if((await fetch(`${origin}/login`)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
+      const page=await browser.newPage();
+      await page.goto(`${origin}/login`);
+      await page.getByLabel('Tên đăng nhập hoặc Email').fill(username);
+      await page.getByLabel('Mật khẩu',{exact:true}).fill(password);
+      const loaded=page.waitForResponse(r=>r.url().includes('/admin/dashboard')&&r.status()===200);
+      await page.getByRole('button',{name:'Đăng nhập hệ thống'}).click();await loaded;
+      await page.getByRole('heading',{name:'Tổng quan hệ thống'}).waitFor();
+      await page.goto(`${origin}/products/${product.id}`);
+      await page.getByRole('button',{name:/Thêm biến thể mới/}).click();
+      const dialog=page.getByRole('dialog');
+      await dialog.getByLabel(/Mã SKU biến thể/).fill('SKU99');
+      await dialog.getByLabel(/Mã SKU biến thể/).fill('');
+      await dialog.getByLabel('Tên biến thể',{exact:true}).fill('Biến thể không có quy cách');
+      await dialog.getByLabel('Giá bán (VND)',{exact:true}).fill('287.100');
+      await dialog.getByRole('button',{name:'Tạo biến thể',exact:true}).click();
+      await dialog.getByText(/không dùng dấu chấm hoặc dấu phẩy/).waitFor();
+      await dialog.getByLabel('Giá bán (VND)',{exact:true}).fill('287100');
+      const created=page.waitForResponse(r=>r.url().endsWith(`/products/${product.id}/variants`)&&r.request().method()==='POST');
+      await dialog.getByRole('button',{name:'Tạo biến thể',exact:true}).click();
+      const response=await created;expect(response.status()).toBe(201);
+      const saved=(await response.json()).data;
+      expect(saved).toMatchObject({name:'Biến thể không có quy cách',color:null,volumeMl:null,weightGrams:null,referenceCostPrice:null,salePrice:'287100',stockQuantity:0});
+      expect(saved.sku).toMatch(/^SKU[0-9]{2,}$/);
+      expect(response.request().postDataJSON()).not.toHaveProperty('sku');
+      await dialog.waitFor({state:'hidden'});
+      await page.reload();
+      await page.getByRole('button',{name:`Sửa biến thể ${saved.sku}`,exact:true}).click();
+      await dialog.getByLabel(/Màu sắc/).fill('Đỏ');
+      await dialog.getByLabel(/Dung tích \(ml\)/).fill('30');
+      await dialog.getByLabel(/Khối lượng \(g\)/).fill('4');
+      await dialog.getByLabel(/Giá vốn tham khảo/).fill('0');
+      const update=()=>page.waitForResponse(r=>r.url().endsWith(`/variants/${saved.id}`)&&r.request().method()==='PATCH');
+      let updated=update();await dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
+      let result=await updated;expect(result.status()).toBe(200);
+      expect((await result.json()).data).toMatchObject({color:'Đỏ',volumeMl:30,weightGrams:4,referenceCostPrice:'0'});
+      await dialog.waitFor({state:'hidden'});
+      await page.reload();await page.getByRole('button',{name:`Sửa biến thể ${saved.sku}`,exact:true}).click();
+      for(const label of [/Màu sắc/,/Dung tích \(ml\)/,/Khối lượng \(g\)/,/Giá vốn tham khảo/])await dialog.getByLabel(label).fill('');
+      updated=update();await dialog.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
+      result=await updated;expect(result.status()).toBe(200);
+      expect((await result.json()).data).toMatchObject({color:null,volumeMl:null,weightGrams:null,referenceCostPrice:null,salePrice:'287100'});
+      await dialog.waitFor({state:'hidden'});
+      const listed=await endpoint('GET',`/admin/products/${product.id}/variants`);expect(listed.status).toBe(200);
+      const persisted=(listed.body.data as Row[]).find(item=>item.id===saved.id);
+      expect(persisted).toMatchObject({color:null,volumeMl:null,weightGrams:null,referenceCostPrice:null,salePrice:'287100',stockQuantity:0});
+      await page.screenshot({path:resolve(root,'.local/variant-optional-fields.png'),fullPage:true});
+    }finally{await browser.close();server.kill();}
+  },120000);
 
   (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('logs into the actual admin UI, reads API data and restores the cookie session',async()=>{
     const address=app.getHttpServer().address() as {port:number};
