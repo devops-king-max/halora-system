@@ -216,7 +216,7 @@ Trang cá nhân/giỏ/checkout/đơn/địa chỉ yêu cầu CUSTOMER. Backend k
 
 | Màn hình | API qua client dùng chung | Dữ liệu/hành vi bổ sung |
 |---|---|---|
-| Admin `/promotions` | POST `/admin/promotions`, POST điều kiện theo loại, PATCH chương trình | Form thay đổi theo PRODUCT/ORDER/VOUCHER; lưu DRAFT trước, cấu hình thành công mới bật. maxUses chương trình tách riêng maxUses voucher. |
+| Admin `/promotions` | PRODUCT/ORDER dùng POST/PATCH và điều kiện cũ; voucher một mã dùng POST `/admin/promotions/voucher-programs`, PUT `/admin/promotions/:id/voucher-program` | Voucher lưu metadata/cấu hình nguyên tử, chỉ một giới hạn và một trạng thái quản lý. Chương trình nhiều mã cũ giữ editor/API riêng vì giới hạn chương trình có phạm vi khác. |
 | Admin `/promotions/:id` | CRUD `/product-rules`, `/order-rules`, `/vouchers` của chương trình | discountType PERCENT/FIXED, discountAmount, discountPercent; tiền cố định trên mỗi dòng PRODUCT; thống kê committedUses/maxUses. |
 | Danh sách/Home | GET `/products` | originalPriceFrom và discountedPriceFrom; giá gốc/giảm tương ứng đúng biến thể, hiển thị tỷ lệ giảm từ dữ liệu server. |
 | Chi tiết sản phẩm | GET `/products/:id?quantity=N` | Giá gốc, discountedPrice, productDiscountAmount, lineTotal, discountPercent, promotionName; đổi số lượng tính lại, tổng dòng là số tiền chính xác. |
@@ -224,12 +224,12 @@ Trang cá nhân/giỏ/checkout/đơn/địa chỉ yêu cầu CUSTOMER. Backend k
 | Checkout | POST `/me/checkout/quote` | Tự lấy lại quote khi input đổi, vẫn có nút cập nhật/thử lại; voucher từ cart truyền trong URL, có áp dụng/xóa. Sáu khoản tiền từ backend; quoteToken cần thiết khi đặt. |
 | Đặt/sửa/hủy/xác nhận đơn | API orders hiện có | Kiểm tra lại ưu đãi, giữ/tiêu thụ/hoàn lượt trong transaction; không thay snapshot đơn đã chốt khi sửa cấu hình. |
 
-Mọi đường dẫn API trong bảng có prefix `/api/v1`. Hợp đồng input cũ không gửi discountType/discountAmount vẫn là PERCENT. maxDiscountAmount hoặc maxUses bằng 0 khác null; không dùng toán tử fallback để biến 0 thành không giới hạn. Mã voucher giữ quy ước VC01, VC02…; không dùng mã tự do SALE10 trong hệ thống này.
+Mọi đường dẫn API trong bảng có prefix `/api/v1`. Hợp đồng input cũ không gửi discountType/discountAmount vẫn là PERCENT. maxDiscountAmount hoặc maxUses bằng 0 khác null; không dùng toán tử fallback để biến 0 thành không giới hạn. Mã voucher được tự đặt như BEAUTY01, SALE10, WELCOME (1–255 ký tự), bỏ khoảng trắng đầu/cuối và chuẩn hóa hoa; không bắt buộc tiền tố VC. Tạo tự động vẫn cấp VC01, VC02…; mã trùng bị từ chối không phân biệt hoa/thường.
 
 
 ### Cập nhật thao tác khuyến mãi tại danh sách
 
 - Nút Chỉnh sửa và mã KM mở một form tại `/promotions?edit=<id>`: metadata và trường cấu hình giảm giá theo loại; một nút Lưu thay đổi. Người chỉ có quyền đọc thấy nút Xem, không có nút lưu.
-- Không có bảng ưu đãi, tìm kiếm, phân trang, Thêm ưu đãi hoặc Lưu ưu đãi riêng. PRODUCT có thể thêm dòng sản phẩm áp dụng ngay trong form. Các trường theo loại nằm ngay dưới loại/tên chương trình, trước mô tả/thời gian; bộ chọn Sản phẩm áp dụng hiện ở vùng đầu khi tạo mới. Voucher có ô Số tiền giảm tối đa (VND) cạnh mức giảm; ghi/đọc qua maxDiscountAmount hiện hữu, ví dụ 20% và 100000.
+- Không có bảng ưu đãi, tìm kiếm, phân trang, Thêm ưu đãi hoặc Lưu ưu đãi riêng. PRODUCT có thể thêm dòng sản phẩm áp dụng ngay trong form. Các trường theo loại nằm ngay dưới loại/tên chương trình, trước mô tả/thời gian; bộ chọn Sản phẩm áp dụng hiện ở vùng đầu khi tạo mới. Voucher một mã dùng bốn nhóm và một discountValue. Chỉ giảm % hiện maxDiscountAmount, fixed bỏ khỏi state/payload. Xem chi tiết endpoint và tương thích tại [voucher-program-form.md](voucher-program-form.md).
 - Dùng các API hiện có để nạp đủ điều kiện, lưu metadata và điều kiện thay đổi; khi lỗi một phần phải báo rõ và nạp dữ liệu thực tế. Điều kiện không đổi không phát sinh PATCH.
 - Link cũ `/promotions/:id` redirect tới form trên danh sách; reload khôi phục chương trình đang mở.

@@ -680,6 +680,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     const zeroCap=await data('POST',`/admin/promotions/${unused.id}/vouchers`,{...voucherInput,minOrderAmount:'0',maxDiscountAmount:'0',maxUses:null});
     const zeroQuote=await data('POST','/me/checkout/quote',{...input,voucherCode:zeroCap.code},customerToken);
     expect((zeroQuote.amounts as Row).voucherDiscountAmount).toBe('0');
+    expect((await endpoint('DELETE',`/admin/promotions/${unused.id}`)).status).toBe(409);
+    await data('PATCH',`/admin/promotions/${unused.id}`,{...header,type:'VOUCHER',status:'PAUSED',version:unused.version});
     expect((await endpoint('DELETE',`/admin/promotions/${unused.id}`)).status).toBe(204);
     const lifetime=await data('POST','/admin/promotions',{...header,type:'VOUCHER'});
     const lifetimeVoucher=await data('POST',`/admin/promotions/${lifetime.id}/vouchers`,{...voucherInput,minOrderAmount:'0',maxDiscountAmount:null,maxUses:null});
@@ -1177,7 +1179,7 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await dialog.getByLabel(/Thứ tự hiển thị/).fill('');
       const linked=await browserSave(page,'POST',`/admin/products/${product.id}/images`,()=>dialog.getByRole('button',{name:'Lưu hình ảnh',exact:true}).click(),201);
       expect(linked).toMatchObject({variantId:null,altText:null,sortOrder:0});await dialog.waitFor({state:'hidden'});
-      for(const type of ['PRODUCT','ORDER','VOUCHER']){
+      for(const type of ['PRODUCT','ORDER']){
         await page.goto(`${origin}/promotions`);
         await page.getByRole('button',{name:/Tạo chương trình khuyến mãi/}).click();
         await dialog.getByLabel('Loại khuyến mãi',{exact:true}).click();

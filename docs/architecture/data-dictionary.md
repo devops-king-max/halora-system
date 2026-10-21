@@ -1535,7 +1535,7 @@ Chỉ mục:
 
 Ràng buộc:
 
-- `vouchers_business_code_format`: `CHECK ((code ~ '^VC[0-9]{2,}$'::text))`
+- `vouchers_code_length`: `CHECK (((length(btrim(code)) >= 1) AND (length(btrim(code)) <= 255)))`
 - `vouchers_max_uses_check`: `CHECK ((max_uses >= 0))`
 - `vouchers_per_customer_limit_check`: `CHECK ((per_customer_limit >= 0))`
 - `vouchers_status_check`: `CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])))`

@@ -88,6 +88,8 @@ import type {
   VariantInput,
   Voucher,
   VoucherInput,
+  VoucherProgram,
+  VoucherProgramInput,
 } from "./types.js";
 
 export class ApiClientError extends Error {
@@ -1096,6 +1098,10 @@ export class HaloraApiClient {
 
   // ================= PROMOTIONS =================
   public readonly promotions = {
+    generateVoucherCode: () => this.request<ApiResponse<{code: string}>>("/admin/promotions/voucher-code", { method: "POST" }).then(r => r.data),
+    createVoucherProgram: (input: VoucherProgramInput) => this.request<ApiResponse<VoucherProgram>>("/admin/promotions/voucher-programs", { method: "POST", body: input }).then(r => r.data),
+    updateVoucherProgram: (id: UUID, input: VoucherProgramInput & {version: number; voucherVersion?: number}) =>
+      this.request<ApiResponse<VoucherProgram>>(`/admin/promotions/${id}/voucher-program`, { method: "PUT", body: input }).then(r => r.data),
     listAdmin: (query?: ListQuery & { status?: string; type?: Promotion["type"]; from?: string; to?: string; productId?: UUID }) =>
       this.request<PaginatedResponse<Promotion>>("/admin/promotions", {
         method: "GET",

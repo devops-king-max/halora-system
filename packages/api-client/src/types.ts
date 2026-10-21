@@ -824,6 +824,27 @@ export interface PromotionInput {
   status: PromotionStatus;
 }
 
+/** Atomic editor for one voucher per program; no separate description, status or program usage cap. */
+export interface VoucherProgramInput {
+  name: string;
+  /** Custom 1–255 character code; trimmed, uppercased and unique without case sensitivity. */
+  code: string;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: string;
+  maxDiscountAmount?: Money | null;
+  minOrderAmount?: Money;
+  maxUses?: number | null;
+  perCustomerLimit?: number;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  status: 'DRAFT' | 'ACTIVE' | 'PAUSED';
+}
+
+export interface VoucherProgram {
+  promotion: Promotion;
+  voucher: Voucher;
+}
+
 export interface ProductPromotionRule extends EntityMetadata {
   discountType?: 'PERCENT' | 'FIXED';
   discountAmount?: Money | null;
@@ -885,6 +906,7 @@ export interface Voucher extends EntityMetadata {
 export interface VoucherInput {
   discountType?: 'PERCENT' | 'FIXED';
   discountAmount?: Money | null;
+  /** Custom code, or omit to allocate the next automatic VC code. */
   code?: string;
   discountPercent: Percentage;
   minOrderAmount: Money;

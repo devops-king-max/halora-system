@@ -6,7 +6,7 @@ Ngày rà soát: 19/10/2026. Phạm vi: toàn bộ form tạo, chỉnh sửa và
 
 - Trường nullable bắt buộc có mặt trong OpenAPI: gửi `null` khi chưa nhập hoặc đã xóa, không để `undefined` làm mất trường khi chuyển JSON.
 - Trường tùy chọn nhưng không nullable: bỏ khỏi request khi trống. Riêng sửa ghi chú hóa đơn gửi chuỗi rỗng để xóa nội dung theo `InvoiceUpdateInput`.
-- SKU và mã voucher trống: bỏ khỏi request để backend cấp tự động.
+- SKU trống: bỏ khỏi request để backend cấp tự động. Voucher một mã bắt buộc có mã trước khi lưu; nút tạo mã gọi API cấp mã rồi điền vào form. API voucher cũ vẫn hỗ trợ bỏ mã để tương thích.
 - Không thay `0` hoặc `false` bằng `null`, không thêm giá trị nghiệp vụ thay cho trường bắt buộc.
 - Tiền VND dùng chuỗi chữ số, không có dấu phân cách. Quy tắc tại ô nhập dùng chung trong `apps/admin/src/utils/form.ts`.
 - Lỗi trường của API được gắn vào form tạo/sửa tương ứng; đường dẫn như `items.0.variantId` được chuyển thành tên trường mảng của Ant Design.
@@ -25,7 +25,7 @@ Ngày rà soát: 19/10/2026. Phạm vi: toàn bộ form tạo, chỉnh sửa và
 | Chương trình khuyến mãi: thêm/sửa | Mô tả, tổng lượt | Mô tả trống gửi `null`; tổng lượt `null` khác 0; giữ ngày, tên, loại và trạng thái bắt buộc |
 | Điều kiện theo sản phẩm | Biến thể, trần giảm | Biến thể/trần trống gửi `null`; trần 0 giữ nguyên |
 | Điều kiện theo hóa đơn | Trần giảm | Trống gửi `null`; trần 0 giữ nguyên |
-| Voucher | Mã, trần giảm, tổng lượt | Mã trống cấp tự động, hai giới hạn trống gửi `null`; giới hạn 0 giữ nguyên |
+| Voucher một mã | Trần giảm theo %, tổng lượt, đơn tối thiểu | Mã bắt buộc (tự đặt như BEAUTY01 hoặc tạo tự động VC…), 1–255 ký tự, chuẩn hóa hoa, không bắt buộc tiền tố; một giá trị giảm > 0; fixed bỏ hẳn trần khỏi form/state/payload. Tổng lượt trống là null, 0 giữ nguyên; tối thiểu trống về 0; mỗi khách là số nguyên dương mặc định 1. Không có mô tả hay trạng thái mã riêng |
 | Nhà cung cấp: thêm/sửa | Không có trường tùy chọn trong form hiện tại | Tên, người liên hệ, điện thoại, email, địa chỉ và trạng thái đều bắt buộc, khớp hợp đồng |
 | Liên kết SKU của nhà cung cấp | Không có trường tùy chọn trong form hiện tại | SKU, giá vốn báo giá, trạng thái bắt buộc; sửa chỉ gửi trường được phép trong PATCH; giá vốn 0 hợp lệ |
 | Nhân viên: thêm/sửa; cấp tài khoản | Vai trò khi cấp tài khoản | Hồ sơ nhập họ tên, điện thoại, email và trạng thái; tài khoản nhập thêm thông tin đăng nhập bắt buộc. Không có ô chức vụ/vị trí riêng; vai trò được gán qua `roleIds`, không tạo email, điện thoại hoặc mật khẩu thay thế |

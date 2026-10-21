@@ -32,6 +32,7 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Dùng cụm **loại sản phẩm** cho nội dung tiếng Việt. Tên kỹ thuật `categories` và `categoryId` được giữ trong API/database.
 - Giao diện, nhãn trạng thái và thông báo người dùng bằng tiếng Việt.
 - Mã nghiệp vụ dùng tiền tố và số thứ tự tối thiểu hai chữ số: TK01, NV01, KH01, LSP01, TH01, SP01, SKU01, NCC01, KM01, VC01, DH01, PN01, HD01, DC01. Không dùng DEMO hoặc dấu gạch nối trong mã. UUID là khóa liên kết nội bộ; hiển thị code/SKU trên giao diện. Bộ đếm độc lập cho mỗi tiền tố, không cắt số khi vượt 99.
+- Ngoại lệ mã voucher theo yêu cầu 20/10/2026: được tự đặt như BEAUTY01, SALE10, WELCOME hoặc SALE-10, không bắt buộc VC hay hậu tố số. Trim, chuẩn hóa hoa, 1–255 ký tự, unique không phân biệt hoa/thường. Chỉ mã tự động tiếp tục dùng VC01, VC02…; mã đã cấp vẫn không sửa.
 - Hiển thị tiền VND, ngày giờ theo `Asia/Ho_Chi_Minh`. API truyền ngày giờ ISO 8601.
 - Dữ liệu được nạp theo yêu cầu để test không gắn nhãn `(mẫu)`, `[Mẫu]`, chữ mẫu hoặc hậu tố Demo trong nội dung hiển thị. Áp dụng cho mọi nhóm dữ liệu và các tên/ghi chú snapshot trên giao dịch; không thay username, email, mã nghiệp vụ hoặc giá trị tài chính để đổi nhãn.
 

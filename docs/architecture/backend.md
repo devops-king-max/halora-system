@@ -63,6 +63,14 @@ Mã nghiệp vụ dùng bảng `business_code_counters`, hàm `halora_code` cấ
 
 PATCH khóa account và hồ sơ trong transaction, kiểm tra version rồi cập nhật các trường được phép. Email đồng bộ giữa account và hồ sơ nhân viên; hồ sơ khách đọc email từ account. Khi đổi email, token reset chưa sử dụng bị vô hiệu; phiên hiện tại tiếp tục hoạt động. Unique email theo realm bảo đảm xung đột rollback cả thay đổi tên/điện thoại. Không thay username, vai trò, trạng thái hay chức vụ qua endpoint này. Không cần migration vì dùng các cột đã có. Web/app dùng API client chung, hiển thị dữ liệu thật và cập nhật tên sau khi lưu; phần mã quyền được bỏ khỏi trang hồ sơ.
 
+## Form voucher một mã và tương thích dữ liệu
+
+POST /admin/promotions/voucher-programs và PUT /admin/promotions/:id/voucher-program lưu promotion + voucher trong một transaction, dùng quyền promotions.create/update hiện có. Một discountValue được ánh xạ thành discountPercent hoặc discountAmount; fixed bỏ cap. Metadata mặc định description null khi tạo, giữ description cũ khi sửa. Mã voucher tự đặt 1–255 ký tự, trim và chuẩn hóa hoa, unique không phân biệt hoa/thường; POST /admin/promotions/voucher-code cấp số VC trước khi lưu, không tạo dữ liệu nghiệp vụ, có thể có khoảng trống số. Dùng version chương trình và voucherVersion để phát hiện sửa đồng thời.
+
+Một mã: giới hạn hiệu lực cũ là min các maxUses khác null; UI đọc theo giá trị đó, lần lưu chuyển sang vouchers.max_uses và đặt promotions.max_uses=null. Trạng thái quản lý duy nhất là promotions.status (DRAFT/ACTIVE/PAUSED); vouchers.status được lưu ACTIVE để giữ hợp đồng cũ và chương trình quyết định hiệu lực. Mã INACTIVE cũ dưới chương trình ACTIVE được đọc thành PAUSED trước khi lưu, tránh tự bật mã. ENDED cũ chỉ xem, không khôi phục qua form mới. Chương trình nhiều mã tiếp tục dùng editor/API cũ; không hợp nhất các giới hạn có phạm vi khác. Trần fixed cũ được đổi thành giá trị giảm hiệu lực min(fixed,cap), không tăng mức giảm khi bỏ ô cap. Không sửa schema hay lịch sử.
+
+Từ chối xóa chương trình voucher ACTIVE hoặc mã ACTIVE thuộc chương trình ACTIVE; phải tạm dừng trước. Sổ promotion_usage và FK tiếp tục cấm xóa mọi cấu hình đã dùng/liên kết đơn, kể cả khi đơn đã hủy hoặc sửa bỏ ưu đãi. Giá/điều kiện sửa chỉ tác động quote/đơn mới; snapshot đơn cũ bất biến. Form mới yêu cầu giảm > 0, mỗi khách nguyên dương, kết thúc sau bắt đầu; API cũ còn giữ semantics 0/null để bảo toàn cấu hình cũ.
+
 ## Tiền, quote và ưu đãi
 
 Tất cả tiền là chuỗi số nguyên VND, tối đa 18 chữ số. Không tính tiền giao dịch bằng JavaScript Number. Phí vận chuyển mặc định `SHIPPING_FEE=30000`.
@@ -150,7 +158,7 @@ Pricing khóa các chương trình ACTIVE theo UUID tăng dần trước khi đ�
 
 `POST /me/cart/quote` nhận items/voucherCode, trả items/amounts/discounts, không cần địa chỉ và không cấp token đặt đơn. Phí vận chuyển hiện cố định theo SHIPPING_FEE. `GET /products/{id}?quantity=N` trả tổng dòng sau PRODUCT cho N; `discountedPrice` là giá bình quân nguyên VND làm tròn xuống, `lineTotal` là tổng chính xác. UI hiển thị tổng dòng khi mua nhiều đơn vị. Catalog có originalPriceFrom tương ứng biến thể có discountedPriceFrom thấp nhất; không ghép giá gốc của biến thể khác.
 
-Admin dùng chung `PromotionConditionFields` cho tạo chương trình và sửa điều kiện. Tạo mới lưu DRAFT → tạo điều kiện đúng loại → chuyển trạng thái đã chọn. Nếu bước sau lỗi, giữ bản nháp và mở cửa sổ chỉnh sửa kèm thông báo, không báo thành công giả. API quản lý hiện có vẫn kiểm tra quyền và version. Voucher giữ mẫu mã nghiệp vụ VC01… theo quy ước repository.
+Admin dùng chung `PromotionConditionFields` cho tạo chương trình và sửa điều kiện. Tạo mới lưu DRAFT → tạo điều kiện đúng loại → chuyển trạng thái đã chọn. Nếu bước sau lỗi, giữ bản nháp và mở cửa sổ chỉnh sửa kèm thông báo, không báo thành công giả. API quản lý hiện có vẫn kiểm tra quyền và version. Voucher cho phép tự đặt mã như BEAUTY01, SALE10, WELCOME; chỉ mã tự động dùng VC01…. Trigger chỉ theo dõi mã dạng VC kèm số trong giới hạn bigint, tránh lỗi với mã không có hậu tố số hoặc hậu tố quá lớn.
 
 Thanh toán vẫn COD/chuyển khoản đối soát thủ công. Một lần đối soát FAILED không hủy đơn nên giữ lượt cho lần thử tiếp theo; hủy đơn hợp lệ mới RELEASED. Không có cổng thanh toán ngoài hoặc callback thất bại tự động được bổ sung.
 
@@ -163,3 +171,5 @@ Web quản trị dùng một modal tại `/promotions?edit=<id>` cho thông tin 
 ## Một nguồn SQL — 18/10/2026
 
 `schema-install.ts` cài database/schema.sql trong transaction dưới khóa advisory. Baseline tại pgmigrations có dạng schema.sql:<SHA-256>; nguồn không đổi thì bỏ qua, nguồn khác hoặc schema có dữ liệu chưa được khởi tạo thì dừng, không xóa. db:init và bí danh db:migrate gọi cùng bộ khởi tạo; Compose tiếp tục chạy service migrate trước API. Đã bỏ node-pg-migrate và các file SQL migration/seed. Database/schema.sql chứa toàn bộ cấu trúc Docker đã xuất cùng quyền/vai trò hệ thống và counter 0. Các phần nhắc migration cũ trong tài liệu này chỉ ghi lịch sử triển khai.
+
+Chuyển đổi voucher trên database đã cài được thực hiện riêng bằng `pnpm db:upgrade-voucher-codes`: kiểm tra baseline và DDL cũ, thay check/hàm bộ đếm trong transaction, cập nhật marker SHA-256, không sửa hàng hay snapshot. Không gọi trong startup; database mới dùng nguồn SQL duy nhất. Chi tiết vận hành nằm trong `docs/handoff/voucher-program-form.md`.

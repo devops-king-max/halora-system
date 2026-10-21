@@ -74,6 +74,11 @@ CREATE FUNCTION public.halora_track_code() RETURNS trigger
     AS $_$
 DECLARE number bigint;
 BEGIN
+ -- Custom voucher codes do not participate in the sequential VC counter.
+ IF TG_ARGV[1]='VC' THEN
+  IF (to_jsonb(NEW)->>TG_ARGV[0]) !~ '^VC[0-9]{2,}$' THEN RETURN NEW; END IF;
+  IF substring(to_jsonb(NEW)->>TG_ARGV[0] from '([0-9]+)$')::numeric >= 9223372036854775807 THEN RETURN NEW; END IF;
+ END IF;
  number:=substring(to_jsonb(NEW)->>TG_ARGV[0] from '([0-9]+)$')::bigint;
  INSERT INTO business_code_counters AS counters(prefix,last_value) VALUES(TG_ARGV[1],number)
  ON CONFLICT ON CONSTRAINT business_code_counters_pkey DO UPDATE SET last_value=greatest(counters.last_value,excluded.last_value);
@@ -809,7 +814,7 @@ CREATE TABLE public.vouchers (
     promotion_type text GENERATED ALWAYS AS ('VOUCHER'::text) STORED,
     discount_type text DEFAULT 'PERCENT'::text NOT NULL,
     discount_amount numeric(18,0),
-    CONSTRAINT vouchers_business_code_format CHECK ((code ~ '^VC[0-9]{2,}$'::text)),
+    CONSTRAINT vouchers_code_length CHECK ((length(btrim(code)) BETWEEN 1 AND 255)),
     CONSTRAINT vouchers_check CHECK ((((discount_type = 'PERCENT'::text) AND (discount_amount IS NULL)) OR ((discount_type = 'FIXED'::text) AND (discount_amount IS NOT NULL) AND ((discount_percent)::numeric = (0)::numeric)))),
     CONSTRAINT vouchers_discount_amount_check CHECK ((discount_amount >= (0)::numeric)),
     CONSTRAINT vouchers_discount_type_check CHECK ((discount_type = ANY (ARRAY['PERCENT'::text, 'FIXED'::text]))),

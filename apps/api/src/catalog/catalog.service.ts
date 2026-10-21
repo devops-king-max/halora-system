@@ -84,7 +84,10 @@ export class CatalogService {
     const body=options.body||{};
     const hasUsage=(await this.db.one('SELECT has_usage FROM api_promotions WHERE id=$1',[id])).hasUsage===true;
     if(!options.table){
-      if(options.deleting)assert(!hasUsage,'INVALID_STATE','Chương trình đã được sử dụng; hãy tạm dừng hoặc kết thúc.');
+      if(options.deleting){
+        assert(!hasUsage,'INVALID_STATE','Chương trình đã được sử dụng; hãy tạm dừng hoặc kết thúc.');
+        if(p.type==='VOUCHER')assert(p.status!=='ACTIVE','INVALID_STATE','Tạm dừng chương trình voucher trước khi xóa.');
+      }
       if(options.metadata){
         const usage=await this.db.one('SELECT committed_uses FROM api_promotions WHERE id=$1',[id]);
         assert(body.maxUses===undefined||body.maxUses===null||Number(body.maxUses)>=Number(usage.committedUses),'INVALID_STATE','Giới hạn chương trình không được thấp hơn số đơn đã dùng và đang giữ.');
@@ -105,7 +108,11 @@ export class CatalogService {
     const old=options.rowId?await this.db.one(`SELECT * FROM ${ident(options.table)} WHERE id=$1 AND promotion_id=$2 FOR UPDATE`,[options.rowId,id]):null;
     const keys:{[table:string]:string}={product_promotion_rules:'product_rule_id',order_promotion_rules:'order_rule_id',vouchers:'voucher_id'};
     const used=old?(await this.db.query(`SELECT id FROM promotion_usage WHERE ${ident(keys[options.table])}=$1 LIMIT 1`,[old.id])).length>0:false;
-    if(options.deleting){assert(!used,'INVALID_STATE','Ưu đãi đã được sử dụng; không thể xóa.');return;}
+    if(options.deleting){
+      assert(!used,'INVALID_STATE','Ưu đãi đã được sử dụng; không thể xóa.');
+      if(options.table==='vouchers')assert(p.status!=='ACTIVE'||old?.status!=='ACTIVE','INVALID_STATE','Tạm dừng chương trình hoặc mã voucher trước khi xóa.');
+      return;
+    }
     assert(p.status!=='ENDED','INVALID_STATE','Chương trình đã kết thúc; hãy tạo chương trình mới.');
     if(used&&old){
       if(options.table==='product_promotion_rules')for(const key of ['productId','variantId'])if(body[key]!==undefined)assert(body[key]===old[key],'INVALID_STATE','Không đổi sản phẩm hoặc biến thể của ưu đãi đã sử dụng; hãy tạo điều kiện mới.');
@@ -118,6 +125,52 @@ export class CatalogService {
     }
   }
   private payload(r:Resource,c:Context):Row{return Object.fromEntries(r.fields.filter(f=>c.body[f]!==undefined).map(f=>[f,c.body[f]]));}
+  private async saveVoucherProgram(c:Context,create:boolean):Promise<Row>{
+    const input=c.body;
+    const invalid=(field:string,message:string):never=>{throw new AppError(400,'VALIDATION_ERROR',message,{[field]:[message]});};
+    const code=String(input.code||'').trim().toUpperCase();
+    if(!code||Array.from(code).length>255)invalid('code','Nhập mã voucher từ 1 đến 255 ký tự hoặc tạo mã tự động.');
+    if(!(new Date(String(input.endsAt))>new Date(String(input.startsAt))))invalid('endsAt','Thời gian kết thúc phải sau thời gian bắt đầu.');
+    const value=String(input.discountValue);
+    if(input.discountType==='PERCENT'){
+      if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(value)||Number(value)<=0||Number(value)>100)invalid('discountValue','Phần trăm giảm phải lớn hơn 0 và không quá 100, tối đa 2 chữ số thập phân.');
+    }else{
+      if(!/^[0-9]{1,18}$/.test(value)||BigInt(value)<=0n)invalid('discountValue','Số tiền giảm phải là số nguyên VND lớn hơn 0.');
+      if(input.maxDiscountAmount!=null)invalid('maxDiscountAmount','Giảm tiền cố định không nhận thêm trần giảm.');
+    }
+    let voucher:Row|undefined;
+    if(!create){
+      await this.db.one('SELECT id FROM promotions WHERE id=$1 FOR UPDATE',[c.params.id]);
+      // Re-read after obtaining the same program lock used by pricing and legacy edits.
+      const promotion=await this.db.one<Row>('SELECT * FROM api_promotions WHERE id=$1',[c.params.id]);version(promotion,input.version);
+      const vouchers=await this.db.query('SELECT * FROM api_vouchers WHERE promotion_id=$1 ORDER BY id',[promotion.id]);
+      assert(vouchers.length<=1,'INVALID_STATE','Chương trình cũ có nhiều mã voucher; hãy giữ cấu hình riêng cho từng mã.');
+      voucher=vouchers[0];
+      if(voucher)version(voucher,input.voucherVersion);
+      else{
+        assert(input.voucherVersion===undefined,'VERSION_CONFLICT','Cấu hình voucher đã thay đổi. Vui lòng tải lại.');
+        assert(c.actor.permissions.includes('promotions.create'),'FORBIDDEN','Bạn không có quyền thêm mã voucher.',403);
+      }
+      assert(promotion.status!=='ENDED','INVALID_STATE','Chương trình đã lưu trữ; hãy tạo chương trình mới.');
+      assert(input.maxUses==null||Number(input.maxUses)>=Number(promotion.committedUses),'INVALID_STATE','Tổng lượt tối đa không được thấp hơn lượt đã dùng và đang giữ.');
+    }
+    if(voucher)assert(code===voucher.code,'INVALID_STATE','Không đổi mã voucher đã cấp.');
+    const duplicate=await this.db.query('SELECT id FROM vouchers WHERE lower(trim(code))=lower($1) AND ($2::uuid IS NULL OR id<>$2)',[code,voucher?.id||null]);
+    if(duplicate.length)throw new AppError(409,'VALIDATION_ERROR','Mã voucher đã tồn tại.',{code:['Mã voucher đã tồn tại.']});
+    const promotionResource=definitions.find(r=>r.table==='promotions')!,voucherResource=definitions.find(r=>r.table==='vouchers')!;
+    const metadata={type:'VOUCHER',name:input.name,startsAt:input.startsAt,endsAt:input.endsAt,status:input.status,maxUses:null,...(create?{description:null}:{version:input.version})};
+    const saved=await this.save(promotionResource,{...c,body:metadata},create);
+    const details={code,discountType:input.discountType,discountPercent:input.discountType==='PERCENT'?value:'0',discountAmount:input.discountType==='FIXED'?value:null,
+      maxDiscountAmount:input.discountType==='PERCENT'?input.maxDiscountAmount??null:null,minOrderAmount:input.minOrderAmount??'0',maxUses:input.maxUses??null,perCustomerLimit:input.perCustomerLimit??1,status:'ACTIVE',...(voucher?{version:input.voucherVersion}:{})};
+    let savedVoucher:Row;
+    try{
+      savedVoucher=await this.save(voucherResource,{...c,params:{promotionId:String(saved.id),...(voucher?{id:String(voucher.id)}:{})},body:details},!voucher);
+    }catch(error){
+      if((error as {constraint?:string}).constraint==='vouchers_code_uq')throw new AppError(409,'VALIDATION_ERROR','Mã voucher đã tồn tại.',{code:['Mã voucher đã tồn tại.']});
+      throw error;
+    }
+    return {promotion:await this.db.one('SELECT * FROM api_promotions WHERE id=$1',[saved.id]),voucher:savedVoucher};
+  }
   private async save(r:Resource,c:Context,create:boolean):Promise<Row>{
     await this.parent(r,c);
     if(['employees','accounts'].includes(r.table)) await this.db.query("SELECT pg_advisory_xact_lock(hashtextextended('halora-administrators',0))");
@@ -127,6 +180,10 @@ export class CatalogService {
     let old:Row|undefined;
     if(!create){old=await this.db.one<Row>(`SELECT * FROM ${ident(r.table)} WHERE id=$1 FOR UPDATE`,[c.params.id]);await this.read(r,c);version(old,c.body.version);}
     const data=this.payload(r,c);
+    if(r.table==='vouchers'&&data.code!==undefined){
+      data.code=String(data.code).trim().toUpperCase();
+      assert(String(data.code).length>0&&Array.from(String(data.code)).length<=255,'VALIDATION_ERROR','Mã voucher phải có từ 1 đến 255 ký tự.',400);
+    }
     if(r.table==='employees'&&create&&data.position===undefined)data.position='';
     if(r.table==='promotions'&&data.name!==undefined){data.name=String(data.name).trim();assert(String(data.name).length>0,'VALIDATION_ERROR','Nhập tên chương trình khuyến mãi.',400);}
     if(['brands','products'].includes(r.table)&&data.thumbnailMediaId)await this.db.one('SELECT id FROM media_assets WHERE id=$1',[data.thumbnailMediaId]);
@@ -220,6 +277,9 @@ export class CatalogService {
     return this.db.one('SELECT * FROM api_accounts WHERE id=$1',[account.id]);
   }
   registerRoutes(routes:Routes):void{
+    routes.add('POST','/admin/promotions/voucher-code',{permission:'promotions.create'},()=>this.db.one("SELECT halora_code('VC') AS code"));
+    routes.add('POST','/admin/promotions/voucher-programs',{permission:'promotions.create'},c=>this.saveVoucherProgram(c,true));
+    routes.add('PUT','/admin/promotions/{id}/voucher-program',{permission:'promotions.update'},c=>this.saveVoucherProgram(c,false));
     routes.add('POST','/admin/accounts',{},c=>this.createAccount(c));
     for(const resource of ['products','brands'])routes.add('PUT',`/admin/${resource}/{id}/thumbnail`,{permission:`${resource}.update`},async c=>{
       const row=await this.db.one(`SELECT * FROM ${ident(resource)} WHERE id=$1 FOR UPDATE`,[c.params.id]);version(row,c.body.version);

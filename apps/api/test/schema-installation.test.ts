@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { root } from '../src/core/config';
 import { installSchema } from '../scripts/schema-install';
+import { previousVoucherSchema, upgradeVoucherCodes } from '../scripts/upgrade-voucher-codes';
 
 config({ path: resolve(root, '.env.test.local'), quiet: true });
 const configured = process.env.TEST_DATABASE_URL;
@@ -59,5 +60,26 @@ const configured = process.env.TEST_DATABASE_URL;
     await expect(installSchema(client, sql + '\nSELECT * FROM missing_installation_table;')).rejects.toThrow();
     expect((await client.query("SELECT to_regclass('public.accounts') AS table_name")).rows[0].table_name).toBeNull();
     expect(await installSchema(client, sql)).toBe(true);
+  });
+  it('explicitly upgrades voucher codes without rewriting existing data or counters', async () => {
+    await installSchema(client, previousVoucherSchema(sql));
+    const promotion = (await client.query("INSERT INTO promotions(name,type,starts_at,ends_at,status) VALUES('Khuyến mãi kiểm thử','VOUCHER',now(),now()+interval '1 day','ACTIVE') RETURNING id")).rows[0];
+    const voucher = (await client.query("INSERT INTO vouchers(promotion_id,code,discount_percent,min_order_amount,per_customer_limit,status) VALUES($1,'VC42',10,0,1,'ACTIVE') RETURNING *", [promotion.id])).rows[0];
+    await expect(client.query("UPDATE vouchers SET code='BEAUTY01' WHERE id=$1", [voucher.id])).rejects.toMatchObject({code:'23514'});
+    expect(await upgradeVoucherCodes(client, sql)).toBe(true);
+    expect((await client.query('SELECT * FROM vouchers WHERE id=$1', [voucher.id])).rows[0]).toEqual(voucher);
+    expect((await client.query("SELECT last_value FROM business_code_counters WHERE prefix='VC'")).rows[0].last_value).toBe('42');
+    await client.query("INSERT INTO vouchers(promotion_id,code,discount_percent,min_order_amount,per_customer_limit,status) VALUES($1,'WELCOME',10,0,1,'ACTIVE')", [promotion.id]);
+    expect((await client.query("SELECT halora_code('VC') AS code")).rows[0].code).toBe('VC43');
+    expect(await upgradeVoucherCodes(client, sql)).toBe(false);
+    expect(await installSchema(client, sql)).toBe(false);
+  });
+  it('refuses voucher conversion for an unknown baseline or a changed constraint', async () => {
+    await installSchema(client, previousVoucherSchema(sql));
+    const before = (await client.query('SELECT name FROM pgmigrations')).rows;
+    await expect(upgradeVoucherCodes(client, sql, '0'.repeat(64))).rejects.toThrow('baseline differs');
+    await client.query('ALTER TABLE vouchers DROP CONSTRAINT vouchers_business_code_format');
+    await expect(upgradeVoucherCodes(client, sql)).rejects.toThrow('constraint or counter function differs');
+    expect((await client.query('SELECT name FROM pgmigrations')).rows).toEqual(before);
   });
 });

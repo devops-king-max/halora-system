@@ -1,8 +1,10 @@
 import './PromotionEditor.css';
+import { VoucherProgramFields, emptyVoucherFields, voucherFormFields, voucherPayload } from './VoucherProgramFields';
 import { PromotionConditionFields, loadPromotionConditions, savePromotionCondition, unchangedCondition, emptyCondition, type Values } from './PromotionConditions';
 import React, { useEffect, useState } from "react";
 import { BusinessCodeSelect } from "../../components/common/BusinessCodeSelect";
 import {
+  Alert,
   Divider,
   Typography,
   Table,
@@ -37,7 +39,7 @@ import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
 import { formatDateTime } from "../../utils/format";
 import { ApiClientError } from "@halora/api-client";
-import type { Promotion, PromotionInput, PromotionStatus, PromotionType } from "@halora/api-client";
+import type { Promotion, PromotionInput, PromotionStatus, PromotionType, Voucher, VoucherProgramInput } from "@halora/api-client";
 import dayjs from "dayjs";
 
 const { Title, Text } = Typography;
@@ -66,8 +68,13 @@ export const PromotionsPage: React.FC = () => {
   const detail = useQuery({ queryKey: ['admin', 'promotions', requestedId], queryFn: () => apiClient.promotions.getAdmin(requestedId!), enabled: !!requestedId });
   const currentPromotion = detail.data?.id === editingPromotion?.id ? detail.data : editingPromotion;
   const conditions = useQuery({ queryKey: ['admin', 'promotions', editingPromotion?.id, 'form-conditions'], queryFn: () => loadPromotionConditions(editingPromotion!), enabled: !!editingPromotion && modalOpen });
+  const legacyMultipleVouchers = selectedType === 'VOUCHER' && !!editingPromotion && (conditions.data?.length || 0) > 1;
+  const simpleVoucher = selectedType === 'VOUCHER' && !legacyMultipleVouchers;
   useEffect(() => {
-    if (editingPromotion && conditions.data) form.setFieldsValue({ conditions: conditions.data.length ? conditions.data : [emptyCondition()] });
+    if (editingPromotion && conditions.data) {
+      if(editingPromotion.type === 'VOUCHER' && conditions.data.length <= 1) form.setFieldsValue({...voucherFormFields(editingPromotion, conditions.data[0] as Voucher | undefined), conditions: undefined, condition: undefined});
+      else form.setFieldsValue({ conditions: conditions.data.length ? conditions.data : [emptyCondition()], ...(editingPromotion.type === 'VOUCHER' ? {description: editingPromotion.description, status: editingPromotion.status, maxUses: editingPromotion.maxUses} : {}) });
+    }
   }, [conditions.data, editingPromotion?.id]);
 
 
@@ -95,7 +102,7 @@ export const PromotionsPage: React.FC = () => {
         const base = { discountType: values.discountType || 'PERCENT' as const, discountAmount: values.discountType === 'FIXED' ? String(values.discountAmount) : null, discountPercent: values.discountType === 'FIXED' ? '0' : String(values.discountPercent), maxDiscountAmount: values.maxDiscountAmount == null || values.maxDiscountAmount === '' ? null : String(values.maxDiscountAmount) };
         if (input.type === 'PRODUCT') await apiClient.promotions.createProductRule(draft.id, { ...base, productId: values.productId!, variantId: values.variantId || null, minQuantity: values.minQuantity ?? 1 });
         else if (input.type === 'ORDER') await apiClient.promotions.createOrderRule(draft.id, { ...base, minOrderAmount: String(values.minOrderAmount) });
-        else await apiClient.promotions.createVoucher(draft.id, { ...base, code: values.code?.trim().toUpperCase() || undefined, minOrderAmount: String(values.minOrderAmount), maxUses: values.maxUses ?? null, perCustomerLimit: values.perCustomerLimit ?? 1, status: values.status || 'ACTIVE' });
+        else throw new Error('Voucher một mã phải được lưu qua form voucher.');
         return input.status === 'DRAFT' ? draft : await apiClient.promotions.updateAdmin(draft.id, { ...input, version: draft.version });
       } catch (error) {
         openEditModal(draft);
@@ -162,6 +169,19 @@ export const PromotionsPage: React.FC = () => {
     },
   });
 
+  const voucherMutation = useMutation({
+    mutationFn: (input: VoucherProgramInput) => editingPromotion
+      ? apiClient.promotions.updateVoucherProgram(editingPromotion.id, {...input, version: currentPromotion!.version, ...(conditions.data?.[0] ? {voucherVersion: conditions.data[0].version} : {})})
+      : apiClient.promotions.createVoucherProgram(input),
+    onSuccess: () => {
+      message.success(editingPromotion ? 'Đã lưu chương trình voucher.' : 'Đã tạo chương trình voucher.');
+      setModalOpen(false); setEditingPromotion(null); form.resetFields();
+      const next = new URLSearchParams(params); next.delete('edit'); setParams(next, {replace: true});
+      queryClient.invalidateQueries({queryKey: ['admin', 'promotions']});
+    },
+    onError: (error: unknown) => {applyApiFieldErrors(error, form); message.error(error instanceof Error ? error.message : 'Không lưu được voucher. Vui lòng thử lại.');},
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.promotions.deleteAdmin(id),
     onSuccess: () => {
@@ -178,7 +198,7 @@ export const PromotionsPage: React.FC = () => {
   });
 
   const closeModal = () => {
-    if (createMutation.isPending || updateMutation.isPending) return;
+    if (createMutation.isPending || updateMutation.isPending || voucherMutation.isPending) return;
     setModalOpen(false); setEditingPromotion(null);
     const next = new URLSearchParams(params); next.delete('edit'); setParams(next, { replace: true });
   };
@@ -189,8 +209,8 @@ export const PromotionsPage: React.FC = () => {
     form.resetFields();
     form.setFieldsValue({
       status: "DRAFT",
-      maxUses: null,
       condition: emptyCondition(),
+      ...emptyVoucherFields(),
       dates: [dayjs(), dayjs().add(7, "day")],
     });
     setModalOpen(true);
@@ -204,7 +224,7 @@ export const PromotionsPage: React.FC = () => {
       name: p.name,
       maxUses: p.maxUses,
       type: p.type,
-      description: p.description,
+      ...(p.type !== 'VOUCHER' ? {description: p.description} : {}),
       dates: [dayjs(p.startsAt), dayjs(p.endsAt)],
       status: p.status,
     });
@@ -224,7 +244,11 @@ export const PromotionsPage: React.FC = () => {
     description?: string;
     dates: [dayjs.Dayjs, dayjs.Dayjs];
     status: PromotionStatus;
-  }) => {
+  } & Partial<VoucherProgramInput>) => {
+    if(simpleVoucher) {
+      voucherMutation.mutate(voucherPayload({...values, startsAt: values.dates[0].toISOString(), endsAt: values.dates[1].toISOString()} as VoucherProgramInput));
+      return;
+    }
     const payload: PromotionInput = {
       type: values.type,
       maxUses: values.maxUses ?? null,
@@ -310,10 +334,10 @@ export const PromotionsPage: React.FC = () => {
               cancelText="Hủy"
               okButtonProps={{ danger: true }}
               onConfirm={() => deleteMutation.mutate(record.id)}
-              disabled={record.hasUsage}
+              disabled={record.hasUsage || record.type === 'VOUCHER' && record.status === 'ACTIVE'}
             >
               <Tooltip title="Xóa">
-                <Button type="text" danger size="small" icon={<DeleteOutlined />} disabled={record.hasUsage} />
+                <Button type="text" danger size="small" icon={<DeleteOutlined />} disabled={record.hasUsage || record.type === 'VOUCHER' && record.status === 'ACTIVE'} />
               </Tooltip>
             </Popconfirm>
           </PermissionGuard>
@@ -408,33 +432,40 @@ export const PromotionsPage: React.FC = () => {
       <Modal
         title={editingPromotion ? "Chỉnh sửa chương trình khuyến mãi" : "Tạo chương trình khuyến mãi"}
         open={modalOpen}
+        className={simpleVoucher ? "voucher-program-modal" : undefined}
         onCancel={closeModal}
         footer={editingPromotion && !canUpdate ? <Button onClick={closeModal}>Đóng</Button> : undefined}
         onOk={() => form.submit()}
-        confirmLoading={createMutation.isPending || updateMutation.isPending}
+        confirmLoading={createMutation.isPending || updateMutation.isPending || voucherMutation.isPending}
         okText={editingPromotion ? "Lưu thay đổi" : "Tạo chương trình"}
         cancelText="Hủy"
         width={800}
         style={{ top: 24 }}
-        styles={{ body: { maxHeight: '68vh', overflowY: 'auto', paddingRight: 8 } }}
+        styles={simpleVoucher ? undefined : { body: { maxHeight: '68vh', overflowY: 'auto', paddingRight: 8 } }}
         destroyOnClose
-        okButtonProps={{ disabled: (!!editingPromotion && (detail.isPending || !!detail.error || conditions.isFetching || !!conditions.error)), style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
+        okButtonProps={{ disabled: (!!editingPromotion && (detail.isPending || !!detail.error || conditions.isFetching || !!conditions.error || simpleVoucher && currentPromotion?.status === 'ENDED')), style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
       >
-        <Form className="promotion-editor-form" form={form} layout="vertical" disabled={(!!editingPromotion && (!canUpdate || conditions.isFetching || !!conditions.error)) || createMutation.isPending || updateMutation.isPending} onFinish={handleFormSubmit} requiredMark="optional">
-          <Form.Item name="type" label="Loại khuyến mãi" rules={[{required:true,message:'Chọn một loại khuyến mãi'}]} extra="Mỗi chương trình chỉ có một loại. Chỉ đổi loại khi chưa có điều kiện và chưa từng áp dụng.">
-            <Select placeholder="Chọn một trong ba loại" options={promotionTypes} disabled={!!editingPromotion&&(currentPromotion?.hasConditions||currentPromotion?.hasUsage||currentPromotion?.status==='ENDED')} />
+        <Form className="promotion-editor-form" form={form} layout="vertical" disabled={(!!editingPromotion && (!canUpdate || conditions.isFetching || !!conditions.error || simpleVoucher && currentPromotion?.status === 'ENDED')) || createMutation.isPending || updateMutation.isPending || voucherMutation.isPending} onFinish={handleFormSubmit} requiredMark="optional">
+          {simpleVoucher && <Divider className="promotion-editor-wide" orientation="left">Thông tin chương trình</Divider>}
+          <Form.Item name="type" label="Loại khuyến mãi" rules={[{required:true,message:'Chọn một loại khuyến mãi'}]} extra={simpleVoucher ? undefined : 'Mỗi chương trình chỉ có một loại. Chỉ đổi loại khi chưa có điều kiện và chưa từng áp dụng.'}>
+            <Select placeholder="Chọn một trong ba loại" options={promotionTypes} onChange={value => {
+              const clear = Object.fromEntries(Object.keys(emptyVoucherFields()).map(key => [key, undefined]));
+              form.setFieldsValue({...clear, condition: value === 'VOUCHER' ? undefined : emptyCondition(), conditions: undefined, description: undefined, maxUses: null, ...(value === 'VOUCHER' ? emptyVoucherFields() : {})});
+            }} disabled={!!editingPromotion&&(currentPromotion?.hasConditions||currentPromotion?.hasUsage||currentPromotion?.status==='ENDED')} />
           </Form.Item>
           <Form.Item
             name="name"
-            label="Tên chương trình khuyến mãi"
+            label={simpleVoucher ? "Tên chương trình" : "Tên chương trình khuyến mãi"}
             rules={[{ required: true, whitespace: true, message: "Vui lòng nhập tên chương trình" }]}
           >
             <Input placeholder="Ví dụ: Đại tiệc Mỹ phẩm Mùa thu, Flash sale 10/10..." />
           </Form.Item>
 
-          {!editingPromotion && selectedType && <PromotionConditionFields kind={selectedType === 'PRODUCT' ? 'product' : selectedType === 'ORDER' ? 'order' : 'voucher'} form={form} prefix="condition" />}
+          {simpleVoucher && <VoucherProgramFields form={form} editing={!!conditions.data?.[0]} />}
+          {legacyMultipleVouchers && <Alert className="promotion-editor-wide" type="info" showIcon message="Chương trình cũ có nhiều mã voucher" description="Giới hạn chương trình áp dụng chung cho nhiều mã, còn trạng thái và giới hạn từng mã có phạm vi riêng. Giữ cấu hình cũ để bảo toàn dữ liệu và lượt sử dụng." />}
+          {!simpleVoucher && !editingPromotion && selectedType && <PromotionConditionFields kind={selectedType === 'PRODUCT' ? 'product' : selectedType === 'ORDER' ? 'order' : 'voucher'} form={form} prefix="condition" />}
           {editingPromotion && <ApiStateWrapper isLoading={conditions.isPending} isError={conditions.isError} error={conditions.error} onRetry={() => conditions.refetch()}>
-            <Form.List name="conditions">{(fields, { add, remove }) => <>
+            {!simpleVoucher && <Form.List name="conditions">{(fields, { add, remove }) => <>
               {fields.map((field, index) => {
                 const id = form.getFieldValue(['conditions', field.name, 'id']);
                 const original = conditions.data?.find(row => row.id === id);
@@ -446,18 +477,18 @@ export const PromotionsPage: React.FC = () => {
                 </React.Fragment>;
               })}
               {selectedType === 'PRODUCT' && <PermissionGuard permission="promotions.create"><Button type="dashed" onClick={() => add(emptyCondition())} disabled={currentPromotion?.status === 'ENDED'}>Thêm sản phẩm áp dụng</Button></PermissionGuard>}
-            </>}</Form.List>
+            </>}</Form.List>}
           </ApiStateWrapper>}
 
-          <Form.Item className="promotion-editor-wide" name="description" label="Mô tả ưu đãi">
+          {!simpleVoucher && <Form.Item className="promotion-editor-wide" name="description" preserve={false} label="Mô tả ưu đãi">
             <Input.TextArea rows={3} placeholder="Mô tả thể lệ và điều kiện áp dụng..." />
-          </Form.Item>
+          </Form.Item>}
 
           <Form.Item
             className="promotion-editor-wide"
             name="dates"
             label="Thời gian áp dụng (Bắt đầu - Kết thúc)"
-            rules={[{ required: true, message: "Vui lòng chọn khoảng thời gian" }]}
+            rules={[{ required: true, message: "Vui lòng chọn khoảng thời gian" }, ...(simpleVoucher ? [{validator: (_: unknown, dates: [dayjs.Dayjs, dayjs.Dayjs] | undefined) => !dates || dates[1]?.isAfter(dates[0]) ? Promise.resolve() : Promise.reject(new Error('Kết thúc phải sau bắt đầu.'))}] : [])]}
           >
             <RangePicker
               showTime
@@ -466,22 +497,24 @@ export const PromotionsPage: React.FC = () => {
             />
           </Form.Item>
 
-          <Form.Item name="maxUses" label="Tổng lượt chương trình — để trống nếu không giới hạn" extra="Mỗi đơn tính một lượt, gồm đơn chờ xác nhận; hủy hợp lệ hoàn lượt. 0 nghĩa là không có lượt."><InputNumber min={0} max={2147483647} precision={0} style={{width:'100%'}} /></Form.Item>
+          {!simpleVoucher && <Form.Item name="maxUses" preserve={false} label="Tổng lượt chương trình — để trống nếu không giới hạn" extra="Mỗi đơn tính một lượt, gồm đơn chờ xác nhận; hủy hợp lệ hoàn lượt. 0 nghĩa là không có lượt."><InputNumber min={0} max={2147483647} precision={0} style={{width:'100%'}} /></Form.Item>}
           <Form.Item
+            className={simpleVoucher ? 'promotion-editor-wide' : undefined}
             name="status"
-            label="Trạng thái"
+            label={simpleVoucher ? "Trạng thái chương trình" : "Trạng thái"}
             rules={[{ required: true, message: "Vui lòng chọn trạng thái" }]}
           >
             <Select
               options={[
                 { value: "DRAFT", label: "Bản nháp" },
-                { value: "ACTIVE", label: "Đã bật" },
+                { value: "ACTIVE", label: simpleVoucher ? "Đang hoạt động" : "Đã bật" },
                 { value: "PAUSED", label: "Tạm dừng" },
                 { value: "ENDED", label: "Đã kết thúc" },
-              ].filter(option => editingPromotion?.status === 'ENDED' ? option.value === 'ENDED' : editingPromotion?.hasUsage ? option.value !== 'DRAFT' : true)}
+              ].filter(option => simpleVoucher ? option.value !== 'ENDED' && (!editingPromotion?.hasUsage || option.value !== 'DRAFT') : editingPromotion?.status === 'ENDED' ? option.value === 'ENDED' : editingPromotion?.hasUsage ? option.value !== 'DRAFT' : true)}
             />
           </Form.Item>
 
+          {simpleVoucher && currentPromotion?.status === 'ENDED' && <Alert className="promotion-editor-wide" type="info" message="Chương trình cũ đã lưu trữ. Chỉ xem; hãy tạo chương trình mới nếu cần áp dụng lại." />}
           {editingPromotion?.hasUsage && (
             <Text className="promotion-editor-wide" type="warning" style={{ fontSize: 13 }}>
               * Chương trình đã phát sinh lượt áp dụng: giữ nguyên thời gian. Thay đổi mức giảm và điều kiện chỉ áp dụng cho lần đặt/sửa đơn tiếp theo; tiền đã chốt trên đơn cũ giữ nguyên.

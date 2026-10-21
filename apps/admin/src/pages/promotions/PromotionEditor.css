@@ -7,6 +7,26 @@
 .promotion-editor-form > * { min-width: 0; }
 .promotion-editor-wide { grid-column: 1 / -1; }
 
+.voucher-program-modal .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+}
+
+.voucher-program-modal .ant-modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.voucher-program-modal .ant-modal-header,
+.voucher-program-modal .ant-modal-footer { flex-shrink: 0; }
+
+.voucher-program-modal .ant-modal-footer { background: #fff; }
+
+.voucher-program-modal .ant-form-item { margin-bottom: 12px; }
+.voucher-program-modal .ant-divider-horizontal { margin: 12px 0; }
+.voucher-program-modal .ant-form-item-extra { min-height: 0; font-size: 12px; line-height: 1.5; }
+
 @media (max-width: 640px) {
   .promotion-editor-form { grid-template-columns: minmax(0, 1fr); }
 }

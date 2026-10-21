@@ -18,6 +18,7 @@
     "db:bootstrap:docker": "pnpm --filter @halora/api db:bootstrap:docker",
     "db:export-schema": "pnpm --filter @halora/api db:export-schema",
     "db:verify-schema": "pnpm --filter @halora/api db:verify-schema",
+    "db:upgrade-voucher-codes": "pnpm --filter @halora/api db:upgrade-voucher-codes",
     "db:backup:docker": "pnpm --filter @halora/api db:backup:docker",
     "db:restore-check:docker": "pnpm --filter @halora/api db:restore-check:docker",
     "test": "pnpm --filter @halora/api test",
