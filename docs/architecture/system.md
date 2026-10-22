@@ -59,6 +59,8 @@ Auth tự quản lý một số ranh giới transaction để việc thu hồi p
 
 ## Frontend và phiên đăng nhập
 
+Danh sách hóa đơn giữ ID đang chọn trong state để mở Ant Design Modal ngay khi bấm hàng, không đổi route hoặc bộ lọc. `InvoiceDetailContent` dùng chung query API client và các mutation được phân quyền cho popup/trang trực tiếp; `InvoiceReceipt` chỉ trình bày snapshot dưới dạng phiếu bán hàng, không dùng bảng dữ liệu chi tiết hoặc tự tính lại giá/tổng tiền. Không đổi API, schema hoặc quy trình lập/ghi nhận hóa đơn.
+
 Admin tổ chức pages theo chức năng, components/common và components/layout cho phần dùng lại, context cho auth, utils cho định dạng/form và router cho điều hướng. Storefront gom chức năng vào catalog.tsx, commerce.tsx, account.tsx, auth.tsx và các file UI liên quan. Hai ứng dụng dùng React Router, TanStack Query và API client chung.
 
 Danh sách sản phẩm quản trị bổ sung số lượng tồn thực tế và đơn giá theo SKU. TanStack Query tải các trang biến thể qua API client cho từng sản phẩm đang hiển thị, tổng hợp tồn và khoảng giá chỉ để trình bày; backend vẫn quyết định giá giao dịch và kiểm soát tồn. Cache tổng hợp nằm dưới khóa biến thể của sản phẩm để được làm mới khi sửa SKU; lỗi tải không thay bằng số 0. Không thêm cột database hoặc thay DTO/API trong thay đổi giao diện này.

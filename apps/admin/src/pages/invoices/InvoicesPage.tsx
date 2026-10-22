@@ -8,25 +8,26 @@ import {
   Card,
   Tooltip,
   DatePicker,
+  Modal,
 } from "antd";
 import {
   EyeOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
 import { apiClient } from "../../api";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { formatVnd, formatDateTime } from "../../utils/format";
 import type { Invoice, DocumentStatus } from "@halora/api-client";
 import dayjs from "dayjs";
+import { InvoiceDetailContent } from "./InvoiceDetailPage";
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
 
 export const InvoicesPage: React.FC = () => {
-  const navigate = useNavigate();
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -62,7 +63,7 @@ export const InvoicesPage: React.FC = () => {
       key: "invoiceCode",
       width: 150,
       render: (code: string, r: Invoice) => (
-        <a onClick={() => navigate(`/invoices/${r.id}`)}>
+        <a onClick={() => setSelectedInvoiceId(r.id)}>
           <code>{code}</code>
         </a>
       ),
@@ -71,11 +72,7 @@ export const InvoicesPage: React.FC = () => {
       title: "Đơn hàng liên kết",
       dataIndex: "orderCode",
       key: "orderCode",
-      render: (code: string, r: Invoice) => (
-        <a onClick={() => navigate(`/orders/${r.orderId}`)}>
-          <code>{code}</code>
-        </a>
-      ),
+      render: (code: string) => <code>{code}</code>,
     },
     {
       title: "Tổng tiền hàng hóa đơn",
@@ -112,7 +109,8 @@ export const InvoicesPage: React.FC = () => {
             type="text"
             size="small"
             icon={<EyeOutlined />}
-            onClick={() => navigate(`/invoices/${record.id}`)}
+            aria-label={`Xem hóa đơn ${record.invoiceCode}`}
+            onClick={(event) => { event.stopPropagation(); setSelectedInvoiceId(record.id); }}
           />
         </Tooltip>
       ),
@@ -165,6 +163,19 @@ export const InvoicesPage: React.FC = () => {
             dataSource={data.data}
             columns={columns}
             rowKey="id"
+            rowClassName="invoice-preview-row"
+            onRow={(record) => ({
+              onClick: () => setSelectedInvoiceId(record.id),
+              tabIndex: 0,
+              "aria-label": `Xem hóa đơn ${record.invoiceCode}`,
+              onKeyDown: (event) => {
+                if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  setSelectedInvoiceId(record.id);
+                }
+              },
+            })}
+            scroll={{ x: 1000 }}
             pagination={{
               current: data.meta.page,
               pageSize: data.meta.limit,
@@ -178,6 +189,19 @@ export const InvoicesPage: React.FC = () => {
           />
         )}
       </ApiStateWrapper>
+      <Modal
+        title="Chi tiết hóa đơn"
+        open={selectedInvoiceId !== null}
+        onCancel={() => setSelectedInvoiceId(null)}
+        footer={null}
+        width={800}
+        style={{ top: 24, maxWidth: "calc(100vw - 24px)" }}
+        styles={{ body: { maxHeight: "calc(100dvh - 150px)", overflowY: "auto" } }}
+        className="invoice-preview-modal"
+        destroyOnClose
+      >
+        {selectedInvoiceId && <InvoiceDetailContent key={selectedInvoiceId} id={selectedInvoiceId} inPopup onDeleted={() => setSelectedInvoiceId(null)} />}
+      </Modal>
     </div>
   );
 };

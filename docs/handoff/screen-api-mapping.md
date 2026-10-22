@@ -169,8 +169,8 @@ Phiếu nhập `/goods-receipts` chọn nhà cung cấp trước, chỉ hiện S
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Danh sách hóa đơn** (`/invoices`) | Quản lý hóa đơn lập từ đơn hàng | `GET /api/v1/admin/invoices` | Params: `page, limit, search, status` | `{ data: Invoice[], meta: PaginationMeta }` | Bảng danh sách hóa đơn bán hàng. |
-| **Chi tiết hóa đơn** (`/invoices/:id`) | Xem hóa đơn và in ấn | `GET /api/v1/admin/invoices/:id` | ID hóa đơn | `InvoiceDetail` | Xem chi tiết dòng hàng, tổng tiền hàng theo đơn giá gốc. |
+| **Danh sách hóa đơn** (`/invoices`) | Quản lý hóa đơn lập từ đơn hàng | `GET /api/v1/admin/invoices` | Params: `page, limit, search, status` | `{ data: Invoice[], meta: PaginationMeta }` | Bấm bất kỳ ô nào (kể cả mã đơn liên kết/nút mắt) mở popup tại chỗ; hàng hỗ trợ Enter/Space, giữ bộ lọc/phân trang khi đóng. |
+| **Chi tiết hóa đơn** (popup tại `/invoices`, đường dẫn trực tiếp `/invoices/:id`) | Xem phiếu bán hàng và xuất PDF | `GET /api/v1/admin/invoices/:id` | ID hóa đơn đang chọn | `InvoiceDetail` | Bố cục phiếu: mã/trạng thái, ngày lập/phát hành, mã đơn, nhân viên, danh sách mặt hàng theo snapshot, số lượng × đơn giá gốc, thành tiền và tổng tiền hàng. Có tải/lỗi/thử lại. Dùng chung nội dung và các thao tác theo quyền với trang trực tiếp; mutation làm mới cả danh sách/chi tiết, xóa nháp đóng popup. |
 | **Báo cáo doanh thu & Kho** (`/reports`) | Chọn loại báo cáo, khoảng ngày, bộ lọc | `GET /api/v1/admin/reports/:type` | Params theo ReportFilterQuery: `from, to, categoryId, productId, variantId, supplierId, employeeId` | `ReportData` | Biểu đồ và bảng dữ liệu thống kê từ API; không tự vẽ số liệu giả. |
 
 ---

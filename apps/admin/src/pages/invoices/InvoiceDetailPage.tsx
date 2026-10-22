@@ -1,10 +1,7 @@
 import React, { useState } from "react";
 import {
   Typography,
-  Descriptions,
   Button,
-  Table,
-  Card,
   Space,
   Tag,
   Popconfirm,
@@ -12,7 +9,6 @@ import {
   Modal,
   Form,
   Input,
-  Alert,
 } from "antd";
 import {
   ArrowLeftOutlined,
@@ -27,16 +23,20 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
-import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
-import { formatVnd, formatDateTime, generateUUID } from "../../utils/format";
+import { generateUUID } from "../../utils/format";
 import { ApiClientError } from "@halora/api-client";
-import type { InvoiceItem } from "@halora/api-client";
+import { InvoiceReceipt } from "./InvoiceReceipt";
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 
 export const InvoiceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  return <InvoiceDetailContent id={id} onDeleted={() => navigate("/invoices")} />;
+};
+
+export const InvoiceDetailContent: React.FC<{ id?: string; inPopup?: boolean; onDeleted: () => void }> = ({ id, inPopup = false, onDeleted }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -68,7 +68,7 @@ export const InvoiceDetailPage: React.FC = () => {
     onSuccess: () => {
       message.success("Cập nhật ghi chú hóa đơn thành công!");
       setEditModalOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["admin", "invoices", id] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -89,7 +89,7 @@ export const InvoiceDetailPage: React.FC = () => {
       apiClient.invoices.refreshItems(id!, { version: invoice!.version }),
     onSuccess: () => {
       message.success("Đã đồng bộ lại danh sách mặt hàng từ đơn hàng hoàn tất!");
-      queryClient.invalidateQueries({ queryKey: ["admin", "invoices", id] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) message.error(err.message);
@@ -108,7 +108,7 @@ export const InvoiceDetailPage: React.FC = () => {
       message.success("Ghi nhận phát hành hóa đơn thành công! (Không tác động kho)");
       setPostModalOpen(false);
       setIdempotencyKey(generateUUID());
-      queryClient.invalidateQueries({ queryKey: ["admin", "invoices", id] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -130,7 +130,8 @@ export const InvoiceDetailPage: React.FC = () => {
     mutationFn: () => apiClient.invoices.deleteAdmin(id!),
     onSuccess: () => {
       message.success("Đã xóa bản nháp hóa đơn!");
-      navigate("/invoices");
+      void queryClient.invalidateQueries({ queryKey: ["admin", "invoices"] });
+      onDeleted();
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) message.error(err.message || "Không thể xóa chứng từ.");
@@ -162,63 +163,26 @@ export const InvoiceDetailPage: React.FC = () => {
     }
   };
 
-  const columns = [
-    {
-      title: "SKU",
-      dataIndex: "sku",
-      key: "sku",
-      render: (sku: string) => <code>{sku}</code>,
-    },
-    {
-      title: "Tên mặt hàng",
-      dataIndex: "productName",
-      key: "productName",
-      render: (name: string, r: InvoiceItem) => (
-        <div>
-          <Text strong>{name}</Text>
-          <div style={{ fontSize: 12, color: "#8c8c8c" }}>{r.variantName}</div>
-        </div>
-      ),
-    },
-    {
-      title: "Số lượng",
-      dataIndex: "quantity",
-      key: "quantity",
-      render: (q: number) => <Text strong>{q}</Text>,
-    },
-    {
-      title: "Đơn giá gốc đã chốt",
-      dataIndex: "unitPrice",
-      key: "unitPrice",
-      render: (p: string) => formatVnd(p),
-    },
-    {
-      title: "Thành tiền",
-      dataIndex: "lineTotal",
-      key: "lineTotal",
-      render: (t: string) => <Text strong style={{ color: "#c05c74" }}>{formatVnd(t)}</Text>,
-    },
-  ];
 
   return (
     <div>
       <div style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {!inPopup && <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/invoices")}>
             Danh sách hóa đơn
           </Button>
           <Title level={4} style={{ margin: 0 }}>
             Hóa đơn: {invoice?.invoiceCode || "Đang tải..."}
           </Title>
-        </div>
+        </div>}
 
-        <Space wrap>
+        <Space wrap className="invoice-detail-actions">
           <Button icon={<ReloadOutlined />} onClick={() => refetch()}>
             Làm mới
           </Button>
 
           <PermissionGuard permission="invoices.export">
-            <Button icon={<FilePdfOutlined />} loading={exportingPdf} onClick={handleExportPdf}>
+            <Button icon={<FilePdfOutlined />} loading={exportingPdf} disabled={!invoice || isError} onClick={handleExportPdf}>
               Xuất PDF
             </Button>
           </PermissionGuard>
@@ -278,56 +242,8 @@ export const InvoiceDetailPage: React.FC = () => {
       </div>
 
       <ApiStateWrapper isLoading={isLoading} isError={isError} error={error} onRetry={() => refetch()}>
-        {invoice && (
-          <>
-            <Alert
-              message="Nguyên tắc tính tiền hóa đơn"
-              description="Tổng tiền hóa đơn được tính bằng tổng (số lượng × đơn giá gốc đã chốt của từng dòng hàng). Chiết khấu cấp đơn, voucher và phí giao hàng được quản lý độc lập tại đơn hàng liên kết. Lập hóa đơn không làm thay đổi tồn kho."
-              type="info"
-              showIcon
-              style={{ marginBottom: 20 }}
-            />
+        {invoice && <InvoiceReceipt invoice={invoice} />}
 
-            <Card bordered={false} style={{ marginBottom: 24, background: "#fafafa" }}>
-              <Descriptions title="Chi tiết hóa đơn" bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-                <Descriptions.Item label="Mã hóa đơn">
-                  <code>{invoice.invoiceCode}</code>
-                </Descriptions.Item>
-                <Descriptions.Item label="Đơn hàng liên kết">
-                  <a onClick={() => navigate(`/orders/${invoice.orderId}`)}>
-                    <code>{invoice.orderCode}</code>
-                  </a>
-                </Descriptions.Item>
-                <Descriptions.Item label="Trạng thái">
-                  <StatusBadge type="document" status={invoice.status} />
-                </Descriptions.Item>
-                <Descriptions.Item label="Tổng tiền hàng hóa đơn">
-                  <Text strong style={{ fontSize: 16, color: "#c05c74" }}>
-                    {formatVnd(invoice.totalAmount)}
-                  </Text>
-                </Descriptions.Item>
-                <Descriptions.Item label="Người lập hóa đơn">
-                  {invoice.employeeName}
-                </Descriptions.Item>
-                <Descriptions.Item label="Ngày phát hành">
-                  {formatDateTime(invoice.issuedAt)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Ghi chú hóa đơn" span={3}>
-                  {invoice.note || "—"}
-                </Descriptions.Item>
-              </Descriptions>
-            </Card>
-
-            <Card title={`Dòng hàng hóa đơn (${invoice.items?.length || 0})`} bordered={false}>
-              <Table
-                dataSource={invoice.items || []}
-                columns={columns}
-                rowKey="id"
-                pagination={false}
-              />
-            </Card>
-          </>
-        )}
       </ApiStateWrapper>
 
       {/* Modal Edit Note */}

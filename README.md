@@ -250,7 +250,7 @@ API có cập nhật đơn chờ của khách; giao diện sửa đơn chờ tr�
 | Mã | Yêu cầu bắt buộc |
 |---|---|
 | FR-28 | Hóa đơn chỉ được lập từ đơn COMPLETED, lưu snapshot dòng hàng theo đơn giá gốc đã chốt và tính tổng tiền hàng. |
-| FR-29 | Người có quyền được xem, tìm, sửa, xóa, làm mới dòng hóa đơn nháp và ghi nhận hóa đơn; hóa đơn đã ghi nhận không sửa/xóa trực tiếp và không tác động kho. |
+| FR-29 | Người có quyền được xem, tìm, sửa, xóa, làm mới dòng hóa đơn nháp và ghi nhận hóa đơn. Bấm bất kỳ ô nào trên hàng danh sách mở popup chi tiết dạng phiếu bán hàng; hóa đơn đã ghi nhận không sửa/xóa trực tiếp và không tác động kho. |
 | FR-30 | Hệ thống phải xuất PDF hóa đơn có tiếng Việt và mã chứng từ; thể hiện giảm giá, phí giao hàng và số phải trả được theo dõi tại đơn hàng. |
 
 ### 5.9. Nhân viên
