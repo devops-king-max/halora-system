@@ -1,8 +1,24 @@
 # Thiết kế database Halora
 
-PostgreSQL 18, một kho, tồn theo biến thể/SKU. Cấu trúc chính thức chỉ nằm trong `database/schema.sql`, dùng để cài trên database trống. Không chứa dữ liệu kinh doanh hoặc mật khẩu mặc định.
+PostgreSQL 18, một kho, tồn theo biến thể/SKU. Theo yêu cầu trực tiếp ngày 22/10/2026, `database/schema.sql` hiện chứa cả cấu trúc và dữ liệu thực tế đã nhập qua web, dùng để phục hồi vào database trống. Đây là bản chụp dữ liệu hiện tại, không phải bộ seed giả hay mật khẩu mặc định.
+
+## Đồng bộ cấu trúc và dữ liệu từ database đang dùng — 22/10/2026
+
+Đã xuất lại `database/schema.sql` từ database `halora` trên service Docker Compose `db` (PostgreSQL 18.6), là database mà API đang kết nối. Bản build chỉ mở database trong mạng Compose; kết nối host `127.0.0.1:5433` không truy cập được trong lượt này nên không dùng PostgreSQL Windows làm nguồn thay thế.
+
+Bản xuất gồm 45 bảng, 19 view và 74 khóa ngoại, cùng domain, hàm, trigger, chỉ mục, cấu hình hệ thống và dữ liệu thực tế. Sau khi người dùng làm rõ yêu cầu, bản chỉ có cấu trúc ở bước trước đã được thay bằng bản chụp đầy đủ: 340 bản ghi trên 41 bảng được đối chiếu, gồm 3 tài khoản, 3 sản phẩm, 3 SKU, 1 đơn hàng và 10 bản ghi media. Mã, UUID, giá trị tài chính, lịch sử, thông tin đã chốt và giá trị hiện tại của 17 bộ đếm được giữ nguyên. Mật khẩu tài khoản vẫn ở dạng hash như database nguồn, không chuyển thành mật khẩu rõ hoặc mật khẩu mặc định.
+
+Không xuất dữ liệu các bảng phiên đăng nhập, token đặt lại mật khẩu và cache phản hồi idempotency; cấu trúc các bảng này vẫn có đầy đủ. Baseline được ghi thành một dòng `schema.sql` để bộ cài nhận bản import và ghi checksum của chính file này. SQL không chứa tệp ảnh nhị phân: khi phục hồi ở môi trường khác cần sao chép volume uploads tương ứng để các bản ghi media hiển thị đúng ảnh.
+
+Đã import toàn bộ SQL trong transaction vào database tên ngẫu nhiên riêng trên PostgreSQL Docker; đối chiếu cột, ràng buộc, chỉ mục, view, trigger, hàm và toàn bộ từng dòng dữ liệu của 41 bảng với nguồn. Ba bảng tạm nêu trên rỗng đúng chủ đích; baseline có một dòng; bộ cài nhận import trực tiếp và chạy lặp không áp lại schema hoặc nạp lại dữ liệu. Database thử đã được xóa sau kiểm tra. Các kiểm thử chuẩn giả định SQL không có dữ liệu nghiệp vụ không được chạy để đánh giá bản chụp này; phép kiểm tra phục hồi dùng dữ liệu nguồn thực tế.
+
+Lượt này chỉ xuất file, không thay đổi dữ liệu hoặc baseline của database nguồn, không khởi tạo lại và không rebuild/restart container. Checksum của file xuất mới khác baseline đang lưu ở nguồn; vì vậy không chạy lại `db:init` với file mới trên database nguồn đang có dữ liệu. Việc chấp nhận baseline mới cho database đang dùng cần quy trình chuyển đổi được cho phép riêng; không tự sửa marker hoặc áp lại SQL trong bước xuất. Trạng thái thực tế sau kiểm tra: `db`, `api`, `admin`, `storefront`, `mailpit` đang chạy và healthy; `migrate` đã thoát mã 0. Không chạy build/test giao diện vì không sửa mã ứng dụng.
 
 ## ERD đầy đủ
+
+File [halora-erd.drawio](halora-erd.drawio) là sơ đồ chỉnh sửa được trong draw.io, gồm toàn bộ 45 bảng, 420 cột và 74 khóa ngoại trên duy nhất tab `Database Halora tổng hợp` (ID `ERD_Tong_hop`). Bản này cập nhật trực tiếp vào [file CNPM trên Drive](https://drive.google.com/file/d/1CTKmdieD_Q1rYLZncGedjayG95QKO-NO/view), giữ nguyên file và tab có sẵn. Mỗi bảng thể hiện tên SQL, nhãn tiếng Việt, kiểu cột, PK/FK/unique một cột và nullability; bảng tra bên dưới ghi đủ cột của 74 FK, kể cả khóa ghép. Tooltip giữ định nghĩa cột và các unique constraint. Không biểu diễn view hay tham chiếu đa hình thành bảng/khóa ngoại vật lý.
+
+Kiểm chứng bản draw.io ngày 22/10/2026: đối chiếu danh sách/cột/thứ tự cột và 74 ánh xạ FK với `database/schema.sql` và Mermaid; parse XML xác nhận đúng một tab với ID/tên cũ, 45 bảng, 420 hàng cột và 74 đường quan hệ; kiểm tra không có bảng chồng lên nhau và xem bản render bố cục/cận cảnh. Đã tải lại file sau khi cập nhật Drive, xác nhận nội dung khớp từng byte với bản cục bộ và giữ đúng file ID/tab ID/tên tab. `git diff --check` đạt. Đây là kiểm chứng artifact từ source, chưa mở bằng ứng dụng draw.io. Không khởi tạo hoặc sửa database. Docker daemon không truy cập được qua `dockerDesktopLinuxEngine` khi kiểm tra `docker compose ps --format json`; không xác nhận container đang chạy. Không chạy build/test ứng dụng vì chỉ thay tài liệu/sơ đồ.
 
 File [halora-erd.mmd](halora-erd.mmd) chứa một khối `erDiagram` thuần, có thể sao chép toàn bộ vào Mermaid. Bao gồm 45 bảng, 420 cột và 74 khóa ngoại vật lý, kể cả khóa ghép và bảng hỗ trợ; không đưa 19 view API vào ERD vì chúng là dữ liệu suy ra.
 
@@ -104,7 +120,7 @@ Quy tắc này cũng áp dụng cho mô tả loại sản phẩm/thương hiệu
 
 ## Migration và vận hành
 
-Cài mới bằng `pnpm db:init` hoặc import trực tiếp file SQL duy nhất. `pgmigrations` giữ một baseline schema.sql và SHA-256, chạy lại cùng nguồn không áp lại DDL. Chỉ tạo roles/permissions hệ thống; tài khoản quản trị được tạo bằng lệnh bootstrap riêng.
+Cài vào database trống bằng `pnpm db:init` hoặc import trực tiếp file SQL duy nhất. `pgmigrations` giữ một baseline schema.sql và SHA-256, chạy lại cùng nguồn không áp lại DDL. Bản SQL hiện tại phục hồi cả dữ liệu thực tế và tài khoản đã có theo yêu cầu ngày 22/10/2026; không chạy bootstrap để ghi đè tài khoản đã phục hồi. Lệnh `pnpm db:export-schema` thông thường vẫn chỉ xuất cấu trúc/cấu hình, nên sẽ thay thế bản dữ liệu này nếu được chạy lại.
 
 Database đang dùng không được tự áp lại schema hoặc reset khi nguồn thay đổi; bộ khởi tạo dừng và yêu cầu quy trình chuyển đổi riêng. `db:verify-schema` tạo hai database thử riêng, đối chiếu bảng/view/sequence/ràng buộc và kiểm tra không áp lại schema sau import. Chi tiết chạy, backup và restore có trong README.
 

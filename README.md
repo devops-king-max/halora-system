@@ -1,317 +1,483 @@
-# Halora
+# HALORA — Đặc tả yêu cầu phần mềm (SRS)
 
-Các bảng danh sách quản trị sắp xếp tăng dần theo mã hiển thị: mã tài khoản/hồ sơ/loại sản phẩm/thương hiệu/sản phẩm/nhà cung cấp/khuyến mãi/banner, mã đơn hàng/hóa đơn/phiếu nhập/điều chỉnh và SKU trong bảng tồn kho, biến thể, cung ứng. Thứ tự được xử lý tại API trước phân trang, so sánh phần số để SP99 đứng trước SP100. Lịch sử biến động kho giữ thứ tự thời gian; thứ tự banner trên web khách hàng vẫn theo cấu hình hiển thị.
-
-Web quản trị, web khách hàng và API dùng chung cho hệ thống bán mỹ phẩm. Backend triển khai 12 nhóm chức năng theo [OpenAPI](docs/api/openapi.yaml), không tự tạo dữ liệu nghiệp vụ khi khởi động.
-
-| Thành phần | Công nghệ / vị trí |
+| Thông tin | Nội dung |
 |---|---|
-| Web quản trị | React 18, Vite 6, Ant Design 5 — `apps/admin` |
-| Web khách hàng | React 18, Vite 6, React Router, responsive — `apps/storefront` |
-| API | NestJS 11, Node.js 24, TypeScript, SQL tham số hóa — `apps/api` |
-| API client chung | TypeScript ESM — `packages/api-client` |
-| Database | PostgreSQL 18 — duy nhất `database/schema.sql` |
-| Vận hành | Docker Compose, Nginx, Mailpit — `infra/docker` |
+| Tên hệ thống | Halora — Hệ thống quản lý và bán mỹ phẩm |
+| Loại tài liệu | Software Requirements Specification (SRS) |
+| Phiên bản tài liệu | 1.0 |
+| Ngày cập nhật | 21/10/2026 — Asia/Ho_Chi_Minh |
+| Phạm vi | Web quản trị, web khách hàng responsive, backend chung, một kho theo SKU |
+| Căn cứ | Mã nguồn, OpenAPI và quy tắc nghiệp vụ hiện tại trong repository |
+| Trạng thái | Đặc tả phục vụ phát triển, kiểm thử và nghiệm thu; kết quả kiểm chứng được ghi riêng |
 
-Quy ước trong [AGENTS.md](AGENTS.md); ERD và từ điển dữ liệu trong [database.md](docs/architecture/database.md); nghiệp vụ, bảo mật và báo cáo trong [backend.md](docs/architecture/backend.md).
+## Mục lục
 
-Web khách hàng đã triển khai tại `apps/storefront`, dùng lại API và dữ liệu hiện có. Xem [kiến trúc và phạm vi chuyển đổi](docs/architecture/customer-web-migration.md), [mapping màn hình/API](docs/handoff/screen-api-mapping.md) và [kết quả kiểm chứng](docs/handoff/verification.md). Mã nguồn native, script Android/Expo, tham chiếu Docker/CI và dependency mobile đã được gỡ. Workspace dùng pnpm isolated và chỉ còn API, hai web cùng API client.
+1. [Giới thiệu](#1-giới-thiệu)
+2. [Mô tả tổng quan](#2-mô-tả-tổng-quan)
+3. [Kiến trúc và tổ chức mã nguồn](#3-kiến-trúc-và-tổ-chức-mã-nguồn)
+4. [Yêu cầu giao tiếp bên ngoài](#4-yêu-cầu-giao-tiếp-bên-ngoài)
+5. [Yêu cầu chức năng](#5-yêu-cầu-chức-năng)
+6. [Quy tắc nghiệp vụ](#6-quy-tắc-nghiệp-vụ)
+7. [Yêu cầu dữ liệu](#7-yêu-cầu-dữ-liệu)
+8. [Yêu cầu phi chức năng](#8-yêu-cầu-phi-chức-năng)
+9. [Luồng nghiệp vụ và trạng thái](#9-luồng-nghiệp-vụ-và-trạng-thái)
+10. [Tiêu chí nghiệm thu và truy vết](#10-tiêu-chí-nghiệm-thu-và-truy-vết)
+11. [Triển khai và vận hành](#11-triển-khai-và-vận-hành)
+12. [Tham chiếu và quản lý thay đổi](#12-tham-chiếu-và-quản-lý-thay-đổi)
 
-Mỗi tài khoản, gồm quản trị viên, nhân viên và khách hàng, có thể sửa họ tên, email và số điện thoại của chính mình. Web: mở menu tài khoản → **Hồ sơ tài khoản**; web khách hàng: **Tài khoản** → **Thông tin cá nhân**. Lưu thành công cập nhật tên hiển thị; tên đăng nhập, vai trò và trạng thái không thuộc form này. Trang hồ sơ không hiển thị danh sách mã quyền.
+## 1. Giới thiệu
 
-## Cấp tài khoản từ web quản trị
+### 1.1. Mục đích và đối tượng
 
-Quản trị viên vào **Tài khoản → Cấp tài khoản**, chọn **Khách hàng** hoặc **Nhân viên**, nhập tên đăng nhập, email và mật khẩu khởi tạo từ 10 đến 128 ký tự. Form luôn tạo hồ sơ mới cùng tài khoản, không có bước chọn hồ sơ đã tồn tại. Khách hàng nhập thêm họ tên/điện thoại; hệ thống tạo hồ sơ khách, giỏ hàng và vai trò Khách hàng. Nhân viên nhập họ tên, điện thoại và chọn vai trò; không nhập vị trí/chức vụ riêng. Vai trò có thể chọn ngay hoặc gán sau. Nhân viên đăng nhập ở web quản trị, khách hàng ở web khách hàng. Tài khoản/hồ sơ được lưu cùng giao dịch, không thay mật khẩu hoặc cấp chồng lên tài khoản đã có. Mật khẩu không được ghi vào localStorage hay trả lại trong danh sách tài khoản.
+Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, yêu cầu phi chức năng, dữ liệu và quy tắc nghiệp vụ của Halora. Đây là cơ sở thống nhất hành vi hệ thống, xây dựng trường hợp kiểm thử và đối chiếu nghiệm thu cho giảng viên/người đánh giá, chủ cửa hàng, nhóm phát triển, kiểm thử và vận hành.
 
-Nhân viên đang hoạt động cũng được vào **Tài khoản → Cấp tài khoản khách hàng**, kể cả khi chưa được gán vai trò. Nhân viên chỉ cấp được tài khoản khách hàng; cấp tài khoản nhân viên vẫn dành riêng cho ADMIN. Nhân viên không có quyền xem danh sách tài khoản sẽ chỉ thấy màn hình cấp khách hàng; quyền xem tài khoản, đổi trạng thái và gán vai trò giữ theo bộ quyền hiện tại.
+Phần kiến trúc mô tả triển khai đang có để liên hệ yêu cầu với code. Chi tiết request/response lấy từ [OpenAPI](docs/api/openapi.yaml); cấu trúc database chính thức lấy từ [schema.sql](database/schema.sql).
 
-## Giới hạn mua theo ngưỡng cảnh báo kho
+### 1.2. Phạm vi
 
-Số lượng khách có thể mua của mỗi SKU bằng `max(0, tồn kho − ngưỡng cảnh báo)`. Tồn 50 và ngưỡng 10 cho mua tối đa 40; từ 41 đến 50 bị chặn. Khi tồn bằng hoặc thấp hơn ngưỡng, web báo hết hàng. Ngưỡng 0 cho phép mua hết tồn thực tế. Web dùng `availableQuantity` cho giới hạn mua, còn quản trị vẫn hiển thị tồn thực tế. Backend kiểm tra số lượng cộng dồn trong giỏ, báo giá, tạo/sửa đơn và xác nhận đơn. Đơn chờ chưa giữ kho; xác nhận kiểm tra lại trong transaction để tránh bán phần tồn cần giữ khi nhiều đơn cùng xử lý.
+Halora hỗ trợ quản lý cửa hàng mỹ phẩm và mua hàng qua website. Phiên bản hiện tại gồm 12 nhóm chức năng: tài khoản và phân quyền, khách hàng, loại sản phẩm, sản phẩm và biến thể, giỏ hàng, đơn hàng, khuyến mãi, hóa đơn, nhân viên, nhập hàng, nhà cung cấp và báo cáo. Thương hiệu, ảnh, banner, tồn kho, thu tiền và hoàn tiền hỗ trợ các nhóm này.
 
-## Đơn giá phiếu nhập hàng
+Hệ thống quản lý một kho theo biến thể/SKU. Thanh toán COD hoặc chuyển khoản do nhân viên đối soát; giao hàng cập nhật thủ công. Hóa đơn chỉ lập từ đơn hoàn tất. Web khách hàng responsive là nền tảng nghiệm thu hiện tại.
 
-Phiếu nhập chỉ cần chọn nhà cung cấp, SKU đang cung ứng và số lượng. Giá vốn báo giá hiển thị để đối chiếu, không có ô nhập giá. Backend lấy `quotedCostPrice` từ đúng liên kết nhà cung cấp–SKU khi tạo hoặc lưu sửa bản nháp, lưu `unitCost`/thành tiền/tổng phiếu làm snapshot. Thay đổi báo giá không tự đổi phiếu đã lưu; ghi nhận nhập kho giữ giá trên phiếu. Request mỗi dòng chỉ gửi `variantId` và `quantity`; không nhận `unitCost` từ máy khách.
+Ngoài phạm vi: app native, nhiều kho, cổng thanh toán tự động, tích hợp hãng vận chuyển, hóa đơn điện tử kết nối cơ quan thuế, PWA/offline, thông báo đẩy và render sản phẩm phía server phục vụ SEO.
 
-## Nhập giá sản phẩm
+### 1.3. Thuật ngữ và quy ước
 
-Tại **Sản phẩm → Thêm sản phẩm mới**, mặc định chọn **Không có biến thể**: nhập giá bán ngay trong form, giá vốn tham khảo có thể để trống. Hệ thống tạo sản phẩm và một SKU cùng giao dịch, tồn kho ban đầu bằng 0. Với **Có nhiều biến thể**, nhập giá từng biến thể sau khi tạo. Sản phẩm đã tạo nhưng chưa có SKU có nút **Thiết lập giá bán** trên trang chi tiết; sản phẩm có một SKU có nút **Chỉnh sửa giá bán**. Thay giá không thay đổi tồn kho hoặc giao dịch cũ.
+| Thuật ngữ | Ý nghĩa |
+|---|---|
+| SKU | Mã nghiệp vụ của biến thể; đơn vị quản lý giá và tồn kho |
+| STAFF / CUSTOMER | Hai miền xác thực nhân viên và khách hàng |
+| RBAC | Kiểm soát truy cập theo vai trò với bộ quyền cố định |
+| Snapshot | Bản chụp thông tin giao dịch, được bảo toàn theo quy tắc chứng từ |
+| Quote | Báo giá backend tính; báo giá thanh toán có token và thời hạn |
+| Idempotency-Key | Khóa nhận diện một lần thao tác để gửi lại an toàn, chống ghi nhận lặp |
+| Version | Phiên bản bản ghi dùng phát hiện cập nhật đồng thời |
+| SPA | Ứng dụng web chạy phía trình duyệt, điều hướng trong cùng ứng dụng |
+| RPO / RTO | Mức mất dữ liệu theo thời gian có thể chấp nhận / thời gian mục tiêu để khôi phục dịch vụ |
+| FR / BR / DR / NFR / AC | Yêu cầu chức năng / quy tắc nghiệp vụ / dữ liệu / phi chức năng / tiêu chí nghiệm thu |
 
-Trong **Phiếu nhập hàng**, mỗi dòng chọn một **Biến thể / SKU**. Ô chọn hiện mã SKU và tên biến thể, danh sách xổ xuống ghi tên sản phẩm riêng bên dưới. Ô biến thể, số lượng và giá báo chỉ đọc thẳng hàng trên màn hình rộng; màn hình nhỏ tách dòng để dễ nhập. Muốn nhập nhiều màu/dung tích của cùng sản phẩm thì thêm một dòng cho từng biến thể, nhập số lượng; giá vốn lấy riêng theo liên kết cung ứng của mỗi SKU. Tạo bản nháp chưa tăng tồn; ghi nhận phiếu mới tăng tồn đúng từng SKU.
+Các yêu cầu dùng từ **phải** là bắt buộc trong phạm vi tương ứng. Mã yêu cầu dùng truy vết, độc lập mã nghiệp vụ. Tiêu chí nghiệm thu là kết quả cần đạt, không đồng nghĩa đã kiểm thử thành công trong mọi môi trường.
 
-Chọn nhà cung cấp trước; danh sách SKU chỉ gồm liên kết cung ứng đang hoạt động của nhà cung cấp đó. Nếu chưa có SKU, mở **Liên kết SKU với nhà cung cấp** ngay trong form (tab mới), thêm SKU và giá vốn báo giá, rồi quay lại bấm **Làm mới SKU**. Đổi nhà cung cấp sẽ bỏ lựa chọn SKU cũ và giữ số lượng; giá báo hiển thị theo SKU mới được chọn. API báo lỗi ở dòng hàng cụ thể nếu liên kết thiếu hoặc đã ngừng, giữ form để sửa; không tự tạo liên kết cung ứng.
+## 2. Mô tả tổng quan
 
-## Khuyến mãi trong quy trình mua hàng
+### 2.1. Bối cảnh và tác nhân
 
-Tại danh sách Khuyến mãi, nút **Chỉnh sửa** mở thông tin chương trình và các trường cấu hình giảm giá trực tiếp trong một form, lưu bằng **Lưu thay đổi**. Không còn bảng ưu đãi, nút Thêm ưu đãi hoặc thao tác lưu ưu đãi riêng. Khi chọn Theo sản phẩm, ô **Sản phẩm áp dụng** và biến thể nằm ngay dưới loại/tên chương trình, trước mô tả và thời gian. Admin tạo chương trình PRODUCT/ORDER/VOUCHER và cấu hình ưu đãi ngay trong form theo loại; hỗ trợ giảm phần trăm hoặc tiền cố định, trần giảm, ngưỡng và giới hạn lượt. Voucher một mã dùng bốn nhóm: thông tin chương trình, thiết lập giảm, giới hạn sử dụng, thời gian/trạng thái. Chỉ có một ô **Giá trị giảm** theo % hoặc VNĐ; trần giảm chỉ xuất hiện với %. Mã bắt buộc trước khi lưu, tự đặt như BEAUTY01, SALE10, WELCOME (1–255 ký tự, chuẩn hóa hoa, kiểm tra trùng), hoặc bấm **Tạo mã tự động** để cấp VC01…. Không còn mô tả, tổng lượt chương trình hay trạng thái voucher riêng trong form này. Chương trình và mã được lưu nguyên tử; chi tiết tương thích dữ liệu cũ tại [voucher-program-form.md](docs/handoff/voucher-program-form.md). Giá trên danh sách/chi tiết sản phẩm, giỏ hàng và checkout do backend tính. Giỏ hàng hỗ trợ áp dụng/xóa/đổi voucher và hiển thị đủ sáu khoản tiền. Thứ tự: ưu đãi sản phẩm tốt nhất mỗi dòng → ưu đãi hóa đơn tốt nhất → một voucher → phí giao hàng.
+Web quản trị phục vụ nhân viên; web khách hàng phục vụ tra cứu, mua hàng và quản lý thông tin cá nhân. Hai web dùng chung API và PostgreSQL. Backend quyết định quyền/sở hữu, giá, ưu đãi, phí giao hàng, trạng thái chứng từ, thu/hoàn tiền và tồn kho.
 
-Cấu trúc khuyến mãi và toàn bộ hệ thống nằm trong `database/schema.sql`. Từ 18/10/2026 chỉ giữ file SQL này; các migration/seed cũ đã được gộp hoặc gỡ theo yêu cầu. Cài mới bằng `pnpm db:init`; không nhập đè database đang có dữ liệu. Xem [báo cáo triển khai và API](docs/handoff/promotion-checkout.md).
+| Tác nhân | Trách nhiệm |
+|---|---|
+| Khách truy cập | Xem hàng hóa, tìm kiếm và đăng ký |
+| CUSTOMER — Khách hàng | Quản lý hồ sơ/địa chỉ/giỏ, đặt và theo dõi đơn của mình |
+| ADMIN — Quản trị viên | Quản trị hệ thống, cấp STAFF và gán vai trò |
+| SALES — Bán hàng | Quản lý khách hàng và xử lý đơn theo quyền |
+| WAREHOUSE — Kho | Quản lý hàng hóa, cung ứng, nhập hàng và kho theo quyền |
+| ACCOUNTANT — Kế toán | Đối soát thu/hoàn, hóa đơn và báo cáo theo quyền |
+| Người vận hành | Cấu hình, khởi tạo, bootstrap, backup/restore và giám sát |
+| SMTP | Nhận email khôi phục mật khẩu; Mailpit phục vụ cục bộ |
 
-## Chạy hằng ngày trên máy hiện tại (Windows)
+Bộ quyền chi tiết lấy từ schema.sql; bảng tác nhân không thay việc kiểm tra từng endpoint. Nhân viên có thể có nhiều vai trò. STAFF hoạt động chưa có vai trò vẫn được cấp CUSTOMER theo chính sách hiện tại.
 
-### Chạy web quản trị và backend
+### 2.2. Giả định và phụ thuộc
 
-Mở Docker Desktop, chờ Linux Engine sẵn sàng, rồi mở PowerShell:
+- Thao tác nghiệp vụ cần kết nối API; PostgreSQL/SMTP phải được cấu hình riêng khi chạy trên host.
+- Nhân viên xác minh thu/chuyển/hoàn tiền thực tế trước khi ghi nhận kết quả đối soát.
+- Web khách hàng cần Web Locks trong secure context để điều phối phiên nhiều tab; HTTP phát triển dùng localhost.
+- Dữ liệu nhập qua thao tác có quyền. Theo yêu cầu ngày 22/10/2026, schema.sql hiện kèm dữ liệu thực tế đã nhập trên web để phục hồi vào database trống; không dùng bộ seed giả hoặc mật khẩu mặc định. Tệp ảnh cần volume uploads tương ứng.
 
-```powershell
-cd "C:\Users\anhxu\OneDrive\Desktop\halora-system"
-docker compose up -d --wait
+## 3. Kiến trúc và tổ chức mã nguồn
+
+### 3.1. Phong cách kiến trúc
+
+Halora sử dụng **client–server với ba lớp logic: giao diện, xử lý nghiệp vụ và dữ liệu**. Hai frontend giao tiếp backend bằng REST API. Backend là **monolith phân tầng**, chia service theo nhóm nghiệp vụ. Mã nguồn được tổ chức trong **monorepo bằng pnpm workspace**.
+
+Ba lớp logic không bắt buộc tương ứng ba container. Hai web có thể triển khai riêng; các service backend chạy chung một ứng dụng API và dùng chung database.
+
+```mermaid
+flowchart TB
+    A["Web quản trị — React SPA"] --> C["API client TypeScript dùng chung"]
+    B["Web khách hàng — React SPA"] --> C
+    C -->|"REST /api/v1"| D["ApiController + hợp đồng + xác thực/quyền"]
+    subgraph API["Backend NestJS — một monolith"]
+        D --> E["Service theo nhóm nghiệp vụ"]
+        E --> F["Database — pg và transaction"]
+    end
+    F --> G[("PostgreSQL 18")]
+    E --> H["SMTP — khôi phục mật khẩu"]
+    E --> I["Kho file uploads"]
 ```
 
-Mở [web quản trị](http://localhost:8081) và đăng nhập bằng tài khoản đã tạo. Database chạy trong Docker; không cần mở PostgreSQL trên Windows. Các lần chạy sau không cần cài lại dependency hoặc chạy bootstrap.
+### 3.2. Cấu trúc repository
 
-Khi có sửa code và muốn cập nhật bản Docker, chạy:
-
-```powershell
-docker compose up --build -d --wait
+```text
+halora-system/
+├── apps/
+│   ├── admin/src/          # pages, components, context, utils, router
+│   ├── storefront/src/     # catalog, commerce, account, auth, giao diện
+│   └── api/src/            # controller, core và service nghiệp vụ
+├── packages/api-client/    # API client và kiểu dữ liệu dùng chung
+├── database/schema.sql     # SQL chính thức duy nhất
+├── docs/
+│   ├── api/                # OpenAPI
+│   ├── architecture/       # Kiến trúc, ERD, từ điển dữ liệu
+│   └── handoff/            # Mapping, vận hành, kiểm chứng
+└── infra/                  # Dockerfile, Nginx, script cấu hình
 ```
 
-Sau khi cập nhật giao diện, nhấn **Ctrl + F5** trên trình duyệt. Có thể kiểm tra dịch vụ bằng `docker compose ps -a`; `migrate` kết thúc với mã 0 là bình thường.
+### 3.3. Phân tầng backend
 
-### Chạy web khách hàng
+| Thành phần | Trách nhiệm | Vị trí |
+|---|---|---|
+| Controller | Nhận request, hợp đồng, xác thực/quyền, điều phối transaction/idempotency và response | [api.controller.ts](apps/api/src/api.controller.ts) |
+| Service | Nghiệp vụ, đăng ký handler vào registry và phối hợp nghiệp vụ | Các thư mục `auth`, `catalog`, `commerce`, `inventory`, `reports`, `files` trong `apps/api/src` |
+| Database | SQL tham số hóa, pool, transaction và audit | [core/db.ts](apps/api/src/core/db.ts) |
+| Hạ tầng chung | OpenAPI/validation, registry, cấu hình và chuẩn hóa lỗi | `apps/api/src/core` |
 
-Sau khi Docker Engine sẵn sàng, tại thư mục project:
+Hiện tại một AppModule đăng ký service và một ApiController điều phối endpoint qua registry. Service gọi trực tiếp Database; chưa có Repository riêng. Các nhóm nghiệp vụ là thư mục/service, chưa tách thành NestJS module độc lập. Tên phù hợp là **Controller–Service–Database trong backend monolith phân tầng**.
 
-```powershell
-docker compose up --build -d --wait
+### 3.4. Frontend và API client
+
+Admin chia trang theo chức năng trong `pages`, component trong `components`, xác thực trong `context`, tiện ích trong `utils`. Storefront gom chức năng vào `catalog.tsx`, `commerce.tsx`, `account.tsx`, `auth.tsx` và các file giao diện liên quan. Cả hai dùng React Router điều hướng, TanStack Query tải/cache dữ liệu server.
+
+Web gọi API qua `@halora/api-client`: TypeScript ESM, nhóm phương thức theo tài nguyên, types, refresh và Idempotency-Key. OpenAPI là hợp đồng tích hợp; types được duy trì đồng bộ với hợp đồng.
+
+### 3.5. Công nghệ và triển khai
+
+| Thành phần | Công nghệ |
+|---|---|
+| Workspace | TypeScript, pnpm 11.25.0, lockfile quản lý trong Git |
+| Admin | React 18, Vite 6, Ant Design 5, React Router 6, TanStack Query; có React Hook Form/Zod |
+| Storefront | React 18, Vite 6, React Router, TanStack Query, React Hook Form/Zod, CSS responsive |
+| API | NestJS 11, Node.js 24, Express, pg, SQL trực tiếp |
+| Database/hợp đồng | PostgreSQL 18, OpenAPI 3.0.3 |
+| Vận hành | Docker Compose, Nginx, volume PostgreSQL/uploads, Mailpit |
+
+Nginx phục vụ SPA và proxy API/media. Compose gồm db, migrate, api, admin, storefront, mailpit. Service migrate khởi tạo schema một lần, giữ tên để tương thích cấu hình. Chi tiết tại [kiến trúc hệ thống](docs/architecture/system.md).
+
+## 4. Yêu cầu giao tiếp bên ngoài
+
+### 4.1. Giao diện người dùng
+
+| Mã | Yêu cầu |
+|---|---|
+| UI-01 | Nội dung, trạng thái, validation và thông báo tiếng Việt; dùng **loại sản phẩm**. |
+| UI-02 | Tiền VND, giờ Asia/Ho_Chi_Minh, code/SKU nhận diện đối tượng. |
+| UI-03 | Phân biệt loading, lỗi/thử lại, rỗng thành công và có dữ liệu; chỉ báo thành công sau API thành công. |
+| UI-04 | Responsive điện thoại/tablet/desktop; nhãn form, bàn phím và focus rõ ràng. |
+| UI-05 | Hiển thị lỗi trường API, xử lý validation/version và giữ nội dung cần sửa khi phù hợp. |
+
+### 4.2. API và tích hợp ngoài
+
+| Nội dung | Quy định |
+|---|---|
+| Đường dẫn | Prefix /api/v1; /admin cho STAFF, /me cho CUSTOMER, /auth cho xác thực/hồ sơ; tài nguyên công khai theo OpenAPI |
+| Dữ liệu | JSON camelCase; ID UUID string; tiền chuỗi số nguyên VND; lượng nguyên; enum chữ hoa; ngày giờ ISO 8601 |
+| Phiên | Bearer access token, refresh cookie HttpOnly riêng STAFF/CUSTOMER |
+| Kết quả | Envelope theo hợp đồng; danh sách data/meta; xóa có thể trả 204; xuất file nhị phân |
+| Lỗi | Mã nghiệp vụ, thông báo, requestId, fieldErrors khi có; phân biệt validation, xác thực, quyền, xung đột, server/mạng |
+| Đồng thời | version và Idempotency-Key theo hợp đồng thao tác |
+| Tham chiếu | [OpenAPI](docs/api/openapi.yaml), Swagger /api/docs, [mapping](docs/handoff/screen-api-mapping.md) |
+
+Backend đối chiếu đủ handler khi khởi động. Component không tự gọi HTTP ngoài API client hoặc truy cập PostgreSQL. SMTP phục vụ reset mật khẩu. Ảnh upload qua /admin/media, lưu uploads và gắn bằng media ID, không tự nhập URL ngoài. Xuất PDF hóa đơn/phiếu nhập; PDF/XLSX báo cáo.
+
+## 5. Yêu cầu chức năng
+
+### 5.1. Tài khoản và phân quyền
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-01 | Hệ thống phải cho khách hàng đăng ký, đăng nhập, đăng xuất và khôi phục phiên CUSTOMER; cung cấp luồng đăng nhập STAFF riêng cho nhân viên. |
+| FR-02 | Người dùng được khôi phục mật khẩu qua email, đổi mật khẩu và cập nhật họ tên, email, điện thoại của chính mình. Form hồ sơ không cho sửa tên đăng nhập, vai trò hoặc trạng thái tài khoản. |
+| FR-03 | STAFF đang hoạt động được cấp tài khoản CUSTOMER; chỉ ADMIN được cấp STAFF. Form tạo hồ sơ mới cùng tài khoản trong một transaction; mật khẩu khởi tạo dài 10–128 ký tự. |
+| FR-04 | Hệ thống phải hỗ trợ xem, đổi trạng thái tài khoản theo quyền. Chỉ ADMIN gán vai trò với version tài khoản; thay đổi quyền phải thu hồi phiên và bảo vệ ADMIN hoạt động cuối cùng. |
+
+### 5.2. Khách hàng
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-05 | Nhân viên có quyền được tra cứu, lọc và xem hồ sơ khách hàng cùng lịch sử đơn hàng. |
+| FR-06 | CUSTOMER được quản lý địa chỉ và chọn địa chỉ mặc định của mình; backend phải từ chối truy cập dữ liệu của người khác. |
+| FR-07 | Hồ sơ lưu thành công phải cập nhật tên hiển thị; thay đổi hồ sơ hoặc địa chỉ không được làm đổi snapshot giao dịch cũ. |
+
+### 5.3. Loại sản phẩm
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-08 | Nhân viên có quyền được thêm, xem, sửa, tìm kiếm, phân trang và quản lý trạng thái loại sản phẩm. |
+| FR-09 | Khách được xem loại sản phẩm công khai. Hệ thống phải chặn xóa khi ràng buộc tham chiếu không cho phép và hỗ trợ ngừng hoạt động theo quy trình. |
+
+### 5.4. Sản phẩm, biến thể, thương hiệu và ảnh
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-10 | Nhân viên có quyền được quản lý thương hiệu, sản phẩm, nội dung mô tả, trạng thái, sản phẩm nổi bật và biến thể/SKU. |
+| FR-11 | Chọn “Không có biến thể” phải tạo sản phẩm cùng một SKU có giá bán đã nhập và tồn ban đầu bằng 0. Với sản phẩm nhiều biến thể, người dùng thiết lập từng SKU sau khi tạo sản phẩm. |
+| FR-12 | Ảnh sản phẩm, thương hiệu phải được upload và gán bằng media ID, version. Ảnh đại diện đồng bộ trên danh sách, chi tiết, giỏ và báo giá, không đổi snapshot giao dịch cũ. |
+| FR-13 | Khách được tìm kiếm, lọc, sắp xếp, phân trang và xem chi tiết sản phẩm/SKU, giá do backend tính và lượng có thể mua. |
+| FR-14 | Hệ thống phải hỗ trợ quản lý banner theo quyền, hiển thị theo cấu hình và chỉ dùng ảnh thật. |
+
+### 5.5. Giỏ hàng
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-15 | CUSTOMER được thêm SKU, sửa số lượng, xóa dòng và chọn mặt hàng để mua; giỏ phải lưu tại backend theo chủ sở hữu. |
+| FR-16 | Backend phải kiểm tra lượng cộng dồn và lượng có thể mua của SKU; cập nhật giỏ không giữ hoặc trừ kho. |
+| FR-17 | Khách được áp dụng, đổi, xóa voucher và lấy báo giá cho dòng đã chọn. Báo giá giỏ phải hiển thị đủ các khoản tiền và không giữ lượt voucher. |
+
+### 5.6. Đơn hàng, giao hàng, thu và hoàn tiền
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-18 | Khách lấy báo giá theo mặt hàng, địa chỉ, phương thức thanh toán và voucher; đặt đơn với quoteToken còn hạn, khớp đầu vào và Idempotency-Key. |
+| FR-19 | Khách được xem đơn, thông tin thu/hoàn tiền và lịch sử trạng thái thuộc sở hữu; được hủy đơn chờ xác nhận. |
+| FR-20 | Nhân viên có quyền được tra cứu, sửa đơn chờ, xác nhận, giao hàng, hoàn tất hoặc hủy theo trạng thái; phải lưu lịch sử người thực hiện và thời điểm. |
+| FR-21 | Xác nhận đơn phải kiểm tra tồn và xuất kho trong transaction; hủy đơn đã xác nhận hợp lệ phải hoàn kho đúng một lần. |
+| FR-22 | Hệ thống hỗ trợ COD, chuyển khoản và nhân viên đối soát thu/hoàn tiền; không được thu vượt số còn phải trả hoặc hoàn vượt khoản đã thu. |
+| FR-23 | Chỉ cho hoàn tất đơn đang giao đã thu đủ tiền. Hủy đơn có tiền thu thành công phải tạo nghĩa vụ hoàn để người có quyền xử lý. |
+
+API có cập nhật đơn chờ của khách; giao diện sửa đơn chờ trên storefront chưa thuộc phạm vi nghiệm thu hiện tại. Web khách cung cấp đặt, xem và hủy đơn chờ.
+
+### 5.7. Khuyến mãi và voucher
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-24 | Mỗi chương trình phải có đúng một loại PRODUCT, ORDER hoặc VOUCHER; hỗ trợ giảm phần trăm hoặc tiền cố định, điều kiện, thời gian, trạng thái, trần giảm và giới hạn lượt. |
+| FR-25 | Voucher một mã phải lưu chương trình và mã nguyên tử trong một form. Mã tự đặt phải trim, chuẩn hóa hoa, dài 1–255 ký tự, unique không phân biệt hoa/thường; có lựa chọn cấp tự động. |
+| FR-26 | Backend phải chọn ưu đãi sản phẩm tốt nhất mỗi dòng, một ưu đãi hóa đơn tốt nhất và tối đa một voucher; quản lý HELD/USED/RELEASED, chống vượt lượt khi đồng thời. |
+| FR-27 | Hệ thống phải chặn đổi loại hoặc xóa cấu hình khi bị ràng buộc hay từng dùng; giữ lịch sử sử dụng và snapshot khi sửa cấu hình cho đơn mới. |
+
+### 5.8. Hóa đơn
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-28 | Hóa đơn chỉ được lập từ đơn COMPLETED, lưu snapshot dòng hàng theo đơn giá gốc đã chốt và tính tổng tiền hàng. |
+| FR-29 | Người có quyền được xem, tìm, sửa, xóa, làm mới dòng hóa đơn nháp và ghi nhận hóa đơn; hóa đơn đã ghi nhận không sửa/xóa trực tiếp và không tác động kho. |
+| FR-30 | Hệ thống phải xuất PDF hóa đơn có tiếng Việt và mã chứng từ; thể hiện giảm giá, phí giao hàng và số phải trả được theo dõi tại đơn hàng. |
+
+### 5.9. Nhân viên
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-31 | Người có quyền được tra cứu, xem, cập nhật hồ sơ và trạng thái nhân viên; phân quyền thông qua vai trò tài khoản. |
+| FR-32 | Form cấp STAFF phải nhập hồ sơ mới và cho chọn vai trò ngay hoặc gán sau; không dùng trường chức vụ tự do để quyết định quyền. |
+
+### 5.10. Nhập hàng và kho
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-33 | Phiếu nhập nháp cho chọn nhà cung cấp, SKU đang cung ứng và số lượng; backend lấy giá báo đúng liên kết và lưu snapshot đơn giá, tổng tiền. |
+| FR-34 | Chỉ ghi nhận phiếu mới cộng kho, giữ giá đã lưu trên phiếu và không cộng lần hai khi gửi lại yêu cầu. |
+| FR-35 | Người có quyền được xem tồn thực tế, cảnh báo, lịch sử và lập/ghi nhận điều chỉnh có chứng từ; không chỉnh tồn qua form sản phẩm/SKU. |
+| FR-36 | Hệ thống phải xuất PDF phiếu nhập; chứng từ đã ghi nhận không được sửa/xóa trực tiếp. |
+
+### 5.11. Nhà cung cấp
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-37 | Người có quyền được thêm, xem, sửa, tìm kiếm, phân trang và quản lý trạng thái nhà cung cấp. |
+| FR-38 | Hệ thống phải quản lý liên kết SKU, giá báo và trạng thái cung ứng; phiếu nhập chỉ chọn liên kết đang hoạt động của nhà cung cấp đã chọn. |
+
+### 5.12. Báo cáo
+
+| Mã | Yêu cầu bắt buộc |
+|---|---|
+| FR-39 | Cung cấp dashboard và báo cáo bán hàng, thanh toán, nhập hàng, tồn kho, khuyến mãi, hoạt động theo quyền; hỗ trợ lọc và so sánh kỳ theo hợp đồng. |
+| FR-40 | Báo cáo phải tách giá trị hóa đơn gốc, số phải trả của đơn hoàn tất, tiền thực thu, tiền hoàn và nghĩa vụ hoàn; truy về chứng từ nguồn khi có tham chiếu. |
+| FR-41 | Người có quyền được xuất PDF/XLSX cùng bộ lọc và dữ liệu thật; hệ thống phải từ chối bản xuất vượt 10.000 dòng và yêu cầu thu hẹp điều kiện. |
+
+## 6. Quy tắc nghiệp vụ
+
+| Mã | Quy tắc |
+|---|---|
+| BR-01 | Một kho theo SKU. availableQuantity = max(0, stockQuantity - lowStockThreshold); ngưỡng 0 cho mua hết tồn. |
+| BR-02 | Giỏ/quote/đơn chờ không giữ kho; xác nhận kiểm tra lại lượng mua và xuất trong transaction. |
+| BR-03 | Khách hủy PENDING_CONFIRMATION; nhân viên có quyền hủy PENDING_CONFIRMATION/CONFIRMED; hoàn kho đúng một lần nếu đã xuất. |
+| BR-04 | Phiếu nhập/điều chỉnh nháp chưa đổi kho; số dư/bút toán cập nhật cùng transaction lúc ghi nhận. |
+| BR-05 | Dòng nhập gửi variantId/quantity, không nhận unitCost từ client; lưu nháp lấy giá báo hiện hành, ghi nhận giữ snapshot. |
+| BR-06 | Không sửa/xóa trực tiếp chứng từ ghi nhận; dữ liệu tham chiếu dùng ngừng hoạt động/hủy/điều chỉnh theo quy trình hỗ trợ. |
+| BR-07 | Hóa đơn từ đơn hoàn tất, không đổi kho, tổng theo giá gốc; giảm giá/phí/tổng phải trả ở đơn. |
+| BR-08 | Mỗi chương trình một loại; đổi khi chưa điều kiện/chưa từng dùng/chưa kết thúc; backend/FK chặn sai loại. |
+| BR-09 | Sản phẩm tốt nhất từng dòng → một ưu đãi hóa đơn tốt nhất → tối đa một voucher → phí giao hàng; không giảm phí. |
+| BR-10 | Voucher HELD khi đặt, USED khi xác nhận, RELEASED khi hủy hợp lệ; khóa/idempotency chống vượt/lặp lượt. |
+| BR-11 | promotion_usage giữ cấu hình từng dùng kể cả đơn chờ sửa bỏ ưu đãi; sửa cấu hình không đổi snapshot chốt. |
+| BR-12 | totalAmount = subtotalAmount - productDiscountAmount - orderDiscountAmount - voucherDiscountAmount + shippingFee; trần/giới hạn 0 khác null. |
+| BR-13 | Không thu vượt còn phải trả, hoàn vượt đã thu hoặc ghi nhận lặp; hoàn tất chỉ khi đang giao/thu đủ. |
+| BR-14 | Snapshot tên hàng/biến thể/giá/ưu đãi/địa chỉ/người liên quan giữ lịch sử khi đổi dữ liệu gốc. |
+| BR-15 | Quyền cố định trong schema; ADMIN gán vai trò; CUSTOMER không thành STAFF; đổi quyền thu hồi phiên, giữ ADMIN cuối. |
+| BR-16 | Bảng quản trị sắp mã/SKU tại API trước phân trang, so số để SP99 trước SP100; lịch sử kho theo thời gian, banner theo cấu hình. |
+| BR-17 | Lỗi API báo lỗi/thử lại; không thay bằng rỗng, 0, ảnh/biểu đồ giả. |
+| BR-18 | Không tự sinh dữ liệu giả/tài khoản/mật khẩu mặc định. Ngoại lệ được yêu cầu ngày 22/10/2026: schema.sql chứa bản chụp dữ liệu thật và tài khoản hiện có để phục hồi vào database trống; không nạp lại trên database đã có baseline. |
+
+## 7. Yêu cầu dữ liệu
+
+### 7.1. Nhóm dữ liệu
+
+| Nhóm | Dữ liệu |
+|---|---|
+| Bảo mật | Tài khoản, nhân viên/khách, vai trò/quyền, phiên/reset token, audit |
+| Hàng hóa | Loại sản phẩm, thương hiệu, sản phẩm/SKU, media/ảnh/banner |
+| Mua hàng | Địa chỉ, giỏ/dòng, đơn/dòng, ưu đãi snapshot, lịch sử |
+| Khuyến mãi | Chương trình, điều kiện sản phẩm/hóa đơn, voucher/lượt, sổ sử dụng |
+| Kho/cung ứng | Nhà cung cấp/liên kết SKU, số dư/bút toán, phiếu nhập/điều chỉnh |
+| Chứng từ/tiền | Hóa đơn/dòng, thu/hoàn, khóa chống lặp |
+
+Chi tiết tại [database.md](docs/architecture/database.md), [ERD](docs/architecture/halora-erd.mmd), [từ điển dữ liệu](docs/architecture/data-dictionary.md).
+
+### 7.2. Định danh, toàn vẹn và lưu trữ
+
+| Mã | Yêu cầu |
+|---|---|
+| DR-01 | UUID làm khóa nội bộ; mã nghiệp vụ có tiền tố/số tối thiểu hai chữ số, bộ đếm riêng, không cắt sau 99. |
+| DR-02 | Tiền tố TK/NV/KH/LSP/TH/SP/SKU/NCC/KM/VC/DH/PN/HD/DC, điều kiện KMSP/KMHD; mã tự động không DEMO/gạch nối. |
+| DR-03 | Voucher ngoại lệ: BEAUTY01/WELCOME/SALE-10 sau chuẩn hóa; tự động VC01…; mã đã cấp không sửa. |
+| DR-04 | PK/FK/unique/check phù hợp; không CHECK liên bảng tính tổng; tính tiền/số lượng chính xác. |
+| DR-05 | API tiền chuỗi VND/lượng nguyên/ISO 8601; giờ Việt Nam; giữ phân biệt 0/false/null. |
+| DR-06 | schema.sql là SQL chính thức duy nhất; khởi tạo transaction/khóa advisory, SHA-256 tại pgmigrations; từ chối baseline/nguồn khác. |
+| DR-07 | Nghiệp vụ ở PostgreSQL qua backend, không localStorage/AsyncStorage/JSON database; test dùng database ngẫu nhiên riêng, xóa sau test. |
+| DR-08 | Dữ liệu test theo yêu cầu không gắn nhãn “mẫu”/Demo vào nội dung/snapshot; không đổi username/email/mã/số tiền để đổi nhãn. |
+
+Sao lưu database và uploads để phục hồi đồng bộ; secrets/backup ngoài Git. Restore thử database riêng, không ghi đè vận hành. Lịch backup, thời hạn lưu, RPO/RTO và quy trình xóa cần chủ hệ thống chốt trước triển khai thật; repository chưa quy định ngưỡng.
+
+## 8. Yêu cầu phi chức năng
+
+| Mã | Nhóm | Yêu cầu/cách đối chiếu |
+|---|---|---|
+| NFR-01 | Mật khẩu | Mật khẩu phải băm Argon2id, refresh token lưu hash tại server; không lưu hai giá trị này dạng rõ. |
+| NFR-02 | Phiên web | Access token ở bộ nhớ, refresh token trong cookie HttpOnly riêng từng realm. CUSTOMER web dùng COOKIE, không nhận refresh token trong JSON hoặc lưu trong localStorage. |
+| NFR-03 | Vòng đời phiên | Theo triển khai hiện tại, access token có hạn 15 phút, refresh 30 ngày; phải xoay vòng, phát hiện replay và thu hồi phiên khi đổi/đặt lại mật khẩu hoặc thay đổi quyền liên quan. |
+| NFR-04 | Truy cập | Backend phải kiểm tra realm, quyền và sở hữu; gọi API trực tiếp vẫn phải bị kiểm soát. |
+| NFR-05 | HTTP | Triển khai thật dùng HTTPS, cookie Secure, CORS origin tin cậy, kiểm tra Origin/Fetch Metadata cho luồng cookie, header bảo vệ và giới hạn tần suất xác thực/upload. |
+| NFR-06 | SQL | Giá trị truy vấn phải được tham số hóa; tên bảng/cột động từ danh sách cho phép; cập nhật kho và tiền phải nguyên tử. |
+| NFR-07 | Tin cậy | Gửi lại thao tác không tạo đơn, bút toán, thu/hoàn hoặc lượt ưu đãi trùng; version cũ phải bị từ chối thay vì ghi đè âm thầm. |
+| NFR-08 | Lỗi | Phải phân biệt lỗi mạng, hết phiên, thiếu quyền, validation và version; có thử lại/tải mới; rỗng hoặc 0 chỉ từ dữ liệu API thành công. |
+| NFR-09 | Tương thích | Kiểm tra responsive desktop/điện thoại, tải route trực tiếp, refresh và back/forward; Safari hoặc thiết bị thật cần bằng chứng kiểm chứng riêng. |
+| NFR-10 | Giới hạn | Phân trang theo hợp đồng, thông thường tối đa 100 dòng/trang, bản xuất tối đa 10.000 dòng; không tải toàn bộ dữ liệu lớn chỉ để phân trang giao diện. |
+| NFR-11 | Quan sát | Log phải có requestId, route, status, thời gian; cung cấp health/readiness; không ghi mật khẩu, token hoặc cấu hình bí mật. |
+| NFR-12 | Bảo trì | Thay đổi hợp đồng phải đồng bộ client, bên sử dụng và mapping; giữ cấu trúc giao diện Antigravity và thuật ngữ đã thống nhất. |
+| NFR-13 | Kiểm thử | Dùng database PostgreSQL tên ngẫu nhiên riêng; chạy trình duyệt/SMTP khi có môi trường; báo rõ skipped và không xem là đạt. |
+| NFR-14 | Vận hành | Secrets ngoài Git/build context; khởi động không reset database, xóa volume hoặc tự nâng cấp schema đang dùng; bootstrap và chuyển đổi phải là bước riêng. |
+
+Chưa có SLA uptime, ngưỡng độ trễ, số người dùng đồng thời hoặc kiểm thử tải được phê duyệt. Cần chốt cùng cấu hình máy/tập dữ liệu trước nghiệm thu hiệu năng; build/typecheck không chứng minh khả năng chịu tải.
+
+## 9. Luồng nghiệp vụ và trạng thái
+
+### 9.1. Mua hàng
+
+1. Khách xem SKU, đăng nhập, chọn giỏ/địa chỉ/phương thức/voucher.
+2. Backend quote; khách xác nhận, đặt với quoteToken/Idempotency-Key.
+3. Backend lưu đơn chờ/snapshot, giữ lượt voucher trong transaction; chưa trừ kho.
+4. Nhân viên xác nhận: kiểm tra tồn/xuất kho/dùng lượt trong transaction.
+5. Giao hàng/đối soát, thu đủ mới hoàn tất; lập hóa đơn từ đơn hoàn tất.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_CONFIRMATION: Đặt hàng
+    PENDING_CONFIRMATION --> CONFIRMED: Xác nhận / xuất kho
+    PENDING_CONFIRMATION --> CANCELLED: Khách hoặc nhân viên hủy
+    CONFIRMED --> SHIPPING: Giao hàng
+    CONFIRMED --> CANCELLED: Nhân viên hủy / hoàn kho
+    SHIPPING --> COMPLETED: Thu đủ / hoàn tất
+    COMPLETED --> [*]
+    CANCELLED --> [*]
 ```
 
-Mở [web khách hàng](http://localhost:8082). Đăng ký hoặc đăng nhập bằng tài khoản CUSTOMER hiện có. Biểu tượng giỏ hàng trên thanh đầu trang mở giỏ và hiển thị số lượng sau đăng nhập. Web hỗ trợ sản phẩm/SKU, tìm/lọc/phân trang, giỏ hàng và chọn từng mặt hàng, địa chỉ, voucher, báo giá, đặt COD/chuyển khoản, xem/hủy đơn chờ, hồ sơ và mật khẩu. Tài khoản nhân viên đăng nhập ở web quản trị.
+Nhãn giao diện lần lượt: Chờ xác nhận, Đã xác nhận, Đang giao hàng, Hoàn tất, Đã hủy.
 
-Cổng khách hàng được đặt qua `STOREFRONT_PORT` (mặc định 8082). `STOREFRONT_ORIGIN` phải khớp địa chỉ trình duyệt; Compose dùng origin này cho CORS và link reset mật khẩu. Chạy bằng HTTPS khi triển khai thật và đặt `COOKIE_SECURE=true`. Trình duyệt cần Web Locks (Chrome/Edge/Safari hiện đại) để điều phối phiên nhiều tab; HTTP chỉ dùng trên localhost khi phát triển.
+### 9.2. Nhập hàng
 
-Chạy code trên host khi API đã có ở cổng 3000:
+1. Chọn nhà cung cấp/SKU có liên kết hoạt động, nhập lượng.
+2. Backend lấy giá báo hiện hành, lưu DRAFT/snapshot.
+3. Đổi nhà cung cấp phải bỏ SKU cũ/nạp liên kết đúng.
+4. Ghi nhận kiểm tra phiếu, cập nhật tồn/bút toán, chuyển POSTED cùng transaction, giữ giá snapshot.
+5. Gửi lại không cộng kho thêm; POSTED không sửa/xóa trực tiếp.
 
-```powershell
-pnpm --filter @halora/api-client build
-pnpm dev:storefront
-```
+### 9.3. Trạng thái khác và ngoại lệ
 
-Mở [web khách hàng development](http://localhost:5174). Vite proxy API/media; không cần Expo, máy ảo hay adb. Nếu `.env` cũ còn `CUSTOMER_RESET_URL=halora://reset-password`, đổi thành `http://localhost:5174/reset-password` khi chạy API trên host; Compose đã dùng URL web theo `STOREFRONT_ORIGIN`.
+| Đối tượng | Trạng thái |
+|---|---|
+| Tài khoản | ACTIVE, LOCKED, INACTIVE |
+| Thu tiền | PENDING, SUCCEEDED, FAILED, CANCELLED |
+| Hoàn tiền | PENDING, SUCCEEDED, FAILED |
+| Chứng từ — enum chung | DRAFT, POSTED, CANCELLED; thao tác tùy loại và API hỗ trợ |
+| Khuyến mãi | DRAFT, ACTIVE, PAUSED, ENDED |
+| Lượt voucher | HELD, USED, RELEASED |
 
-### Dừng khi dùng xong
+Enum là miền giá trị, không cho chuyển tùy ý; backend kiểm tra quyền/trạng thái/version/điều kiện. Thiếu tồn/hết lượt phải rollback; sai sở hữu/quyền không ghi nghiệp vụ. Quote hết hạn/đổi input phải lấy lại, xác nhận giá mới. Xung đột version phải tải mới.
 
-Nhấn **Ctrl + C** ở cửa sổ chạy Vite để dừng web development. Tại thư mục project, dừng các dịch vụ Docker bằng:
+Timeout chưa rõ kết quả đặt: gửi lại cùng payload/khóa. Reload mất trạng thái phải kiểm tra lịch sử trước đặt lại; marker trình duyệt không chứa payload/token. Hủy đơn có thu sinh nghĩa vụ hoàn; chỉ ghi SUCCEEDED sau đối soát hoàn thực tế.
 
-```powershell
-docker compose stop
-```
+## 10. Tiêu chí nghiệm thu và truy vết
 
-Database và ảnh vẫn được giữ trong Docker volume cho lần chạy tiếp theo. Không dùng `docker compose down --volumes` để dừng hằng ngày.
+### 10.1. Ma trận nghiệm thu
 
-## Cài đặt lần đầu với Docker
+| Mã | Liên quan | Kịch bản/kết quả cần đạt |
+|---|---|---|
+| AC-01 | FR-01–04; BR-15; NFR-01–05 | Login/refresh/logout/đổi mật khẩu/role: không lộ refresh, chặn sai realm/quyền, thu hồi phiên đúng, giữ ADMIN cuối. |
+| AC-02 | FR-05–07, FR-19 | Hai CUSTOMER không truy cập địa chỉ/giỏ/đơn nhau; sửa hồ sơ không đổi snapshot. |
+| AC-03 | FR-08–14; DR-01–05 | CRUD/upload/tìm lọc đúng quyền; SKU mới tồn 0, ảnh thật đồng bộ, mã 99 trước 100. |
+| AC-04 | FR-15–18; BR-01–02 | Tồn 50/ngưỡng 10: 40 hợp lệ, 41 bị chặn tại giỏ/quote/đặt/xác nhận; giỏ/đơn chờ không trừ kho. |
+| AC-05 | FR-18–21; NFR-07 | Cùng khóa/payload chỉ một kết quả, khác payload bị từ chối; tranh SKU cuối không bán vượt. |
+| AC-06 | FR-19–23; BR-03 | Xuất/hoàn kho đúng một lần; khách không hủy xác nhận; chỉ hoàn tất khi đang giao/thu đủ. |
+| AC-07 | FR-24–27; BR-08–12 | Ba loại, %/cố định, tốt nhất, 0/null, mã/trùng/giới hạn; đồng thời không vượt lượt, snapshot giữ nguyên. |
+| AC-08 | FR-22–23; BR-13 | Thu/hoàn lặp không tăng lần hai, không vượt giới hạn; hủy có thu tạo nghĩa vụ hoàn truy vết. |
+| AC-09 | FR-28–30; BR-07 | Hóa đơn từ đơn hoàn tất, tổng gốc/không đổi kho/PDF Việt; POSTED không sửa/xóa. |
+| AC-10 | FR-31–32; FR-03–04 | Chỉ ADMIN cấp STAFF, STAFF hoạt động cấp CUSTOMER; hồ sơ/tài khoản nguyên tử, quyền theo roleIds. |
+| AC-11 | FR-33–38; BR-04–06 | SKU đúng NCC, client không quyết định giá, giá báo mới không đổi phiếu; ghi nhận một lần, điều chỉnh có bút toán, PDF đúng. |
+| AC-12 | FR-39–41 | Báo cáo khớp chứng từ/bộ lọc, tách tiền; PDF/XLSX khớp, chặn quá 10.000 dòng. |
+| AC-13 | UI-01–05; BR-17; NFR-08–09 | Mất API báo lỗi/thử lại, rỗng thật; responsive/route/back-forward/lỗi trường. |
+| AC-14 | DR-06–08; BR-18; NFR-14 | Phục hồi SQL vào database trống, dữ liệu khớp nguồn; chạy lặp an toàn/baseline sai bị chặn; không tự sinh seed/admin; test/restore riêng. |
+| AC-15 | NFR-10–13; mục 4.2 | Build/kiểu/test phù hợp; handler khớp; readiness khi có runtime; ghi môi trường/skipped. |
 
-Cần Node.js 24, pnpm 11.25.0 và Docker Desktop chạy Linux containers (Compose 2.24.4 trở lên để dùng cấu hình development). Tại thư mục gốc:
+### 10.2. Phương pháp xác minh
+
+| Nội dung | Lệnh/phương pháp |
+|---|---|
+| Build | `pnpm build` |
+| Kiểu dữ liệu và lint | `pnpm typecheck`, `pnpm lint`; lint hiện là TypeScript, chưa có ESLint riêng |
+| Nghiệp vụ | `pnpm test`; TEST_DATABASE_URL trên PostgreSQL 18 có quyền tạo database riêng |
+| Trình duyệt và SMTP | HALORA_BROWSER_TEST=true, MAILPIT_TEST_URL khi có môi trường; kiểm tra web/API thật |
+| Schema | `pnpm db:verify-schema` trên môi trường tách biệt |
+| Compose | `docker compose config --quiet`; development: `docker compose -f compose.yaml -f compose.dev.yaml config --quiet` |
+| Runtime | `docker compose ps -a`, kiểm tra `/api/v1/health`, `/api/v1/ready`, thao tác chức năng và đối chiếu dữ liệu |
+| Tài liệu | Kiểm tra liên kết, mã yêu cầu, tính nhất quán và `git diff --check` |
+
+Kết quả/ngày/môi trường/giới hạn ở [verification.md](docs/handoff/verification.md). Build/cấu hình không chứng minh container đang chạy; thiếu database/browser/SMTP phải báo chưa chạy/skipped.
+
+## 11. Triển khai và vận hành
+
+Cần Node.js 24, pnpm theo package.json, PostgreSQL 18 và SMTP; Docker là lựa chọn đóng gói. .env, mật khẩu/token, dump và .local/bootstrap-admin.env không commit. setup:local chỉ tạo cấu hình/thông tin ngẫu nhiên khi chưa có, không tạo tài khoản database; bootstrap riêng khi cần quản trị đầu tiên, không đổi mật khẩu đã có.
+
+Sau khi chuẩn bị database/SMTP trên host:
 
 ```powershell
 pnpm install --frozen-lockfile
 pnpm setup:local
-docker compose config --quiet
-docker compose up --build -d
-docker compose ps -a
-pnpm db:bootstrap:docker
-```
-
-`setup:local` chỉ tạo `.env` và `.local/bootstrap-admin.env` nếu chưa có, sinh mật khẩu/JWT/quote secret ngẫu nhiên. Bootstrap tạo quản trị thật theo file cục bộ; chạy lại không đổi mật khẩu tài khoản đã có. Xem username/password trong `.local/bootstrap-admin.env`, không gửi file lên Git. Email `@halora.test` được sinh theo yêu cầu thông tin ngẫu nhiên; có thể sửa trước bootstrap hoặc cập nhật hồ sơ bằng thông tin thực sau đăng nhập.
-
-| Dịch vụ | Địa chỉ |
-|---|---|
-| Web quản trị (cổng mặc định) | http://localhost:8080 |
-| Web khách hàng (cổng mặc định) | http://localhost:8082 |
-| Swagger (cổng mặc định) | http://localhost:8080/api/docs |
-| Liveness / readiness | `/api/v1/health`, `/api/v1/ready` trên cổng web |
-| Mailpit xem email reset | http://localhost:8025 |
-
-Database/SMTP chỉ mở trong mạng Compose ở bản build. `migrate` chạy một lần; API chờ khởi tạo schema thành công, web chờ API healthy. Database dùng named volume tại `/var/lib/postgresql`; ảnh dùng volume riêng. API runtime chạy bằng user `node`.
-
-Nếu cổng 8080 đang được sử dụng, đổi đồng thời `WEB_PORT`, `DEMO_PUBLIC_BASE_URL`, `DEMO_STAFF_RESET_URL` và thêm origin mới vào `CORS_ORIGINS` trong `.env`. Xem `verification.md` để biết cổng đã chọn trên máy bàn giao.
-
-```powershell
-docker compose logs --tail=100 api migrate admin db mailpit
-docker compose stop
-docker compose start
-```
-
-Không xóa volume để sửa lỗi khởi động. Đổi mật khẩu trong `.env` không đổi mật khẩu PostgreSQL đã khởi tạo. `COOKIE_SECURE=false` dành cho HTTP cục bộ; triển khai HTTPS cần đặt `true`, đổi public/reset URL, origin và SMTP thật.
-
-Sau khi sửa giao diện và đang chạy bản build Docker, cập nhật riêng web bằng:
-
-```powershell
-docker compose build admin
-docker compose up -d --no-deps --wait admin
-```
-
-Tải lại trang bằng `Ctrl+F5` để nhận giao diện mới.
-
-## Database trống sau dọn dữ liệu Docker
-
-Theo yêu cầu ngày 18/10/2026, database Halora, ảnh tải lên và email Mailpit đã được dọn. Sau khi dọn, đã tạo lại riêng tài khoản `admin` theo yêu cầu bổ sung; thông tin nằm trong `.local/bootstrap-admin.env`. Không nạp lại dữ liệu nghiệp vụ. Cấu trúc, quyền/vai trò hệ thống và bộ đếm mã từ 0 được giữ trong một file `database/schema.sql`. Bản sao lưu trước dọn nằm ngoài Docker tại `.local/backups`. Xem [bàn giao SQL và kết quả kiểm tra](docs/handoff/database-consolidation.md).
-
-Tài khoản `admin` đã đăng nhập được trên bản Docker hiện tại. Khi cài một database trống khác và cần tạo quản trị lần đầu, chuẩn bị thông tin cục bộ với mật khẩu đáp ứng quy định rồi chạy riêng:
-
-```powershell
-pnpm db:bootstrap:docker
-```
-
-Thông tin lấy từ `.local/bootstrap-admin.env`; không in mật khẩu ra log. Bộ seed, service/lệnh nạp seed và các tài khoản có sẵn đã được gỡ. Khách hàng có thể tự đăng ký; dữ liệu khác nhập qua API/giao diện.
-
-## Lỗi Bad Gateway khi đăng nhập
-
-Kiểm tra `docker compose ps -a` và `http://localhost:<WEB_PORT>/api/v1/ready` (máy hiện dùng cổng 8081). Readiness phải trả HTTP 200. Healthcheck web kiểm tra cả trang HTML và đường proxy tới API.
-
-Nginx dùng DNS nội bộ Docker và tự cập nhật địa chỉ API khi container được tạo lại; pg pool xử lý kết nối chờ bị đóng khi PostgreSQL khởi động lại. Sau khi lấy bản sửa cấu hình/mã backend, cập nhật bằng `docker compose up --build -d --wait`. Với container web còn dùng cấu hình cũ, `docker compose exec admin nginx -s reload` có thể khôi phục kết nối tạm thời. Không cần đổi mật khẩu hay xóa volume để xử lý lỗi proxy này.
-
-## Docker Desktop chưa chạy trên Windows
-
-Nếu `docker compose` báo `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`, mở Docker Desktop từ **Start Menu** và chờ Linux Engine sẵn sàng. Khi chạy từ Codex trên Windows, dùng Windows Explorer để mở ứng dụng theo ngữ cảnh Windows thông thường:
-
-```powershell
-$dockerApp = Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe'
-Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList ('"' + $dockerApp + '"') -WindowStyle Hidden
-# Chờ Docker Desktop báo Engine running, rồi kiểm tra:
-docker version
-```
-
-Đường dẫn trên dành cho bản Docker cài theo user trên máy hiện tại; bản cài toàn máy thường ở `C:\Program Files\Docker\Docker\Docker Desktop.exe`. Chỉ chạy lại `docker compose up --build -d` khi `docker version` hiển thị cả **Client** và **Server**. Sau đó kiểm tra `docker compose ps -a`; lỗi thiếu pipe không cần reset database hoặc xóa volume.
-
-Lỗi đã xử lý trên máy này ngày 17/10/2026: backend dừng ở `sailor-ingest.sock` với thông báo `The file cannot be accessed by the system`, còn tiến trình cũ khiến lần mở tiếp theo chỉ gửi lệnh cho backend đang kẹt. Đóng các tiến trình Docker Desktop/backend cũ rồi mở lại qua Explorer đã khôi phục Engine; không sửa socket, WSL registration hoặc file VHDX. Có [báo cáo cùng hiện tượng khi khởi chạy từ Codex](https://github.com/openai/codex/issues/52698); đây là workaround đã kiểm tra tại máy, không phải yêu cầu cài lại Docker.
-
-## Phát triển
-
-### Chạy trực tiếp trên Windows, không dùng Docker
-
-Project giữ pnpm workspace và lockfile; có thể dùng `npm run dev` làm lệnh khởi động. Cần Node.js 24, pnpm theo phiên bản trong `package.json`, PostgreSQL 18 và SMTP thật để gửi email đặt lại mật khẩu. Không dùng `npm install` hoặc tạo thêm `package-lock.json`; cài dependency bằng `pnpm install --frozen-lockfile`.
-
-1. Tạo database và tài khoản PostgreSQL riêng bằng pgAdmin hoặc psql. Không dùng tài khoản PostgreSQL quản trị cho API. Máy bàn giao đã có dịch vụ PostgreSQL 18 ở cổng 5432; đây là instance khác với database trong Docker.
-2. Chạy `npm run setup:local` nếu chưa có `.env`, rồi sửa kết nối trong `.env` để khớp PostgreSQL trên máy:
-
-   ```dotenv
-   DB_HOST=127.0.0.1
-   POSTGRES_PORT=5432
-   POSTGRES_DB=halora
-   POSTGRES_USER=halora_app
-   POSTGRES_PASSWORD=<mật khẩu tài khoản PostgreSQL trên máy>
-   PUBLIC_BASE_URL=http://localhost:3000
-   STAFF_RESET_URL=http://localhost:5173/reset-password
-   CUSTOMER_RESET_URL=http://localhost:5174/reset-password
-   COOKIE_SECURE=false
-   ```
-
-   Nếu có `DATABASE_URL`, backend ưu tiên giá trị này; cập nhật hoặc bỏ giá trị cũ để các biến PostgreSQL phía trên có hiệu lực. Giữ secrets JWT/quote đã tạo. Backend hiện cấu hình SMTP bằng `SMTP_HOST`, `SMTP_PORT`, không có cấu hình tài khoản hoặc TLS trong transport; khi phát triển có thể dùng Mailpit chạy trực tiếp trên máy tại 127.0.0.1:1025. Nhà cung cấp SMTP yêu cầu xác thực cần bổ sung tích hợp hoặc relay phù hợp. Không có SMTP thì chức năng gửi email chưa hoạt động.
-3. Với database mới, chạy `npm run db:init` (`db:migrate` là bí danh tương thích). Chỉ chạy `npm run db:bootstrap` khi cần tạo quản trị lần đầu; thông tin lấy từ `.local/bootstrap-admin.env`, không tự đổi mật khẩu tài khoản hiện có. Schema không nạp sản phẩm/đơn hàng.
-4. Khởi động từ thư mục gốc:
-
-   ```powershell
-   npm run dev
-   ```
-
-Lệnh build API client trước, sau đó chạy API bằng tsx watch và hai web bằng Vite cùng lúc. Web quản trị: http://localhost:5173; khách hàng: http://localhost:5174; API: http://localhost:3000/api/v1. Nhấn Ctrl+C để dừng. Khi sửa package API client, chạy lại `npm run dev` để build lại package dùng chung. Các lệnh riêng `npm run dev:api`, `npm run dev:admin`, `npm run dev:storefront` vẫn dùng được.
-
-Lệnh dev không khởi động/dừng Docker, tự tạo database, migrate, bootstrap hay chuyển dữ liệu. Dữ liệu hiện tại trong volume Docker không tự xuất hiện trên PostgreSQL Windows; cần backup/restore riêng nếu muốn dùng tiếp. Ảnh Docker cũng cần được sao chép riêng vào `.local/uploads` hoặc `UPLOAD_DIR`; không sửa URL/snapshot giao dịch để thay cho việc chuyển file. Trong lượt thêm lệnh dev này chưa chuyển dữ liệu/ảnh hoặc thay đổi `.env`.
-
-### Chạy bằng Docker
-
-Chạy toàn bộ dịch vụ có hot reload:
-
-```powershell
-docker compose -f compose.yaml -f compose.dev.yaml config --quiet
-docker compose -f compose.yaml -f compose.dev.yaml up --build -d
-```
-
-Web quản trị tại http://localhost:5173, web khách hàng tại http://localhost:5174, API tại http://localhost:3000/api/v1, PostgreSQL tại `127.0.0.1:5433`, SMTP tại `127.0.0.1:1025`. Tài khoản/database lấy từ `.env`. Kết nối SQL trong container không đưa mật khẩu lên dòng lệnh:
-
-```powershell
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-```
-
-Hoặc chỉ chạy hạ tầng bằng Docker rồi chạy code trên máy:
-
-```powershell
-docker compose -f compose.yaml -f compose.dev.yaml up -d db mailpit
-pnpm db:migrate
-pnpm db:bootstrap
-pnpm dev:api
-# Terminal riêng
-pnpm dev:admin
-# Terminal riêng
-pnpm dev:storefront
-```
-
-Web mặc định gọi `/api/v1` cùng origin; Vite proxy tới `http://127.0.0.1:3000`. Trong Docker proxy tới `http://api:3000`. Chỉ đặt `VITE_API_BASE_URL` khi cố ý tách origin và đã cấu hình CORS. Không chứa secret trong biến `VITE_*`/`EXPO_PUBLIC_*`.
-
-## Nhập biến thể trên web quản trị
-
-Trong chi tiết sản phẩm, chọn **Thêm biến thể mới**. Chỉ cần tên biến thể, giá bán, ngưỡng cảnh báo tồn và trạng thái. Mã SKU để trống được cấp tự động; màu sắc, dung tích, khối lượng và giá vốn tham khảo có thể bỏ trống. Nhập tiền VND bằng các chữ số liền nhau, ví dụ `287100`, không dùng dấu chấm/phẩy. Form báo định dạng tiền ngay tại ô nhập và hiển thị lỗi trường do API trả về. Tạo biến thể chưa tăng tồn kho; nhập hàng bằng phiếu nhập và ghi nhận phiếu để cộng kho.
-
-Các ô ghi **Tùy chọn** trên web quản trị được phép bỏ trống cả khi tạo và khi sửa. Xóa nội dung rồi lưu sẽ xóa giá trị tùy chọn tương ứng; giới hạn bằng `0` khác với để trống. Các trường bắt buộc vẫn phải nhập theo nhãn trên form. Phạm vi rà soát từng form, quy tắc tiền/ảnh và cách gửi dữ liệu: [kiểm tra form quản trị](docs/handoff/admin-form-validation.md).
-
-## Database: một file SQL
-
-ERD đầy đủ để dán trực tiếp vào Mermaid: [halora-erd.mmd](docs/architecture/halora-erd.mmd), gồm 45 bảng, 420 cột và 74 khóa ngoại từ schema hiện tại.
-
-`database/schema.sql` là nguồn duy nhất cho toàn bộ bảng, domain, khóa ngoại, chỉ mục, hàm, trigger, view API, quyền/vai trò cố định và bộ đếm mã từ 0. Không chứa tài khoản, mật khẩu hoặc dữ liệu nghiệp vụ.
-
-```powershell
+# Chỉnh .env; chỉ khởi tạo database trống phù hợp baseline.
 pnpm db:init
-# Bí danh cũ vẫn được hỗ trợ:
-pnpm db:migrate
+# Khi cần quản trị lần đầu, chạy riêng: pnpm db:bootstrap
+pnpm dev
 ```
 
-Lệnh cài file trong một transaction và khóa advisory để hai tiến trình không khởi tạo trùng. Bảng `pgmigrations` giữ một dòng `schema.sql:<SHA-256>`; chạy lại cùng nguồn không sửa dữ liệu. Nếu nguồn đổi hoặc database còn baseline migration cũ, lệnh dừng với lỗi, không tự reset hay áp lại DDL. Việc đổi cấu trúc database đang sử dụng phải được sao lưu và có quy trình chuyển đổi riêng được duyệt; không có cơ chế nâng cấp tự động từ baseline cũ.
+Development: [admin](http://localhost:5173), [storefront](http://localhost:5174), [API](http://localhost:3000/api/v1). Lệnh dev không tự khởi động database/SMTP, migrate hoặc bootstrap. Hướng dẫn Docker, cổng, backup/restore và xử lý lỗi: [vận hành](docs/handoff/operations.md).
 
-Có thể cài trực tiếp vào **database trống** bằng `psql --single-transaction --set ON_ERROR_STOP=1 --file database/schema.sql` với kết nối qua biến môi trường PostgreSQL. Lần `db:init` sau import ghi checksum cho baseline. Tạo admin bằng lệnh bootstrap riêng.
+Dừng bằng docker compose stop; không dùng docker compose down --volumes xử lý lỗi mặc định. Không reset database lúc khởi động. Nguồn/baseline SQL khác phải bị từ chối; thay schema đang dùng cần backup/quy trình chuyển đổi được phép riêng. PostgreSQL host và volume Docker độc lập, không tự đồng bộ dữ liệu/ảnh.
 
-Để bật mã voucher tự đặt trên database đã cài, sau sao lưu và đối chiếu baseline chạy riêng `pnpm db:upgrade-voucher-codes`; không chạy lại toàn bộ SQL. Lệnh chuyển đổi check/hàm bộ đếm trong transaction, giữ dữ liệu cũ và cập nhật SHA-256; không tự chạy khi khởi động. Cách chạy trong Docker và xử lý baseline đã xuất lại nằm trong [bàn giao form voucher](docs/handoff/voucher-program-form.md#database-đã-cài).
+## 12. Tham chiếu và quản lý thay đổi
 
-```powershell
-# Cần pg_dump 18 trong PATH hoặc PG_DUMP_PATH; chỉ xuất cấu trúc/quyền hệ thống
-pnpm db:export-schema
-# TEST_DATABASE_URL phải trỏ PostgreSQL riêng có quyền CREATEDB
-pnpm db:verify-schema
-```
+| Tài liệu | Vai trò |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Quy ước và nghiệp vụ phải bảo toàn |
+| [OpenAPI](docs/api/openapi.yaml) | Endpoint/input-output/kiểu/lỗi |
+| [Kiến trúc](docs/architecture/system.md), [backend](docs/architecture/backend.md) | Code/trách nhiệm/nghiệp vụ |
+| [Database](docs/architecture/database.md), [ERD Mermaid](docs/architecture/halora-erd.mmd), [ERD draw.io một tab](docs/architecture/halora-erd.drawio), [từ điển](docs/architecture/data-dictionary.md) | Mô hình dữ liệu |
+| [Mapping](docs/handoff/screen-api-mapping.md), [frontend](docs/handoff/frontend-handoff.md) | Màn hình/thao tác/tích hợp |
+| [Form quản trị](docs/handoff/admin-form-validation.md) | Validation/trường tùy chọn |
+| [Khuyến mãi](docs/handoff/promotion-checkout.md), [voucher](docs/handoff/voucher-program-form.md) | Ưu đãi/cấu hình |
+| [Database baseline](docs/handoff/database-consolidation.md) | Khởi tạo SQL |
+| [Vận hành](docs/handoff/operations.md), [kiểm chứng](docs/handoff/verification.md) | Cài/chạy/backup/bằng chứng |
 
-Xuất schema chỉ ghi đè file SQL duy nhất, loại dữ liệu nghiệp vụ và đưa bộ đếm trong bản xuất về 0; không thay bộ đếm database nguồn. Sau khi sửa/xuất SQL, cần kiểm thử trên database trống trước khi cài đặt. `db:verify-schema` so sánh import trực tiếp với bộ khởi tạo và kiểm tra khởi động lặp, không xuất lại file nguồn.
+Thay yêu cầu phải cập nhật mã yêu cầu và AC liên quan. Đổi hợp đồng phải đồng bộ OpenAPI/client/bên sử dụng/mapping cùng thay đổi. Đổi database đang dùng có kế hoạch chuyển đổi riêng, không áp lại toàn bộ schema.
 
-## Backup và restore
-
-```powershell
-pnpm db:backup:docker
-pnpm db:restore-check:docker C:\duong-dan\halora-system\.local\backups\ten-file.dump
-```
-
-Backup dùng `pg_dump -Fc` trong container rồi chép nhị phân ra `.local/backups`, tránh pipeline văn bản PowerShell. Lệnh kiểm tra restore tạo database `halora_restore_<uuid>` riêng, phục hồi và kiểm tra baseline schema rồi xóa đúng database thử đó. Không thay thế database ứng dụng.
-
-Phục hồi vận hành: dừng API/web, tạo database mới với tên do người vận hành chọn, chép backup bằng `docker compose cp`, chạy `pg_restore --exit-on-error --no-owner -U <user> -d <database-mới> /tmp/<file.dump>`, kiểm tra số liệu rồi đổi `POSTGRES_DB` cho API/migrate sang database mới. Giữ database cũ để quay lại. Sao lưu `.env` bằng kênh bảo mật riêng và sao lưu ảnh cùng thời điểm:
-
-```powershell
-docker compose exec -T api tar -C /app/.local/uploads -czf /tmp/halora-uploads.tar.gz .
-docker compose cp api:/tmp/halora-uploads.tar.gz .local/backups/halora-uploads.tar.gz
-```
-
-## Kiểm chứng
-
-```powershell
-pnpm build
-pnpm typecheck
-pnpm lint
-pnpm test
-```
-
-`lint` hiện kiểm tra TypeScript, chưa có ESLint riêng. Không có `TEST_DATABASE_URL` thì chỉ test tính tiền chạy; tích hợp báo skipped. Để chạy đủ, đặt trong `.env.test.local` (Git bỏ qua) hoặc biến môi trường:
-
-```dotenv
-TEST_DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:5433/postgres
-MAILPIT_TEST_URL=http://127.0.0.1:8025
-SMTP_HOST=127.0.0.1
-SMTP_PORT=1025
-```
-
-User kiểm thử cần quyền tạo database. Mỗi lần chạy tạo `halora_test_<uuid>`, nhập dữ liệu kiểm chứng qua API thật và xóa database riêng khi hoàn tất. Không đưa dữ liệu kiểm thử vào database `halora`.
-
-```powershell
-$env:HALORA_BROWSER_TEST='true'
-pnpm test
-pnpm db:verify-schema
-```
-
-Chrome cần cài trên máy; Linux CI dùng Playwright Chromium. Kiểm thử bao gồm bootstrap, cookie refresh/replay, quyền và sở hữu, SMTP reset một lần, tính tiền, voucher/SKU cuối đồng thời, snapshot lịch sử, nhập/xuất/hủy lặp, thanh toán/hoàn tiền, hóa đơn, báo cáo, PDF/XLSX, upload và web gọi API thật. Kết quả thực tế ghi tại [verification.md](docs/handoff/verification.md).
+| Phiên bản | Ngày | Nội dung |
+|---|---|---|
+| 1.0 | 21/10/2026 | Viết README thành SRS, thêm kiến trúc theo code, mã yêu cầu và ma trận nghiệm thu; tách vận hành. |
+| 1.1 | 22/10/2026 | Theo yêu cầu đã làm rõ, xuất cấu trúc và dữ liệu thực tế từ PostgreSQL Docker vào database/schema.sql; kiểm tra phục hồi, đối chiếu 340 bản ghi trên 41 bảng và chạy lại bộ cài an toàn trên database thử riêng. |

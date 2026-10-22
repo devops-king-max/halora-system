@@ -1,3 +1,17 @@
+-- Halora PostgreSQL 18: structure and current application data exported at user request (2026-10-22).
+-- Restore only into an empty database. Preserves business records, history, account password hashes and current code counters.
+-- Active sessions, password-reset tokens and idempotency response caches are intentionally excluded.
+-- Uploaded image files remain in the uploads volume and are not embedded in this SQL file.
+-- Use psql --single-transaction --set ON_ERROR_STOP=1 --file database/schema.sql.
+--
+-- PostgreSQL database dump
+--
+
+
+-- Dumped from database version 18.6 (Debian 18.6-1.pgdg13+2)
+-- Dumped by pg_dump version 18.6 (Debian 18.6-1.pgdg13+2)
+
+SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
 SET transaction_timeout = 0;
@@ -814,8 +828,8 @@ CREATE TABLE public.vouchers (
     promotion_type text GENERATED ALWAYS AS ('VOUCHER'::text) STORED,
     discount_type text DEFAULT 'PERCENT'::text NOT NULL,
     discount_amount numeric(18,0),
-    CONSTRAINT vouchers_code_length CHECK ((length(btrim(code)) BETWEEN 1 AND 255)),
     CONSTRAINT vouchers_check CHECK ((((discount_type = 'PERCENT'::text) AND (discount_amount IS NULL)) OR ((discount_type = 'FIXED'::text) AND (discount_amount IS NOT NULL) AND ((discount_percent)::numeric = (0)::numeric)))),
+    CONSTRAINT vouchers_code_length CHECK (((length(btrim(code)) >= 1) AND (length(btrim(code)) <= 255))),
     CONSTRAINT vouchers_discount_amount_check CHECK ((discount_amount >= (0)::numeric)),
     CONSTRAINT vouchers_discount_type_check CHECK ((discount_type = ANY (ARRAY['PERCENT'::text, 'FIXED'::text]))),
     CONSTRAINT vouchers_max_uses_check CHECK ((max_uses >= 0)),
@@ -1484,6 +1498,608 @@ CREATE TABLE public.suppliers (
 --
 
 ALTER TABLE ONLY public.pgmigrations ALTER COLUMN id SET DEFAULT nextval('public.pgmigrations_id_seq'::regclass);
+
+
+--
+-- Data for Name: accounts; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.accounts VALUES ('f2aa7748-e7cd-497e-8bab-dfb8d3429908', 'STAFF', 'admin', 'admin-6531d2e7@halora.test', '$argon2id$v=19$m=19456,t=2,p=1$/tzDzwo0CZsiZPG8V38fCA$QzFxYmTcbAFfEcMzkfmLh0dXXw9hEVJC6RFnVvPtjZs', 'ACTIVE', 1, '2026-10-18 09:30:32.596207+00', '2026-10-18 09:30:32.596207+00', 1, 'TK01');
+INSERT INTO public.accounts VALUES ('c6ff3bf8-9f56-4654-b94e-dcf48eb465af', 'CUSTOMER', 'abc', 'anhxuan67890@gmail.com', '$argon2id$v=19$m=19456,t=2,p=1$Qf5FT9FCePZIOryKqMp4DQ$OAaxWZGc1vdJY3Yab+Ew8/huLtB0yBq6vqLKDp2BuZ8', 'ACTIVE', 1, '2026-10-19 07:34:11.969809+00', '2026-10-19 07:34:11.969809+00', 1, 'TK02');
+INSERT INTO public.accounts VALUES ('57ac37a3-4fdb-483a-b7e3-892d0b47664e', 'STAFF', 'xyz', 'xyz@gmail.com', '$argon2id$v=19$m=19456,t=2,p=1$DHEyYLlLnGrla4tv0LjkaQ$XVjKUXqYuN5FCI1R57U+KZfvW5Ax3UG5v/n1sX0LM1M', 'ACTIVE', 1, '2026-10-19 08:21:20.231583+00', '2026-10-19 08:21:20.231583+00', 1, 'TK03');
+
+
+--
+-- Data for Name: audit_logs; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.audit_logs VALUES ('d09e1c8e-f605-4311-953d-fe56794fed42', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'LOGIN', 'account', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', 'ebb524dc-79af-4227-a349-eb2b1efcb420', '2026-10-18 09:30:53.876013+00');
+INSERT INTO public.audit_logs VALUES ('250eda8f-06a5-484c-ba0b-5d96d7d78848', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'LOGIN', 'account', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', 'b7f270d7-24ed-4ea0-a834-e5965e08dfef', '2026-10-18 09:31:47.094342+00');
+INSERT INTO public.audit_logs VALUES ('ed40cc6d-d861-4e75-9782-525a78519e1f', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'suppliers', '919397c2-4150-4e0c-a6da-b32a0fd782d6', 'c08e49da-c7f1-4644-81a0-26bef7920f34', '2026-10-19 06:47:46.082483+00');
+INSERT INTO public.audit_logs VALUES ('f9558587-392b-4edd-a8dd-d24bead0606a', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', '663fea84-0cb9-4dbc-8bdd-72bf01473073', '5661c24c-162f-457a-954f-07ef680ca9bd', '2026-10-19 06:55:25.062639+00');
+INSERT INTO public.audit_logs VALUES ('f069befa-d0f6-4f1b-8a84-e45d091f96f0', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', 'fb998eb2-6025-4a0a-b328-70cee57e60ce', '23095fb0-bad3-4ce6-8292-183fbbc3d428', '2026-10-19 06:56:17.801652+00');
+INSERT INTO public.audit_logs VALUES ('894555a9-f9f3-4a35-8c8f-4b4ece7521aa', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', '0fa87ee7-4a20-4e18-84fb-005569410fda', 'e5221bab-4b56-4540-afa0-daa80d3d8815', '2026-10-19 06:56:58.665208+00');
+INSERT INTO public.audit_logs VALUES ('83bdef2b-5fc1-418b-81bf-4d807f2604ad', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', 'e699d225-639a-4a5e-b9f9-08d6008350d6', 'dc01969e-bf75-4d0a-b713-dfaab41b0736', '2026-10-19 06:57:29.288404+00');
+INSERT INTO public.audit_logs VALUES ('77ac5ee9-7fcf-4b61-9ff5-7141a2043684', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', '2ce047f9-815b-4ed7-acc9-16a490886de2', '1675a17b-919d-4d29-bf87-21315b71a018', '2026-10-19 06:58:08.881326+00');
+INSERT INTO public.audit_logs VALUES ('fafc24a1-11e3-498c-9579-37d341397226', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', '70e5377b-1c09-40c4-8af4-98be87bc4f7b', '8ee986c9-4547-4f4d-be44-dafaa12193e2', '2026-10-19 06:58:38.820357+00');
+INSERT INTO public.audit_logs VALUES ('62d90d87-bb82-452c-91e4-21e7b41e10ce', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'categories', '0e1bd420-b7d7-4026-90be-f471617d73bb', 'a782dac5-94e8-4d8a-896f-9081d109d883', '2026-10-19 06:59:08.022404+00');
+INSERT INTO public.audit_logs VALUES ('f061a4c2-b6cb-4f3a-80a9-5ed1590cc4e7', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'brands', '3b725870-36f8-4ffb-ba2a-e6991f330821', 'e6d6871d-3521-42ab-b624-9643e9c6ca84', '2026-10-19 07:00:53.805986+00');
+INSERT INTO public.audit_logs VALUES ('bae0a3f3-e130-49ef-a7d7-b3607de5020b', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'brands', '6ab7e847-7377-483d-be15-ecfd771a938c', 'acb89674-882b-4885-a9b5-d2b47da9104b', '2026-10-19 07:01:46.495872+00');
+INSERT INTO public.audit_logs VALUES ('88dfa01a-379c-4704-8a54-2c0bc66dd4b1', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'brands', '1ec49b60-29a2-4787-8688-a4971788610c', '33544381-5e0d-41aa-93f4-dcd99d397b9f', '2026-10-19 07:03:47.043828+00');
+INSERT INTO public.audit_logs VALUES ('4543ef84-dc00-4f48-89c8-0d08fea42f79', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'brands', '23cbeade-d559-4e35-aab0-b47e80f4e6e8', 'f3c42fa2-bd63-444d-b82a-db7d20497e60', '2026-10-19 07:05:14.725731+00');
+INSERT INTO public.audit_logs VALUES ('3232ada3-b65a-47fe-b61c-03bec57dce80', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'brands', 'fa40bfd2-f008-40fb-8219-c9831b3aa4da', 'a254a106-c9d2-4e5b-afbd-b92c63dae3a8', '2026-10-19 07:06:15.588708+00');
+INSERT INTO public.audit_logs VALUES ('098dbd79-4ff3-4a05-9dbb-87c34c7787a7', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'brands', '298a6951-b9d3-4292-bded-e8fa377f599b', '631114ae-f76f-4e24-b01a-1d831cbc00f0', '2026-10-19 07:08:05.528239+00');
+INSERT INTO public.audit_logs VALUES ('9142fbcf-1509-4098-9c2e-0a9713d85758', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'products', '02e1f91a-6fa3-4200-9bcc-f7aa54c7c217', 'a7b90259-0bb8-4817-be2c-b7f7ec97deb7', '2026-10-19 07:11:13.753205+00');
+INSERT INTO public.audit_logs VALUES ('1f30fd73-371b-4b58-907b-8c43f57ccfd0', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'products', '91976092-3d19-4fdc-aad0-26b29123f363', '72e3fd13-5a55-4301-a323-dc8514e246b2', '2026-10-19 07:16:31.166612+00');
+INSERT INTO public.audit_logs VALUES ('6fe8fbf6-509d-4893-b06b-068fdfc28052', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'SET_THUMBNAIL', 'products', '91976092-3d19-4fdc-aad0-26b29123f363', NULL, '2026-10-19 07:17:31.158364+00');
+INSERT INTO public.audit_logs VALUES ('053dc02b-fc83-4c4a-ad1c-1f8c8f9e915e', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE', 'product_variants', '8c7318fb-5a7e-4981-bf1e-0bbb48d8a68c', '4e18666c-ddca-4d88-81a9-5be94b0bb828', '2026-10-19 07:32:20.702106+00');
+INSERT INTO public.audit_logs VALUES ('122e52e4-5c20-49f8-b4b5-697965e978c5', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', NULL, 'Abc', 'LOGIN', 'account', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', '41a6f17f-57ea-4bed-bb89-42f3198d25b3', '2026-10-19 07:34:12.066042+00');
+INSERT INTO public.audit_logs VALUES ('b29d417d-6892-4327-a339-2dc98492f8ab', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'CREATE_ACCOUNT', 'account', '57ac37a3-4fdb-483a-b7e3-892d0b47664e', NULL, '2026-10-19 08:21:20.231583+00');
+INSERT INTO public.audit_logs VALUES ('1a15eb40-4bcb-4dfe-b7f3-c3e31de6fbb5', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Quản trị Halora 6531d2e7', 'UPDATE', 'employees', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', '712f4306-5bf2-4f5a-97f7-f86c900608cf', '2026-10-19 08:21:49.784911+00');
+INSERT INTO public.audit_logs VALUES ('852f316e-b906-4b87-aa93-3ff062f8e886', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'product_variants', '928bb1b4-725f-4239-8f05-16a83031deb2', 'ee0620c6-f62a-456b-a380-353f0507c2cb', '2026-10-19 08:44:21.460106+00');
+INSERT INTO public.audit_logs VALUES ('c65bfeb1-a1dc-4857-ba6a-981f1e06f7f1', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'supplier_variants', 'b39d75e8-6810-4045-a13c-5ca3eb304a6d', 'd2b62745-ed3b-4e52-8c63-e74d3bc7c1e2', '2026-10-19 09:29:08.279662+00');
+INSERT INTO public.audit_logs VALUES ('819090ea-0b79-4ae8-a333-61c794e1d13d', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'goods_receipts', 'b1d4cd87-21af-47bb-9a1b-0b3acb75b3eb', NULL, '2026-10-19 09:30:12.216036+00');
+INSERT INTO public.audit_logs VALUES ('7389f72d-c6b7-4711-b960-2c9bc7a6a6b6', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'POST', 'goods_receipts', 'b1d4cd87-21af-47bb-9a1b-0b3acb75b3eb', NULL, '2026-10-19 09:38:44.989018+00');
+INSERT INTO public.audit_logs VALUES ('2ea0caa3-ba9f-46da-be6b-6c9eb1c4e37e', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'banners', 'd42b28cc-9c6f-4f13-96ee-7881999757b6', 'c3e86cd8-19b7-43a0-80ae-d664d812db34', '2026-10-20 00:50:19.419495+00');
+INSERT INTO public.audit_logs VALUES ('112178f1-fb4b-458c-85f1-1a1432fefc59', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'product_variants', '3f96b64e-924e-4b02-8766-e9a2175b2911', '35374291-bbec-47f9-9cf0-3ff820267949', '2026-10-20 00:58:30.654316+00');
+INSERT INTO public.audit_logs VALUES ('ce560bfa-523b-4517-b7cb-2685073d35e7', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'products', 'e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', '35374291-bbec-47f9-9cf0-3ff820267949', '2026-10-20 00:58:30.654316+00');
+INSERT INTO public.audit_logs VALUES ('f9d797cf-aeda-4c8e-92c2-7c4db6c0319c', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'UPDATE', 'products', 'e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', '8d88bd13-0de6-45fc-845a-60383bfa1cf1', '2026-10-20 00:59:21.509495+00');
+INSERT INTO public.audit_logs VALUES ('f92b9ddd-d870-4693-b6ba-01ecd24a1b7e', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'suppliers', '3460159d-7df7-4bd6-b34e-f2e46e387286', 'ce256ff1-96b9-4d00-97da-621deb804ff0', '2026-10-20 01:00:46.036782+00');
+INSERT INTO public.audit_logs VALUES ('c2078cf2-2cf0-432c-b0b5-4c0d76ba31c2', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'supplier_variants', '19e6e200-69a3-4b2b-b7bb-f566a6871237', '96fcc3d0-36df-48fa-b8b1-2b9d80d5abcf', '2026-10-20 01:01:05.012706+00');
+INSERT INTO public.audit_logs VALUES ('2d1b0ce5-3dee-45a4-a680-40e7dd1f083e', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'goods_receipts', '3f471bb6-ff7f-4f42-80f9-4f90e16ce3f6', NULL, '2026-10-20 01:01:34.006662+00');
+INSERT INTO public.audit_logs VALUES ('418553d8-026b-4b5c-a900-42a2f1ee400b', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'POST', 'goods_receipts', '3f471bb6-ff7f-4f42-80f9-4f90e16ce3f6', NULL, '2026-10-20 01:01:51.843235+00');
+INSERT INTO public.audit_logs VALUES ('e8a861fd-47f2-4ae2-a9f1-b51c2a014164', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'UPDATE', 'products', 'e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', '2aba41e9-02f0-4848-8cf1-d448168620ac', '2026-10-20 01:04:24.942422+00');
+INSERT INTO public.audit_logs VALUES ('0b8542eb-97b2-4ae2-b200-96a3b89cbecd', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', NULL, 'Abc', 'LOGIN', 'account', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', 'da096aeb-eb25-4b54-b9d8-7091eeb0f7c6', '2026-10-20 01:04:57.065414+00');
+INSERT INTO public.audit_logs VALUES ('72bf5847-d949-4f9d-98f2-e94ca1fff4ba', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', NULL, 'Abc', 'PENDING_CONFIRMATION', 'orders', '074912d5-4f9a-449b-9089-6c88cde16f0d', '2fd69d30-c1e3-4f51-9926-fd14f125a1a9', '2026-10-20 01:06:29.264433+00');
+INSERT INTO public.audit_logs VALUES ('a8f5803b-5fab-43e9-8744-8c5dcb24c72c', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', NULL, 'Abc', 'CANCELLED', 'orders', '074912d5-4f9a-449b-9089-6c88cde16f0d', 'a66fd8ef-b0e2-4ab7-b0ea-42960d919b77', '2026-10-20 01:06:38.72892+00');
+INSERT INTO public.audit_logs VALUES ('7422533b-99fe-4a53-a84d-03d99f3b8562', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'promotions', 'beb88f35-d77a-4a00-92e1-7e5b88e1a3fc', 'af5e30ee-9bdb-4237-a79d-c9f756ef7e4f', '2026-10-20 01:15:56.007997+00');
+INSERT INTO public.audit_logs VALUES ('69f0b315-b121-465b-a53f-c699d89f245f', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'order_promotion_rules', 'd4dfdd5a-d350-4680-a646-4f9baaace95e', '6e81068a-d8b1-4b4e-a875-2d22e91329d0', '2026-10-20 01:15:56.05794+00');
+INSERT INTO public.audit_logs VALUES ('359a902b-a536-49b3-801d-40f557a6975d', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'UPDATE', 'promotions', 'beb88f35-d77a-4a00-92e1-7e5b88e1a3fc', 'a5a90c19-ceb9-4e45-85f6-3a5cc645f8e2', '2026-10-20 01:15:56.095706+00');
+INSERT INTO public.audit_logs VALUES ('8a515127-663f-4f31-b7c0-7086499c39fe', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'LOGIN', 'account', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '906b1325-f55f-4173-b02d-71618bc42700', '2026-10-20 07:58:39.089401+00');
+INSERT INTO public.audit_logs VALUES ('ef68f344-01f2-4bb9-aa02-dc08001043ec', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'promotions', '8b0d1d01-27c4-432a-bd25-07db88e828ac', '3da18b3f-394f-4182-ba2f-0fae82714067', '2026-10-20 09:20:00.910239+00');
+INSERT INTO public.audit_logs VALUES ('244c314f-4b5e-4ce5-968d-64e6bbf60765', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', 'CREATE', 'vouchers', '0fe1a5f0-3867-45e4-a7f6-d93aeb2c9da5', '3da18b3f-394f-4182-ba2f-0fae82714067', '2026-10-20 09:20:00.910239+00');
+INSERT INTO public.audit_logs VALUES ('4f083b2e-f272-41b1-8594-e4b3c2d0bb26', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', NULL, 'Abc', 'LOGIN', 'account', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', 'e162a89f-d806-46f4-a790-43ec1853b2d3', '2026-10-22 02:19:20.310152+00');
+
+
+--
+-- Data for Name: banners; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.banners VALUES ('d42b28cc-9c6f-4f13-96ee-7881999757b6', 'BN01', 'Sản phẩm mới', NULL, '0aae87ce-f578-486b-a28a-0a85d3aa32e7', NULL, 0, 'ACTIVE', '2026-10-20 00:50:19.419495+00', '2026-10-20 00:50:19.419495+00', 1);
+
+
+--
+-- Data for Name: brands; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.brands VALUES ('3b725870-36f8-4ffb-ba2a-e6991f330821', 'TH01', 'L''Oréal', ' Tập đoàn mỹ phẩm lớn nhất thế giới đến từ Pháp, được thành lập từ năm 1909 bởi nhà hóa học Eugène Schueller. Với khẩu hiệu nổi tiếng toàn cầu "Vì bạn xứng đáng" (Because you''re worth it).', 'ACTIVE', '2026-10-19 07:00:53.805986+00', '2026-10-19 07:00:53.805986+00', 1, '1129de99-1165-4945-87be-a0b0f8de7ccf');
+INSERT INTO public.brands VALUES ('6ab7e847-7377-483d-be15-ecfd771a938c', 'TH02', 'Innisfree', 'Là một thương hiệu mỹ phẩm nổi tiếng của Hàn Quốc, được thành lập vào năm 2000 thuộc Tập đoàn AmorePacific. Thương hiệu này theo đuổi chủ nghĩa tự nhiên, nổi tiếng với các sản phẩm chăm sóc da sử dụng nguyên liệu hữu cơ lành tính từ đảo Jeju, đặc biệt là các dòng sản phẩm chiết xuất từ trà xanh, tro núi lửa và hoa anh đào.', 'ACTIVE', '2026-10-19 07:01:46.495872+00', '2026-10-19 07:01:46.495872+00', 1, '384d610d-7f40-46fa-83af-33d72552c2df');
+INSERT INTO public.brands VALUES ('1ec49b60-29a2-4787-8688-a4971788610c', 'TH03', 'La Roche-Posay', 'Là một thương hiệu dược mỹ phẩm nổi tiếng của Pháp, được hơn 90.000 chuyên gia da liễu trên toàn thế giới khuyên dùng nhờ thành phần nước khoáng độc quyền và các công thức tối giản, an toàn cho cả làn da nhạy cảm nhất. Thương hiệu này chuyên cung cấp các giải pháp chăm sóc da toàn diện từ kem chống nắng, kem dưỡng phục hồi, đến các dòng sản phẩm đặc trị mụn và chống lão hóa.', 'ACTIVE', '2026-10-19 07:03:47.043828+00', '2026-10-19 07:03:47.043828+00', 1, 'c8dd8045-61e2-4bf4-a4b2-e4f6eaa8426b');
+INSERT INTO public.brands VALUES ('23cbeade-d559-4e35-aab0-b47e80f4e6e8', 'TH04', '3CE', 'Thương hiệu mỹ phẩm đình đám đến từ Hàn Quốc, thuộc sở hữu của Stylenanda. Thương hiệu này đặc biệt nổi tiếng trong cộng đồng làm đẹp nhờ các dòng sản phẩm trang điểm có phong cách trẻ trung, hiện đại cùng bảng màu cực kỳ thời thượng và hợp xu hướng.', 'ACTIVE', '2026-10-19 07:05:14.725731+00', '2026-10-19 07:05:14.725731+00', 1, '487e8bb5-b2d9-48b0-ab02-844a45a38bbe');
+INSERT INTO public.brands VALUES ('fa40bfd2-f008-40fb-8219-c9831b3aa4da', 'TH05', 'Black Rouge', 'Thương hiệu mỹ phẩm phân khúc bình dân nổi tiếng đến từ Hàn Quốc, đặc biệt được ưa chuộng rộng rãi tại Việt Nam nhờ các dòng son môi thời thượng, chất son mềm mịn và giá cả cực kỳ học sinh - sinh viên.', 'ACTIVE', '2026-10-19 07:06:15.588708+00', '2026-10-19 07:06:15.588708+00', 1, '60da3e85-d6da-487c-a16e-6a5e46efde48');
+INSERT INTO public.brands VALUES ('298a6951-b9d3-4292-bded-e8fa377f599b', 'TH06', 'Cocoon', 'Thương hiệu mỹ phẩm 100% thuần chay đầu tiên tại Việt Nam (được thành lập từ năm 2013 bởi nhà đồng sáng lập Nguyễn Bảo Tín). Hãng nổi tiếng với triết lý kết hợp các nguồn nguyên liệu nông sản quen thuộc của Việt Nam (như bí đao, cà phê Đắk Lắk, nghệ Hưng Yên, bưởi, sen Hậu Giang) với các hoạt chất khoa học tiên tiến để chăm sóc da và tóc.', 'ACTIVE', '2026-10-19 07:08:05.528239+00', '2026-10-19 07:08:05.528239+00', 1, '16007e32-dc0e-4de3-a5aa-79c894baf180');
+
+
+--
+-- Data for Name: business_code_counters; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.business_code_counters VALUES ('HD', 0);
+INSERT INTO public.business_code_counters VALUES ('DC', 0);
+INSERT INTO public.business_code_counters VALUES ('KMSP', 0);
+INSERT INTO public.business_code_counters VALUES ('LSP', 7);
+INSERT INTO public.business_code_counters VALUES ('TH', 6);
+INSERT INTO public.business_code_counters VALUES ('KH', 1);
+INSERT INTO public.business_code_counters VALUES ('TK', 3);
+INSERT INTO public.business_code_counters VALUES ('NV', 2);
+INSERT INTO public.business_code_counters VALUES ('BN', 1);
+INSERT INTO public.business_code_counters VALUES ('SP', 3);
+INSERT INTO public.business_code_counters VALUES ('SKU', 3);
+INSERT INTO public.business_code_counters VALUES ('NCC', 2);
+INSERT INTO public.business_code_counters VALUES ('PN', 2);
+INSERT INTO public.business_code_counters VALUES ('DH', 1);
+INSERT INTO public.business_code_counters VALUES ('KMHD', 1);
+INSERT INTO public.business_code_counters VALUES ('VC', 2);
+INSERT INTO public.business_code_counters VALUES ('KM', 2);
+
+
+--
+-- Data for Name: cart_items; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: carts; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.carts VALUES ('5d60e2b0-f786-4587-9719-9e0293c2e93f', '1d4d7cdc-6937-4ad3-8bc0-8576e78c5ace', '2026-10-19 07:34:11.969809+00', '2026-10-20 01:06:29.290895+00', 3);
+
+
+--
+-- Data for Name: categories; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.categories VALUES ('663fea84-0cb9-4dbc-8bdd-72bf01473073', 'LSP01', 'Chăm sóc da mặt', 'Bao gồm sửa rửa mặt, tẩy trang, toner, serum, kem dưỡng, kem chống nắng, mặt nạ.', 'ACTIVE', '2026-10-19 06:55:25.062639+00', '2026-10-19 06:55:25.062639+00', 1);
+INSERT INTO public.categories VALUES ('fb998eb2-6025-4a0a-b328-70cee57e60ce', 'LSP02', 'Trang điểm', 'Gồm các sản phẩm make up làm đẹp: son môi, kem nền / cushion, phấn phủ, trang điểm mắt', 'ACTIVE', '2026-10-19 06:56:17.801652+00', '2026-10-19 06:56:17.801652+00', 1);
+INSERT INTO public.categories VALUES ('0fa87ee7-4a20-4e18-84fb-005569410fda', 'LSP03', 'Chăm sóc cơ thể', 'Gồm các sản phẩm sữa tắm, dưỡng thể, tẩy tế bào chết.', 'ACTIVE', '2026-10-19 06:56:58.665208+00', '2026-10-19 06:56:58.665208+00', 1);
+INSERT INTO public.categories VALUES ('e699d225-639a-4a5e-b9f9-08d6008350d6', 'LSP04', 'Chăm sóc tóc', 'Gồm dầu gội, dầu xả, ủ tóc / dưỡng tóc', 'ACTIVE', '2026-10-19 06:57:29.288404+00', '2026-10-19 06:57:29.288404+00', 1);
+INSERT INTO public.categories VALUES ('2ce047f9-815b-4ed7-acc9-16a490886de2', 'LSP05', 'Nước hoa', 'Gồm có nước hoa dành cho nữ, nước hoa dành cho nam, nước hoa Unisex', 'ACTIVE', '2026-10-19 06:58:08.881326+00', '2026-10-19 06:58:08.881326+00', 1);
+INSERT INTO public.categories VALUES ('70e5377b-1c09-40c4-8af4-98be87bc4f7b', 'LSP06', 'Dụng cụ & phụ kiện', 'Gồm các dụng cụ trang điểm', 'ACTIVE', '2026-10-19 06:58:38.820357+00', '2026-10-19 06:58:38.820357+00', 1);
+INSERT INTO public.categories VALUES ('0e1bd420-b7d7-4026-90be-f471617d73bb', 'LSP07', 'Combo & bộ sản phẩm', 'Combo skincare, set trang điểm và bộ quà tặng', 'ACTIVE', '2026-10-19 06:59:08.022404+00', '2026-10-19 06:59:08.022404+00', 1);
+
+
+--
+-- Data for Name: customer_addresses; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.customer_addresses VALUES ('43a8a854-deec-4988-a404-5df5b90e81b1', '1d4d7cdc-6937-4ad3-8bc0-8576e78c5ace', 'abc', '0123456789', '123 thu', 'TPHCM', 'test', true, '2026-10-20 01:06:08.350366+00', '2026-10-20 01:06:08.350366+00', 1);
+
+
+--
+-- Data for Name: customers; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.customers VALUES ('1d4d7cdc-6937-4ad3-8bc0-8576e78c5ace', 'KH01', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', 'CUSTOMER', 'Abc', '0246813579', 'ACTIVE', '2026-10-19 07:34:11.969809+00', '2026-10-19 07:34:11.969809+00', 1);
+
+
+--
+-- Data for Name: employee_roles; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.employee_roles VALUES ('232c2ae1-cde5-4339-a2dd-8208ccfddfd6', '5424a608-45e9-4068-958e-97f37ca60627');
+INSERT INTO public.employee_roles VALUES ('090f60ed-19f5-4ff4-ae3f-6b39bf4af478', '273d0b4a-9825-4bc9-8a11-4773ad07757a');
+
+
+--
+-- Data for Name: employees; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.employees VALUES ('090f60ed-19f5-4ff4-ae3f-6b39bf4af478', 'NV02', '57ac37a3-4fdb-483a-b7e3-892d0b47664e', 'STAFF', 'Xyz', '0912345678', 'xyz@gmail.com', '', 'ACTIVE', '2026-10-19 08:21:20.231583+00', '2026-10-19 08:21:20.231583+00', 1);
+INSERT INTO public.employees VALUES ('232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'NV01', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', 'STAFF', 'Admin Halora', '0187598225', 'admin-6531d2e7@halora.test', 'Quản trị hệ thống', 'ACTIVE', '2026-10-18 09:30:32.596207+00', '2026-10-19 08:21:49.79721+00', 2);
+
+
+--
+-- Data for Name: goods_receipt_items; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.goods_receipt_items VALUES ('e98df537-132c-4d83-ac34-4cabbb4245e7', 'b1d4cd87-21af-47bb-9a1b-0b3acb75b3eb', '919397c2-4150-4e0c-a6da-b32a0fd782d6', '91976092-3d19-4fdc-aad0-26b29123f363', '8c7318fb-5a7e-4981-bf1e-0bbb48d8a68c', 'Son kem lì nhung mịn 3CE Velvet Lip Tint', 'Daffodil', 'SKU01', 20, 150000, 3000000);
+INSERT INTO public.goods_receipt_items VALUES ('49f88153-fef0-4720-8f5d-6683c278eda4', '3f471bb6-ff7f-4f42-80f9-4f90e16ce3f6', '3460159d-7df7-4bd6-b34e-f2e46e387286', 'e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', '3f96b64e-924e-4b02-8766-e9a2175b2911', 'Sữa rửa mặt trà xanh sạch sâu ẩm mịn INNISFREE Green Tea Amino Cleansing Foam 150g', 'Sữa rửa mặt trà xanh sạch sâu ẩm mịn INNISFREE Green Tea Amino Cleansing Foam 150g', 'SKU03', 50, 160000, 8000000);
+
+
+--
+-- Data for Name: goods_receipts; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.goods_receipts VALUES ('b1d4cd87-21af-47bb-9a1b-0b3acb75b3eb', 'PN01', '919397c2-4150-4e0c-a6da-b32a0fd782d6', 'Công ty TNHH A', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', '2026-10-20 09:29:28+00', '2026-10-19 09:38:45.070343+00', 'POSTED', NULL, 3000000, '2026-10-19 09:30:12.216036+00', '2026-10-19 09:38:45.072404+00', 2);
+INSERT INTO public.goods_receipts VALUES ('3f471bb6-ff7f-4f42-80f9-4f90e16ce3f6', 'PN02', '3460159d-7df7-4bd6-b34e-f2e46e387286', 'Công ty TNHH B', '232c2ae1-cde5-4339-a2dd-8208ccfddfd6', 'Admin Halora', '2026-10-20 01:01:12.103+00', '2026-10-20 01:01:51.865188+00', 'POSTED', NULL, 8000000, '2026-10-20 01:01:34.006662+00', '2026-10-20 01:01:51.865303+00', 2);
+
+
+--
+-- Data for Name: inventory_adjustment_items; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: inventory_adjustments; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: inventory_balances; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.inventory_balances VALUES ('928bb1b4-725f-4239-8f05-16a83031deb2', 0, '2026-10-19 08:44:21.460106+00');
+INSERT INTO public.inventory_balances VALUES ('8c7318fb-5a7e-4981-bf1e-0bbb48d8a68c', 20, '2026-10-19 09:38:45.053538+00');
+INSERT INTO public.inventory_balances VALUES ('3f96b64e-924e-4b02-8766-e9a2175b2911', 50, '2026-10-20 01:01:51.860931+00');
+
+
+--
+-- Data for Name: invoice_items; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: invoices; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: media_assets; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.media_assets VALUES ('1129de99-1165-4945-87be-a0b0f8de7ccf', 'http://localhost:8081/media/1129de99-1165-4945-87be-a0b0f8de7ccf.png', '1129de99-1165-4945-87be-a0b0f8de7ccf.png', 'image/png', 4452, 'images.png', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:00:01.025465+00');
+INSERT INTO public.media_assets VALUES ('384d610d-7f40-46fa-83af-33d72552c2df', 'http://localhost:8081/media/384d610d-7f40-46fa-83af-33d72552c2df.png', '384d610d-7f40-46fa-83af-33d72552c2df.png', 'image/png', 6262, 'images (1).png', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:01:21.03458+00');
+INSERT INTO public.media_assets VALUES ('c8dd8045-61e2-4bf4-a4b2-e4f6eaa8426b', 'http://localhost:8081/media/c8dd8045-61e2-4bf4-a4b2-e4f6eaa8426b.jpg', 'c8dd8045-61e2-4bf4-a4b2-e4f6eaa8426b.jpg', 'image/jpeg', 24533, 'images.jpg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:03:17.67932+00');
+INSERT INTO public.media_assets VALUES ('487e8bb5-b2d9-48b0-ab02-844a45a38bbe', 'http://localhost:8081/media/487e8bb5-b2d9-48b0-ab02-844a45a38bbe.jpg', '487e8bb5-b2d9-48b0-ab02-844a45a38bbe.jpg', 'image/jpeg', 17851, 'images (1).jpg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:04:49.215631+00');
+INSERT INTO public.media_assets VALUES ('60da3e85-d6da-487c-a16e-6a5e46efde48', 'http://localhost:8081/media/60da3e85-d6da-487c-a16e-6a5e46efde48.jpg', '60da3e85-d6da-487c-a16e-6a5e46efde48.jpg', 'image/jpeg', 8932, 'images (2).jpg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:06:14.026983+00');
+INSERT INTO public.media_assets VALUES ('16007e32-dc0e-4de3-a5aa-79c894baf180', 'http://localhost:8081/media/16007e32-dc0e-4de3-a5aa-79c894baf180.jpg', '16007e32-dc0e-4de3-a5aa-79c894baf180.jpg', 'image/jpeg', 25541, 'images (3).jpg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:07:38.845825+00');
+INSERT INTO public.media_assets VALUES ('86eac8bd-b171-429a-be59-7bb91a4eb5cd', 'http://localhost:8081/media/86eac8bd-b171-429a-be59-7bb91a4eb5cd.jpg', '86eac8bd-b171-429a-be59-7bb91a4eb5cd.jpg', 'image/jpeg', 23202, 'images (4).jpg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:08:52.264972+00');
+INSERT INTO public.media_assets VALUES ('46fb2567-7e92-46ec-a2ac-75c510f035cd', 'http://localhost:8081/media/46fb2567-7e92-46ec-a2ac-75c510f035cd.jpg', '46fb2567-7e92-46ec-a2ac-75c510f035cd.jpg', 'image/jpeg', 80355, 'Son-3ce-Velvet-Lip-Tint-Definition.jpeg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-19 07:17:30.247367+00');
+INSERT INTO public.media_assets VALUES ('0aae87ce-f578-486b-a28a-0a85d3aa32e7', 'http://localhost:8081/media/0aae87ce-f578-486b-a28a-0a85d3aa32e7.jpg', '0aae87ce-f578-486b-a28a-0a85d3aa32e7.jpg', 'image/jpeg', 41793, 'mau-thiet-ke-poster-my-pham-dep-01.jpg', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-20 00:50:00.85241+00');
+INSERT INTO public.media_assets VALUES ('05f85457-aca7-4031-a347-d6043b667326', 'http://localhost:8081/media/05f85457-aca7-4031-a347-d6043b667326.webp', '05f85457-aca7-4031-a347-d6043b667326.webp', 'image/webp', 13578, '20.webp', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', '2026-10-20 00:57:36.847816+00');
+
+
+--
+-- Data for Name: order_discounts; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: order_items; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.order_items VALUES ('c5f46758-b6ec-4d72-b31d-41c48fd4bed2', '074912d5-4f9a-449b-9089-6c88cde16f0d', 'e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', '3f96b64e-924e-4b02-8766-e9a2175b2911', 'Sữa rửa mặt trà xanh sạch sâu ẩm mịn INNISFREE Green Tea Amino Cleansing Foam 150g', 'Sữa rửa mặt trà xanh sạch sâu ẩm mịn INNISFREE Green Tea Amino Cleansing Foam 150g', 'SKU03', 'http://localhost:8081/media/05f85457-aca7-4031-a347-d6043b667326.webp', 50, 224000, 11200000, 0, 11200000, NULL);
+
+
+--
+-- Data for Name: order_promotion_rules; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.order_promotion_rules VALUES ('d4dfdd5a-d350-4680-a646-4f9baaace95e', 'beb88f35-d77a-4a00-92e1-7e5b88e1a3fc', 200000, 20.00, NULL, '2026-10-20 01:15:56.05794+00', '2026-10-20 01:15:56.05794+00', 1, 'KMHD01', DEFAULT, 'PERCENT', NULL);
+
+
+--
+-- Data for Name: order_status_history; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.order_status_history VALUES ('5d083954-6ed5-4a5b-b366-01c5ad1cbd51', '074912d5-4f9a-449b-9089-6c88cde16f0d', NULL, 'PENDING_CONFIRMATION', NULL, 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', 'Abc', '2026-10-20 01:06:29.264433+00');
+INSERT INTO public.order_status_history VALUES ('9ef76812-aef9-46b2-b9a4-4e59034cb58e', '074912d5-4f9a-449b-9089-6c88cde16f0d', 'PENDING_CONFIRMATION', 'CANCELLED', 'Khách hàng yêu cầu hủy đơn qua website', 'c6ff3bf8-9f56-4654-b94e-dcf48eb465af', 'Abc', '2026-10-20 01:06:38.72892+00');
+
+
+--
+-- Data for Name: orders; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.orders VALUES ('074912d5-4f9a-449b-9089-6c88cde16f0d', 'DH01', '1d4d7cdc-6937-4ad3-8bc0-8576e78c5ace', 'Abc', 'CANCELLED', 'COD', 'abc', '0123456789', '123 thu', 'TPHCM', 'test', NULL, 11200000, 0, 0, 0, 30000, 11230000, NULL, NULL, NULL, '2026-10-20 01:06:38.734291+00', 'Khách hàng yêu cầu hủy đơn qua website', '2026-10-20 01:06:29.264433+00', '2026-10-20 01:06:38.735347+00', 3);
+
+
+--
+-- Data for Name: payments; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: permissions; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.permissions VALUES ('f19576cb-9201-4be2-8869-e8cb4f037616', 'categories.read', 'categories.read', 'Quyền hệ thống Halora: categories.read');
+INSERT INTO public.permissions VALUES ('596245f3-fcd5-4f4a-adee-4e418d4cbc8f', 'categories.create', 'categories.create', 'Quyền hệ thống Halora: categories.create');
+INSERT INTO public.permissions VALUES ('9fe2e482-2770-4e3a-958d-9b5e9b1c957e', 'categories.update', 'categories.update', 'Quyền hệ thống Halora: categories.update');
+INSERT INTO public.permissions VALUES ('c40c5e23-f66a-443e-94b6-65ef5de5885e', 'categories.delete', 'categories.delete', 'Quyền hệ thống Halora: categories.delete');
+INSERT INTO public.permissions VALUES ('d9366acb-5cb7-4077-8267-3f257e3ea444', 'brands.read', 'brands.read', 'Quyền hệ thống Halora: brands.read');
+INSERT INTO public.permissions VALUES ('8060035e-613e-468c-a7ee-ad644e91a065', 'brands.create', 'brands.create', 'Quyền hệ thống Halora: brands.create');
+INSERT INTO public.permissions VALUES ('6f7757f2-347c-43ae-a433-de7d07b57170', 'brands.update', 'brands.update', 'Quyền hệ thống Halora: brands.update');
+INSERT INTO public.permissions VALUES ('cfaca77b-6101-45f0-9723-b936e14f263f', 'brands.delete', 'brands.delete', 'Quyền hệ thống Halora: brands.delete');
+INSERT INTO public.permissions VALUES ('181d79e8-871c-40c4-8cbc-7d2700472ae3', 'products.read', 'products.read', 'Quyền hệ thống Halora: products.read');
+INSERT INTO public.permissions VALUES ('59a82b80-798b-4a21-be5a-48c1c5e2c21f', 'products.create', 'products.create', 'Quyền hệ thống Halora: products.create');
+INSERT INTO public.permissions VALUES ('26d15041-b5a6-44c7-9014-b6598e184167', 'products.update', 'products.update', 'Quyền hệ thống Halora: products.update');
+INSERT INTO public.permissions VALUES ('250f680b-130e-4ae4-a3fa-13ea89ae388e', 'products.delete', 'products.delete', 'Quyền hệ thống Halora: products.delete');
+INSERT INTO public.permissions VALUES ('9c3f9f07-d870-46a3-8a18-f15fa05ea29a', 'customers.read', 'customers.read', 'Quyền hệ thống Halora: customers.read');
+INSERT INTO public.permissions VALUES ('86739854-5304-40b8-a81a-a9b0430ec042', 'customers.update', 'customers.update', 'Quyền hệ thống Halora: customers.update');
+INSERT INTO public.permissions VALUES ('20e05583-4bab-4a53-bcb8-bd00104dfda5', 'customers.delete', 'customers.delete', 'Quyền hệ thống Halora: customers.delete');
+INSERT INTO public.permissions VALUES ('0b0b679e-5e22-4faf-8ea1-1d24b24f722b', 'employees.read', 'employees.read', 'Quyền hệ thống Halora: employees.read');
+INSERT INTO public.permissions VALUES ('61e6b321-11b4-4d55-8715-fa7f4047fe69', 'employees.create', 'employees.create', 'Quyền hệ thống Halora: employees.create');
+INSERT INTO public.permissions VALUES ('41f2cc86-4705-446d-b2e3-34833ab1e713', 'employees.update', 'employees.update', 'Quyền hệ thống Halora: employees.update');
+INSERT INTO public.permissions VALUES ('ea13a510-d812-4f81-9f57-ca3025bfd590', 'employees.delete', 'employees.delete', 'Quyền hệ thống Halora: employees.delete');
+INSERT INTO public.permissions VALUES ('e2fa3362-d313-42a4-ab6e-b1b86a2c0cd4', 'employees.createAccount', 'employees.createAccount', 'Quyền hệ thống Halora: employees.createAccount');
+INSERT INTO public.permissions VALUES ('feb1fb13-49a4-4f51-be9e-382acb6ffb3b', 'employees.assignRoles', 'employees.assignRoles', 'Quyền hệ thống Halora: employees.assignRoles');
+INSERT INTO public.permissions VALUES ('ff3a3773-0f18-4e8e-a58f-dc9f216604a4', 'accounts.read', 'accounts.read', 'Quyền hệ thống Halora: accounts.read');
+INSERT INTO public.permissions VALUES ('a88f75f3-6a63-42cc-bfca-2a83b02a17ab', 'accounts.update', 'accounts.update', 'Quyền hệ thống Halora: accounts.update');
+INSERT INTO public.permissions VALUES ('53b636c6-dba0-4a22-8115-28d6b7a5f78e', 'roles.read', 'roles.read', 'Quyền hệ thống Halora: roles.read');
+INSERT INTO public.permissions VALUES ('4b09f0a1-ae9f-4507-b7d7-79fc37bb6e20', 'permissions.read', 'permissions.read', 'Quyền hệ thống Halora: permissions.read');
+INSERT INTO public.permissions VALUES ('c975885b-c63a-4a46-937b-d91d203bd1df', 'suppliers.read', 'suppliers.read', 'Quyền hệ thống Halora: suppliers.read');
+INSERT INTO public.permissions VALUES ('9156eddf-8323-4e52-9a72-9ec49f3cec68', 'suppliers.create', 'suppliers.create', 'Quyền hệ thống Halora: suppliers.create');
+INSERT INTO public.permissions VALUES ('c20f24c7-4e44-4d50-814d-f731ccfeae7e', 'suppliers.update', 'suppliers.update', 'Quyền hệ thống Halora: suppliers.update');
+INSERT INTO public.permissions VALUES ('fee95416-9f9f-443f-81da-0393b62067c7', 'suppliers.delete', 'suppliers.delete', 'Quyền hệ thống Halora: suppliers.delete');
+INSERT INTO public.permissions VALUES ('f89f675e-2aef-4cee-8301-398ec38a4a1e', 'promotions.read', 'promotions.read', 'Quyền hệ thống Halora: promotions.read');
+INSERT INTO public.permissions VALUES ('21618d00-dab9-450c-bd15-d8d2bb3a927f', 'promotions.create', 'promotions.create', 'Quyền hệ thống Halora: promotions.create');
+INSERT INTO public.permissions VALUES ('0b96ce1b-7cc3-4cdd-9922-3ca77624ef47', 'promotions.update', 'promotions.update', 'Quyền hệ thống Halora: promotions.update');
+INSERT INTO public.permissions VALUES ('822a4bb5-b562-4184-927f-99dbb13a615a', 'promotions.delete', 'promotions.delete', 'Quyền hệ thống Halora: promotions.delete');
+INSERT INTO public.permissions VALUES ('c3c4cd43-552b-49cd-ac35-87b9ccfcd6db', 'orders.read', 'orders.read', 'Quyền hệ thống Halora: orders.read');
+INSERT INTO public.permissions VALUES ('722d3bca-4864-4887-9877-a89b2e2cc97a', 'orders.confirm', 'orders.confirm', 'Quyền hệ thống Halora: orders.confirm');
+INSERT INTO public.permissions VALUES ('9f4678b2-9ed4-420a-87f7-82a93a885fd2', 'orders.dispatch', 'orders.dispatch', 'Quyền hệ thống Halora: orders.dispatch');
+INSERT INTO public.permissions VALUES ('78185802-fcf3-4bd4-9f8b-8df589b0c47f', 'orders.complete', 'orders.complete', 'Quyền hệ thống Halora: orders.complete');
+INSERT INTO public.permissions VALUES ('0c6f187b-2242-42ea-8754-a86fc02d85a5', 'orders.cancel', 'orders.cancel', 'Quyền hệ thống Halora: orders.cancel');
+INSERT INTO public.permissions VALUES ('53538069-6d8d-49dd-a0cb-3c46e7a115b4', 'payments.create', 'payments.create', 'Quyền hệ thống Halora: payments.create');
+INSERT INTO public.permissions VALUES ('e0a1f296-7b0c-440c-b092-6468fb29d003', 'payments.confirm', 'payments.confirm', 'Quyền hệ thống Halora: payments.confirm');
+INSERT INTO public.permissions VALUES ('e52194fe-1cbe-4b3d-8b71-555d908e6622', 'payments.fail', 'payments.fail', 'Quyền hệ thống Halora: payments.fail');
+INSERT INTO public.permissions VALUES ('1e7e3743-2e97-4a47-bc7d-3cdc416e8bcc', 'refunds.confirm', 'refunds.confirm', 'Quyền hệ thống Halora: refunds.confirm');
+INSERT INTO public.permissions VALUES ('89c97f76-991b-47f0-8f7d-30f1a52a384d', 'refunds.fail', 'refunds.fail', 'Quyền hệ thống Halora: refunds.fail');
+INSERT INTO public.permissions VALUES ('49a7ce31-7d1b-4174-ae78-548269476994', 'invoices.read', 'invoices.read', 'Quyền hệ thống Halora: invoices.read');
+INSERT INTO public.permissions VALUES ('5a8fce0f-b607-4146-aeb5-21fff8a9d34a', 'invoices.create', 'invoices.create', 'Quyền hệ thống Halora: invoices.create');
+INSERT INTO public.permissions VALUES ('1f6a49d8-f080-4b88-987c-4a5c628f2bd9', 'invoices.update', 'invoices.update', 'Quyền hệ thống Halora: invoices.update');
+INSERT INTO public.permissions VALUES ('72249a7c-f32a-41df-8cb8-0250fe5d1096', 'invoices.delete', 'invoices.delete', 'Quyền hệ thống Halora: invoices.delete');
+INSERT INTO public.permissions VALUES ('3efbc212-49cf-4ee2-8117-00adc4edc61b', 'invoices.post', 'invoices.post', 'Quyền hệ thống Halora: invoices.post');
+INSERT INTO public.permissions VALUES ('dc17dc2c-34b5-4b96-955c-76e95728a427', 'invoices.export', 'invoices.export', 'Quyền hệ thống Halora: invoices.export');
+INSERT INTO public.permissions VALUES ('5159fb9d-b233-4db0-9c82-be784a87f1ec', 'goodsReceipts.read', 'goodsReceipts.read', 'Quyền hệ thống Halora: goodsReceipts.read');
+INSERT INTO public.permissions VALUES ('2bb8aac3-357d-4a9c-83ef-e1fab0be625e', 'goodsReceipts.create', 'goodsReceipts.create', 'Quyền hệ thống Halora: goodsReceipts.create');
+INSERT INTO public.permissions VALUES ('d62c19c1-fbb2-42e0-b413-61f7b474d4d1', 'goodsReceipts.update', 'goodsReceipts.update', 'Quyền hệ thống Halora: goodsReceipts.update');
+INSERT INTO public.permissions VALUES ('095e4cb9-9ae9-4946-b8fd-17f4ed519482', 'goodsReceipts.delete', 'goodsReceipts.delete', 'Quyền hệ thống Halora: goodsReceipts.delete');
+INSERT INTO public.permissions VALUES ('b12f6a6d-9a5c-4cf5-968d-280ae07b1f5b', 'goodsReceipts.post', 'goodsReceipts.post', 'Quyền hệ thống Halora: goodsReceipts.post');
+INSERT INTO public.permissions VALUES ('9486cffd-4640-4ee4-be7b-8f63a440f407', 'goodsReceipts.export', 'goodsReceipts.export', 'Quyền hệ thống Halora: goodsReceipts.export');
+INSERT INTO public.permissions VALUES ('4de7920b-94aa-4273-a9b6-a6559ebd6ed1', 'inventory.read', 'inventory.read', 'Quyền hệ thống Halora: inventory.read');
+INSERT INTO public.permissions VALUES ('5f1f8695-98e1-4f33-b082-6b8bcfa1c042', 'inventoryAdjustments.read', 'inventoryAdjustments.read', 'Quyền hệ thống Halora: inventoryAdjustments.read');
+INSERT INTO public.permissions VALUES ('e60b0707-ac2f-4a7f-93af-87c92bed85b9', 'inventoryAdjustments.create', 'inventoryAdjustments.create', 'Quyền hệ thống Halora: inventoryAdjustments.create');
+INSERT INTO public.permissions VALUES ('4bba4819-9fc8-4795-a3b7-aaeb99969678', 'inventoryAdjustments.update', 'inventoryAdjustments.update', 'Quyền hệ thống Halora: inventoryAdjustments.update');
+INSERT INTO public.permissions VALUES ('2997f3e2-e1b4-4b9c-89f1-92d01770bd5a', 'inventoryAdjustments.delete', 'inventoryAdjustments.delete', 'Quyền hệ thống Halora: inventoryAdjustments.delete');
+INSERT INTO public.permissions VALUES ('3396c551-decb-4123-ad44-704006e47886', 'inventoryAdjustments.post', 'inventoryAdjustments.post', 'Quyền hệ thống Halora: inventoryAdjustments.post');
+INSERT INTO public.permissions VALUES ('a51654c7-9881-41f2-ab8e-84278fe4fd0c', 'reports.read', 'reports.read', 'Quyền hệ thống Halora: reports.read');
+INSERT INTO public.permissions VALUES ('adebd887-9f9e-4470-b4ee-6c5253664a0c', 'reports.export', 'reports.export', 'Quyền hệ thống Halora: reports.export');
+INSERT INTO public.permissions VALUES ('660f3edb-8a29-42fa-8854-c55e1c99d9e5', 'media.create', 'media.create', 'Quyền hệ thống Halora: media.create');
+INSERT INTO public.permissions VALUES ('045b2b7e-1c6b-4150-be49-641202bfbb51', 'banners.read', 'banners.read', 'Quyền hệ thống Halora: banners.read');
+INSERT INTO public.permissions VALUES ('7952570b-67dd-4422-915c-d41c6dad1a49', 'banners.create', 'banners.create', 'Quyền hệ thống Halora: banners.create');
+INSERT INTO public.permissions VALUES ('8cdf3511-e0ac-4a4c-ba58-02a5e34f38bb', 'banners.update', 'banners.update', 'Quyền hệ thống Halora: banners.update');
+INSERT INTO public.permissions VALUES ('90b2890b-1fab-4df7-867a-613aed9e6956', 'banners.delete', 'banners.delete', 'Quyền hệ thống Halora: banners.delete');
+
+
+--
+-- Data for Name: product_images; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: product_promotion_rules; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: product_variants; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.product_variants VALUES ('8c7318fb-5a7e-4981-bf1e-0bbb48d8a68c', '91976092-3d19-4fdc-aad0-26b29123f363', 'SKU01', 'Daffodil', 'Đậu đỏ', NULL, NULL, 287100, NULL, 10, 'ACTIVE', '2026-10-19 07:32:20.702106+00', '2026-10-19 07:32:20.702106+00', 1);
+INSERT INTO public.product_variants VALUES ('928bb1b4-725f-4239-8f05-16a83031deb2', '02e1f91a-6fa3-4200-9bcc-f7aa54c7c217', 'SKU02', 'Son dưỡng môi Cocoon dầu dừa Bến Tre', NULL, NULL, NULL, 32000, NULL, 10, 'ACTIVE', '2026-10-19 08:44:21.460106+00', '2026-10-19 08:44:21.460106+00', 1);
+INSERT INTO public.product_variants VALUES ('3f96b64e-924e-4b02-8766-e9a2175b2911', 'e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', 'SKU03', 'Sữa rửa mặt trà xanh sạch sâu ẩm mịn INNISFREE Green Tea Amino Cleansing Foam 150g', NULL, NULL, NULL, 224000, NULL, 10, 'ACTIVE', '2026-10-20 00:58:30.654316+00', '2026-10-20 00:58:30.654316+00', 1);
+
+
+--
+-- Data for Name: products; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.products VALUES ('02e1f91a-6fa3-4200-9bcc-f7aa54c7c217', 'SP01', 'Son dưỡng môi Cocoon dầu dừa Bến Tre', 'son-duong-moi-cocoon-dau-dua-ben-tre', 'fb998eb2-6025-4a0a-b328-70cee57e60ce', '298a6951-b9d3-4292-bded-e8fa377f599b', 'Son dưỡng dầu dừa Bến Tre 5g đến từ thương hiệu mỹ phẩm Cocoon của Việt Nam. Đây là sản phẩm thuần chay tự nhiên 100% từ thành phần thực vật, không chứa các chất có hại cho môi. Son dưỡng dầu dừa Bến Tre giúp đôi môi mềm mượt, căng mọng, chống khô môi, nứt nẻ do thời tiết.', 'Cocos nucifera Oil, Bis-Diglyceryl Polyacyladipate-2, Synthetic Beeswax, Candelilla Cera, C15-19, Alkane, Butyrospermum Parkii Butter, Tocopheryl acetate, C10-18 Triglycerides', 'Son dưỡng có mùi thơm tự nhiên từ dầu dừa Bến Tre giúp dưỡng ẩm, bảo vệ và chống khô môi do thời tiết.', false, 'ACTIVE', '2026-10-19 07:11:13.753205+00', '2026-10-19 07:11:13.753205+00', 1, '86eac8bd-b171-429a-be59-7bb91a4eb5cd');
+INSERT INTO public.products VALUES ('91976092-3d19-4fdc-aad0-26b29123f363', 'SP02', 'Son kem lì nhung mịn 3CE Velvet Lip Tint', 'son-kem-li-nhung-min-3ce-velvet-lip-tint', 'fb998eb2-6025-4a0a-b328-70cee57e60ce', '23cbeade-d559-4e35-aab0-b47e80f4e6e8', 'Thỏi son nhung lì 3CE huyền thoại với tham vọng sẽ chinh phục phái đẹp bằng BST son đã được "tích hợp 2 trong 1" - Chất son nhung mịn vừa đóng vai trò như là một lớp lót lấp đầy đôi môi của bạn, vừa tan chảy vào môi, tạo cảm giác mịn mướt. Chất son nhung mịn lì lên chuẩn và làm nổi bật được các màu son trên gương mặt, mang đến cho các cô gái một vẻ ngoài rực rỡ và quyến rũ.', 'DIMETHICONE, ROSE EXTRACT, CYCLOPENTASILOXANE, POLYGLYCERYL-2 TRIISOSTEARATE, DIMETHICONE CROSSPOLYMER, DIMETHICONE/VINYL DIMETHICONE CROSSPOLYMER, ISODODECANE, CYCLOHEXASILOXANE, YELLOW 6 LAKE (CI 1', 'Làm đẹp cho môi', false, 'ACTIVE', '2026-10-19 07:16:31.166612+00', '2026-10-19 07:17:31.172057+00', 2, '46fb2567-7e92-46ec-a2ac-75c510f035cd');
+INSERT INTO public.products VALUES ('e61c4d5c-7a44-4d9c-9563-2a40572f9bbb', 'SP03', 'Sữa rửa mặt trà xanh sạch sâu ẩm mịn INNISFREE Green Tea Amino Cleansing Foam 150g', 'sua-rua-mat-tra-xanh-sach-sau-am-min-innisfree-green-tea-amino-cleansing-foam-150g', '663fea84-0cb9-4dbc-8bdd-72bf01473073', '6ab7e847-7377-483d-be15-ecfd771a938c', 'Sữa rửa mặt Innisfree Green Tea (đặc biệt là dòng Green Tea Amino Cleansing Foam) nổi bật với khả năng làm sạch sâu bụi bẩn, dầu thừa mà vẫn cấp ẩm, cân bằng độ pH. Nhờ chiết xuất trà xanh tươi và phức hợp amino acid, sản phẩm giúp làm dịu da, ngăn ngừa mụn, mang lại làn da mềm mịn mà không gây khô căng sau khi rửa.', 'WATER / AQUA / EAU, GLYCERIN, MYRISTIC ACID, LAURIC ACID, POTASSIUM HYDROXIDE, STEARIC ACID, GLYCERYL STEARATE, GLYCOL DISTEARATE, PALMITIC ACID, LAURYL HYDROXYSULTAINE, POLYQUATERNIUM-22, LAURYL GLUCOSIDE, PROPANEDIOL, POTASSIUM COCOYL GLYCINATE, FRAGRANCE / PARFUM, 1,2-HEXANEDIOL, HYDROLYZED CORN STARCH, PINUS DENSIFLORA LEAF EXTRACT, LINALOOL, LIMONENE, DISODIUM EDTA, BUTYLENE GLYCOL, ARGININE*, ASPARTIC ACID*, GLUTAMIC ACID*, ETHYLHEXYLGLYCERIN, CAMELLIA SINENSIS LEAF EXTRACT, ACRYLATES/STEARYL METHACRYLATE COPOLYMER, TREMELLA FUCIFORMIS SPOROCARP EXTRACT, TETRASODIUM EDTA, HYALURONIC ACID, XANTHAN GUM, CERAMIDE NP, ACORUS CALAMUS ROOT EXTRACT', 'Làm sạch sâu, thông thoáng lỗ chân lông: Cuốn trôi bụi bẩn, bã nhờn và cặn trang điểm nhẹ, giúp da thông thoáng.
+Dưỡng ẩm, hạn chế khô căng: Cung cấp độ ẩm dồi dào, cân bằng lượng dầu trên da để da luôn mềm mại sau khi sử dụng.
+Làm dịu da : Chiết xuất trà xanh giàu chất chống oxy hóa, hỗ trợ làm dịu các vùng da bị kích ứng', true, 'ACTIVE', '2026-10-20 00:58:30.654316+00', '2026-10-20 01:04:24.946621+00', 3, '05f85457-aca7-4031-a347-d6043b667326');
+
+
+--
+-- Data for Name: promotion_usage; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: promotions; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.promotions VALUES ('beb88f35-d77a-4a00-92e1-7e5b88e1a3fc', 'KM01', 'Giảm 20% cho đơn hàng từ 200k', NULL, '2026-10-20 01:14:16.665+00', '2026-10-27 01:14:16.665+00', 'ACTIVE', '2026-10-20 01:15:56.007997+00', '2026-10-20 01:15:56.105896+00', 2, 'ORDER', NULL);
+INSERT INTO public.promotions VALUES ('8b0d1d01-27c4-432a-bd25-07db88e828ac', 'KM02', 'Giảm 25% cho đơn từ 100.000đ tối đa 50.000đ', NULL, '2026-10-20 09:18:59.884+00', '2026-10-27 09:18:59.884+00', 'DRAFT', '2026-10-20 09:20:00.910239+00', '2026-10-20 09:20:00.910239+00', 1, 'VOUCHER', NULL);
+
+
+--
+-- Data for Name: refunds; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: role_permissions; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '045b2b7e-1c6b-4150-be49-641202bfbb51');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '045b2b7e-1c6b-4150-be49-641202bfbb51');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '7952570b-67dd-4422-915c-d41c6dad1a49');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '7952570b-67dd-4422-915c-d41c6dad1a49');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '8cdf3511-e0ac-4a4c-ba58-02a5e34f38bb');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '8cdf3511-e0ac-4a4c-ba58-02a5e34f38bb');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '90b2890b-1fab-4df7-867a-613aed9e6956');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '90b2890b-1fab-4df7-867a-613aed9e6956');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'f19576cb-9201-4be2-8869-e8cb4f037616');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '596245f3-fcd5-4f4a-adee-4e418d4cbc8f');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9fe2e482-2770-4e3a-958d-9b5e9b1c957e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c40c5e23-f66a-443e-94b6-65ef5de5885e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '8060035e-613e-468c-a7ee-ad644e91a065');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '6f7757f2-347c-43ae-a433-de7d07b57170');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'cfaca77b-6101-45f0-9723-b936e14f263f');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '59a82b80-798b-4a21-be5a-48c1c5e2c21f');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '26d15041-b5a6-44c7-9014-b6598e184167');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '250f680b-130e-4ae4-a3fa-13ea89ae388e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9c3f9f07-d870-46a3-8a18-f15fa05ea29a');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '86739854-5304-40b8-a81a-a9b0430ec042');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '20e05583-4bab-4a53-bcb8-bd00104dfda5');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '0b0b679e-5e22-4faf-8ea1-1d24b24f722b');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '61e6b321-11b4-4d55-8715-fa7f4047fe69');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '41f2cc86-4705-446d-b2e3-34833ab1e713');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'ea13a510-d812-4f81-9f57-ca3025bfd590');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e2fa3362-d313-42a4-ab6e-b1b86a2c0cd4');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'feb1fb13-49a4-4f51-be9e-382acb6ffb3b');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'ff3a3773-0f18-4e8e-a58f-dc9f216604a4');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'a88f75f3-6a63-42cc-bfca-2a83b02a17ab');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '53b636c6-dba0-4a22-8115-28d6b7a5f78e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '4b09f0a1-ae9f-4507-b7d7-79fc37bb6e20');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c975885b-c63a-4a46-937b-d91d203bd1df');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9156eddf-8323-4e52-9a72-9ec49f3cec68');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c20f24c7-4e44-4d50-814d-f731ccfeae7e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'fee95416-9f9f-443f-81da-0393b62067c7');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'f89f675e-2aef-4cee-8301-398ec38a4a1e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '21618d00-dab9-450c-bd15-d8d2bb3a927f');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '0b96ce1b-7cc3-4cdd-9922-3ca77624ef47');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '822a4bb5-b562-4184-927f-99dbb13a615a');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '722d3bca-4864-4887-9877-a89b2e2cc97a');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9f4678b2-9ed4-420a-87f7-82a93a885fd2');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '78185802-fcf3-4bd4-9f8b-8df589b0c47f');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '0c6f187b-2242-42ea-8754-a86fc02d85a5');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '53538069-6d8d-49dd-a0cb-3c46e7a115b4');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e0a1f296-7b0c-440c-b092-6468fb29d003');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e52194fe-1cbe-4b3d-8b71-555d908e6622');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '1e7e3743-2e97-4a47-bc7d-3cdc416e8bcc');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '89c97f76-991b-47f0-8f7d-30f1a52a384d');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '49a7ce31-7d1b-4174-ae78-548269476994');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '5a8fce0f-b607-4146-aeb5-21fff8a9d34a');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '1f6a49d8-f080-4b88-987c-4a5c628f2bd9');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '72249a7c-f32a-41df-8cb8-0250fe5d1096');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '3efbc212-49cf-4ee2-8117-00adc4edc61b');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'dc17dc2c-34b5-4b96-955c-76e95728a427');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '5159fb9d-b233-4db0-9c82-be784a87f1ec');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '2bb8aac3-357d-4a9c-83ef-e1fab0be625e');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'd62c19c1-fbb2-42e0-b413-61f7b474d4d1');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '095e4cb9-9ae9-4946-b8fd-17f4ed519482');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'b12f6a6d-9a5c-4cf5-968d-280ae07b1f5b');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9486cffd-4640-4ee4-be7b-8f63a440f407');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '5f1f8695-98e1-4f33-b082-6b8bcfa1c042');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e60b0707-ac2f-4a7f-93af-87c92bed85b9');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '4bba4819-9fc8-4795-a3b7-aaeb99969678');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '2997f3e2-e1b4-4b9c-89f1-92d01770bd5a');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '3396c551-decb-4123-ad44-704006e47886');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'a51654c7-9881-41f2-ab8e-84278fe4fd0c');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'adebd887-9f9e-4470-b4ee-6c5253664a0c');
+INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '660f3edb-8a29-42fa-8854-c55e1c99d9e5');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'f19576cb-9201-4be2-8869-e8cb4f037616');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'f19576cb-9201-4be2-8869-e8cb4f037616');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'f19576cb-9201-4be2-8869-e8cb4f037616');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '596245f3-fcd5-4f4a-adee-4e418d4cbc8f');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9fe2e482-2770-4e3a-958d-9b5e9b1c957e');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c40c5e23-f66a-443e-94b6-65ef5de5885e');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '8060035e-613e-468c-a7ee-ad644e91a065');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '6f7757f2-347c-43ae-a433-de7d07b57170');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'cfaca77b-6101-45f0-9723-b936e14f263f');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '59a82b80-798b-4a21-be5a-48c1c5e2c21f');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '26d15041-b5a6-44c7-9014-b6598e184167');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '250f680b-130e-4ae4-a3fa-13ea89ae388e');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '9c3f9f07-d870-46a3-8a18-f15fa05ea29a');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '9c3f9f07-d870-46a3-8a18-f15fa05ea29a');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '86739854-5304-40b8-a81a-a9b0430ec042');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '20e05583-4bab-4a53-bcb8-bd00104dfda5');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '0b0b679e-5e22-4faf-8ea1-1d24b24f722b');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c975885b-c63a-4a46-937b-d91d203bd1df');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9156eddf-8323-4e52-9a72-9ec49f3cec68');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c20f24c7-4e44-4d50-814d-f731ccfeae7e');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'fee95416-9f9f-443f-81da-0393b62067c7');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '722d3bca-4864-4887-9877-a89b2e2cc97a');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '722d3bca-4864-4887-9877-a89b2e2cc97a');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '9f4678b2-9ed4-420a-87f7-82a93a885fd2');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9f4678b2-9ed4-420a-87f7-82a93a885fd2');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '78185802-fcf3-4bd4-9f8b-8df589b0c47f');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '0c6f187b-2242-42ea-8754-a86fc02d85a5');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '53538069-6d8d-49dd-a0cb-3c46e7a115b4');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '53538069-6d8d-49dd-a0cb-3c46e7a115b4');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'e0a1f296-7b0c-440c-b092-6468fb29d003');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'e52194fe-1cbe-4b3d-8b71-555d908e6622');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '1e7e3743-2e97-4a47-bc7d-3cdc416e8bcc');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '89c97f76-991b-47f0-8f7d-30f1a52a384d');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '49a7ce31-7d1b-4174-ae78-548269476994');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '49a7ce31-7d1b-4174-ae78-548269476994');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '5a8fce0f-b607-4146-aeb5-21fff8a9d34a');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '5a8fce0f-b607-4146-aeb5-21fff8a9d34a');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '1f6a49d8-f080-4b88-987c-4a5c628f2bd9');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '1f6a49d8-f080-4b88-987c-4a5c628f2bd9');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '72249a7c-f32a-41df-8cb8-0250fe5d1096');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '3efbc212-49cf-4ee2-8117-00adc4edc61b');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '3efbc212-49cf-4ee2-8117-00adc4edc61b');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'dc17dc2c-34b5-4b96-955c-76e95728a427');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'dc17dc2c-34b5-4b96-955c-76e95728a427');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '5159fb9d-b233-4db0-9c82-be784a87f1ec');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '5159fb9d-b233-4db0-9c82-be784a87f1ec');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '2bb8aac3-357d-4a9c-83ef-e1fab0be625e');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'd62c19c1-fbb2-42e0-b413-61f7b474d4d1');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '095e4cb9-9ae9-4946-b8fd-17f4ed519482');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'b12f6a6d-9a5c-4cf5-968d-280ae07b1f5b');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9486cffd-4640-4ee4-be7b-8f63a440f407');
+INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '5f1f8695-98e1-4f33-b082-6b8bcfa1c042');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'e60b0707-ac2f-4a7f-93af-87c92bed85b9');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '4bba4819-9fc8-4795-a3b7-aaeb99969678');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '2997f3e2-e1b4-4b9c-89f1-92d01770bd5a');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '3396c551-decb-4123-ad44-704006e47886');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'a51654c7-9881-41f2-ab8e-84278fe4fd0c');
+INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'adebd887-9f9e-4470-b4ee-6c5253664a0c');
+INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '660f3edb-8a29-42fa-8854-c55e1c99d9e5');
+
+
+--
+-- Data for Name: roles; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.roles VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'ADMIN', 'Quản trị viên', 'Quản trị toàn bộ hệ thống', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
+INSERT INTO public.roles VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'SALES', 'Bán hàng', 'Quản lý khách hàng và xử lý đơn hàng', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
+INSERT INTO public.roles VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'WAREHOUSE', 'Kho', 'Quản lý sản phẩm, cung ứng và kho', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
+INSERT INTO public.roles VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'ACCOUNTANT', 'Kế toán', 'Đối soát thanh toán, hóa đơn và báo cáo', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
+INSERT INTO public.roles VALUES ('cea1405d-53cf-4da9-b03b-952134551d35', 'CUSTOMER', 'Khách hàng', 'Truy cập dữ liệu cá nhân qua /me', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
+
+
+--
+-- Data for Name: stock_movements; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.stock_movements VALUES ('0885dfdb-048e-42fe-b1bd-55ea9954a1b7', '8c7318fb-5a7e-4981-bf1e-0bbb48d8a68c', 'SKU01', 'RECEIPT', 20, 20, 'GOODS_RECEIPT', 'b1d4cd87-21af-47bb-9a1b-0b3acb75b3eb', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', 'Admin Halora', NULL, '2026-10-19 09:38:44.989018+00');
+INSERT INTO public.stock_movements VALUES ('336a9b8c-4e04-438b-a028-cb45b130910d', '3f96b64e-924e-4b02-8766-e9a2175b2911', 'SKU03', 'RECEIPT', 50, 50, 'GOODS_RECEIPT', '3f471bb6-ff7f-4f42-80f9-4f90e16ce3f6', 'f2aa7748-e7cd-497e-8bab-dfb8d3429908', 'Admin Halora', NULL, '2026-10-20 01:01:51.843235+00');
+
+
+--
+-- Data for Name: supplier_variants; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.supplier_variants VALUES ('b39d75e8-6810-4045-a13c-5ca3eb304a6d', '919397c2-4150-4e0c-a6da-b32a0fd782d6', '8c7318fb-5a7e-4981-bf1e-0bbb48d8a68c', 150000, 'ACTIVE', '2026-10-19 09:29:08.279662+00', '2026-10-19 09:29:08.279662+00', 1);
+INSERT INTO public.supplier_variants VALUES ('19e6e200-69a3-4b2b-b7bb-f566a6871237', '3460159d-7df7-4bd6-b34e-f2e46e387286', '3f96b64e-924e-4b02-8766-e9a2175b2911', 160000, 'ACTIVE', '2026-10-20 01:01:05.012706+00', '2026-10-20 01:01:05.012706+00', 1);
+
+
+--
+-- Data for Name: suppliers; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.suppliers VALUES ('919397c2-4150-4e0c-a6da-b32a0fd782d6', 'NCC01', 'Công ty TNHH A', 'Nguyễn Văn A', '0123456789', 'contact.nva@gmail.com', 'Số 123 Đường Abc, Phường Xyz, TPHCM', 'ACTIVE', '2026-10-19 06:47:46.082483+00', '2026-10-19 06:47:46.082483+00', 1);
+INSERT INTO public.suppliers VALUES ('3460159d-7df7-4bd6-b34e-f2e46e387286', 'NCC02', 'Công ty TNHH B', 'Lê Thị B', '0987654321', 'contact.ltb@gmail.com', 'Số 567 Đường Efh, Phường Klf, TPHCM', 'ACTIVE', '2026-10-20 01:00:46.036782+00', '2026-10-20 01:00:46.036782+00', 1);
+
+
+--
+-- Data for Name: voucher_redemptions; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: vouchers; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.vouchers VALUES ('0fe1a5f0-3867-45e4-a7f6-d93aeb2c9da5', '8b0d1d01-27c4-432a-bd25-07db88e828ac', 'GIAMGIA01', 25.00, 100000, 50000, 10, 1, 'ACTIVE', '2026-10-20 09:20:00.910239+00', '2026-10-20 09:20:00.910239+00', 1, DEFAULT, 'PERCENT', NULL);
+
+
+--
+-- Name: business_code_sequence; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.business_code_sequence', 1, false);
+
+
+--
+-- Name: pgmigrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.pgmigrations_id_seq', 1, true);
 
 
 --
@@ -3232,290 +3848,7 @@ ALTER TABLE ONLY public.vouchers
 
 
 
--- System configuration only.
---
--- PostgreSQL database dump
---
-
-
--- Dumped from database version 18.6 (Debian 18.6-1.pgdg13+2)
--- Dumped by pg_dump version 18.6 (Debian 18.6-1.pgdg13+2)
-
-SET statement_timeout = 0;
-SET lock_timeout = 0;
-SET idle_in_transaction_session_timeout = 0;
-SET transaction_timeout = 0;
-SET client_encoding = 'UTF8';
-SET standard_conforming_strings = on;
-SELECT pg_catalog.set_config('search_path', '', false);
-SET check_function_bodies = false;
-SET xmloption = content;
-SET client_min_messages = warning;
-SET row_security = off;
-
---
--- Data for Name: business_code_counters; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.business_code_counters VALUES ('TK', 0);
-INSERT INTO public.business_code_counters VALUES ('KH', 0);
-INSERT INTO public.business_code_counters VALUES ('NV', 0);
-INSERT INTO public.business_code_counters VALUES ('LSP', 0);
-INSERT INTO public.business_code_counters VALUES ('TH', 0);
-INSERT INTO public.business_code_counters VALUES ('SP', 0);
-INSERT INTO public.business_code_counters VALUES ('SKU', 0);
-INSERT INTO public.business_code_counters VALUES ('NCC', 0);
-INSERT INTO public.business_code_counters VALUES ('DH', 0);
-INSERT INTO public.business_code_counters VALUES ('HD', 0);
-INSERT INTO public.business_code_counters VALUES ('PN', 0);
-INSERT INTO public.business_code_counters VALUES ('DC', 0);
-INSERT INTO public.business_code_counters VALUES ('BN', 0);
-INSERT INTO public.business_code_counters VALUES ('KMSP', 0);
-INSERT INTO public.business_code_counters VALUES ('KMHD', 0);
-INSERT INTO public.business_code_counters VALUES ('KM', 0);
-INSERT INTO public.business_code_counters VALUES ('VC', 0);
-
-
---
--- Data for Name: permissions; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.permissions VALUES ('f19576cb-9201-4be2-8869-e8cb4f037616', 'categories.read', 'categories.read', 'Quyền hệ thống Halora: categories.read');
-INSERT INTO public.permissions VALUES ('596245f3-fcd5-4f4a-adee-4e418d4cbc8f', 'categories.create', 'categories.create', 'Quyền hệ thống Halora: categories.create');
-INSERT INTO public.permissions VALUES ('9fe2e482-2770-4e3a-958d-9b5e9b1c957e', 'categories.update', 'categories.update', 'Quyền hệ thống Halora: categories.update');
-INSERT INTO public.permissions VALUES ('c40c5e23-f66a-443e-94b6-65ef5de5885e', 'categories.delete', 'categories.delete', 'Quyền hệ thống Halora: categories.delete');
-INSERT INTO public.permissions VALUES ('d9366acb-5cb7-4077-8267-3f257e3ea444', 'brands.read', 'brands.read', 'Quyền hệ thống Halora: brands.read');
-INSERT INTO public.permissions VALUES ('8060035e-613e-468c-a7ee-ad644e91a065', 'brands.create', 'brands.create', 'Quyền hệ thống Halora: brands.create');
-INSERT INTO public.permissions VALUES ('6f7757f2-347c-43ae-a433-de7d07b57170', 'brands.update', 'brands.update', 'Quyền hệ thống Halora: brands.update');
-INSERT INTO public.permissions VALUES ('cfaca77b-6101-45f0-9723-b936e14f263f', 'brands.delete', 'brands.delete', 'Quyền hệ thống Halora: brands.delete');
-INSERT INTO public.permissions VALUES ('181d79e8-871c-40c4-8cbc-7d2700472ae3', 'products.read', 'products.read', 'Quyền hệ thống Halora: products.read');
-INSERT INTO public.permissions VALUES ('59a82b80-798b-4a21-be5a-48c1c5e2c21f', 'products.create', 'products.create', 'Quyền hệ thống Halora: products.create');
-INSERT INTO public.permissions VALUES ('26d15041-b5a6-44c7-9014-b6598e184167', 'products.update', 'products.update', 'Quyền hệ thống Halora: products.update');
-INSERT INTO public.permissions VALUES ('250f680b-130e-4ae4-a3fa-13ea89ae388e', 'products.delete', 'products.delete', 'Quyền hệ thống Halora: products.delete');
-INSERT INTO public.permissions VALUES ('9c3f9f07-d870-46a3-8a18-f15fa05ea29a', 'customers.read', 'customers.read', 'Quyền hệ thống Halora: customers.read');
-INSERT INTO public.permissions VALUES ('86739854-5304-40b8-a81a-a9b0430ec042', 'customers.update', 'customers.update', 'Quyền hệ thống Halora: customers.update');
-INSERT INTO public.permissions VALUES ('20e05583-4bab-4a53-bcb8-bd00104dfda5', 'customers.delete', 'customers.delete', 'Quyền hệ thống Halora: customers.delete');
-INSERT INTO public.permissions VALUES ('0b0b679e-5e22-4faf-8ea1-1d24b24f722b', 'employees.read', 'employees.read', 'Quyền hệ thống Halora: employees.read');
-INSERT INTO public.permissions VALUES ('61e6b321-11b4-4d55-8715-fa7f4047fe69', 'employees.create', 'employees.create', 'Quyền hệ thống Halora: employees.create');
-INSERT INTO public.permissions VALUES ('41f2cc86-4705-446d-b2e3-34833ab1e713', 'employees.update', 'employees.update', 'Quyền hệ thống Halora: employees.update');
-INSERT INTO public.permissions VALUES ('ea13a510-d812-4f81-9f57-ca3025bfd590', 'employees.delete', 'employees.delete', 'Quyền hệ thống Halora: employees.delete');
-INSERT INTO public.permissions VALUES ('e2fa3362-d313-42a4-ab6e-b1b86a2c0cd4', 'employees.createAccount', 'employees.createAccount', 'Quyền hệ thống Halora: employees.createAccount');
-INSERT INTO public.permissions VALUES ('feb1fb13-49a4-4f51-be9e-382acb6ffb3b', 'employees.assignRoles', 'employees.assignRoles', 'Quyền hệ thống Halora: employees.assignRoles');
-INSERT INTO public.permissions VALUES ('ff3a3773-0f18-4e8e-a58f-dc9f216604a4', 'accounts.read', 'accounts.read', 'Quyền hệ thống Halora: accounts.read');
-INSERT INTO public.permissions VALUES ('a88f75f3-6a63-42cc-bfca-2a83b02a17ab', 'accounts.update', 'accounts.update', 'Quyền hệ thống Halora: accounts.update');
-INSERT INTO public.permissions VALUES ('53b636c6-dba0-4a22-8115-28d6b7a5f78e', 'roles.read', 'roles.read', 'Quyền hệ thống Halora: roles.read');
-INSERT INTO public.permissions VALUES ('4b09f0a1-ae9f-4507-b7d7-79fc37bb6e20', 'permissions.read', 'permissions.read', 'Quyền hệ thống Halora: permissions.read');
-INSERT INTO public.permissions VALUES ('c975885b-c63a-4a46-937b-d91d203bd1df', 'suppliers.read', 'suppliers.read', 'Quyền hệ thống Halora: suppliers.read');
-INSERT INTO public.permissions VALUES ('9156eddf-8323-4e52-9a72-9ec49f3cec68', 'suppliers.create', 'suppliers.create', 'Quyền hệ thống Halora: suppliers.create');
-INSERT INTO public.permissions VALUES ('c20f24c7-4e44-4d50-814d-f731ccfeae7e', 'suppliers.update', 'suppliers.update', 'Quyền hệ thống Halora: suppliers.update');
-INSERT INTO public.permissions VALUES ('fee95416-9f9f-443f-81da-0393b62067c7', 'suppliers.delete', 'suppliers.delete', 'Quyền hệ thống Halora: suppliers.delete');
-INSERT INTO public.permissions VALUES ('f89f675e-2aef-4cee-8301-398ec38a4a1e', 'promotions.read', 'promotions.read', 'Quyền hệ thống Halora: promotions.read');
-INSERT INTO public.permissions VALUES ('21618d00-dab9-450c-bd15-d8d2bb3a927f', 'promotions.create', 'promotions.create', 'Quyền hệ thống Halora: promotions.create');
-INSERT INTO public.permissions VALUES ('0b96ce1b-7cc3-4cdd-9922-3ca77624ef47', 'promotions.update', 'promotions.update', 'Quyền hệ thống Halora: promotions.update');
-INSERT INTO public.permissions VALUES ('822a4bb5-b562-4184-927f-99dbb13a615a', 'promotions.delete', 'promotions.delete', 'Quyền hệ thống Halora: promotions.delete');
-INSERT INTO public.permissions VALUES ('c3c4cd43-552b-49cd-ac35-87b9ccfcd6db', 'orders.read', 'orders.read', 'Quyền hệ thống Halora: orders.read');
-INSERT INTO public.permissions VALUES ('722d3bca-4864-4887-9877-a89b2e2cc97a', 'orders.confirm', 'orders.confirm', 'Quyền hệ thống Halora: orders.confirm');
-INSERT INTO public.permissions VALUES ('9f4678b2-9ed4-420a-87f7-82a93a885fd2', 'orders.dispatch', 'orders.dispatch', 'Quyền hệ thống Halora: orders.dispatch');
-INSERT INTO public.permissions VALUES ('78185802-fcf3-4bd4-9f8b-8df589b0c47f', 'orders.complete', 'orders.complete', 'Quyền hệ thống Halora: orders.complete');
-INSERT INTO public.permissions VALUES ('0c6f187b-2242-42ea-8754-a86fc02d85a5', 'orders.cancel', 'orders.cancel', 'Quyền hệ thống Halora: orders.cancel');
-INSERT INTO public.permissions VALUES ('53538069-6d8d-49dd-a0cb-3c46e7a115b4', 'payments.create', 'payments.create', 'Quyền hệ thống Halora: payments.create');
-INSERT INTO public.permissions VALUES ('e0a1f296-7b0c-440c-b092-6468fb29d003', 'payments.confirm', 'payments.confirm', 'Quyền hệ thống Halora: payments.confirm');
-INSERT INTO public.permissions VALUES ('e52194fe-1cbe-4b3d-8b71-555d908e6622', 'payments.fail', 'payments.fail', 'Quyền hệ thống Halora: payments.fail');
-INSERT INTO public.permissions VALUES ('1e7e3743-2e97-4a47-bc7d-3cdc416e8bcc', 'refunds.confirm', 'refunds.confirm', 'Quyền hệ thống Halora: refunds.confirm');
-INSERT INTO public.permissions VALUES ('89c97f76-991b-47f0-8f7d-30f1a52a384d', 'refunds.fail', 'refunds.fail', 'Quyền hệ thống Halora: refunds.fail');
-INSERT INTO public.permissions VALUES ('49a7ce31-7d1b-4174-ae78-548269476994', 'invoices.read', 'invoices.read', 'Quyền hệ thống Halora: invoices.read');
-INSERT INTO public.permissions VALUES ('5a8fce0f-b607-4146-aeb5-21fff8a9d34a', 'invoices.create', 'invoices.create', 'Quyền hệ thống Halora: invoices.create');
-INSERT INTO public.permissions VALUES ('1f6a49d8-f080-4b88-987c-4a5c628f2bd9', 'invoices.update', 'invoices.update', 'Quyền hệ thống Halora: invoices.update');
-INSERT INTO public.permissions VALUES ('72249a7c-f32a-41df-8cb8-0250fe5d1096', 'invoices.delete', 'invoices.delete', 'Quyền hệ thống Halora: invoices.delete');
-INSERT INTO public.permissions VALUES ('3efbc212-49cf-4ee2-8117-00adc4edc61b', 'invoices.post', 'invoices.post', 'Quyền hệ thống Halora: invoices.post');
-INSERT INTO public.permissions VALUES ('dc17dc2c-34b5-4b96-955c-76e95728a427', 'invoices.export', 'invoices.export', 'Quyền hệ thống Halora: invoices.export');
-INSERT INTO public.permissions VALUES ('5159fb9d-b233-4db0-9c82-be784a87f1ec', 'goodsReceipts.read', 'goodsReceipts.read', 'Quyền hệ thống Halora: goodsReceipts.read');
-INSERT INTO public.permissions VALUES ('2bb8aac3-357d-4a9c-83ef-e1fab0be625e', 'goodsReceipts.create', 'goodsReceipts.create', 'Quyền hệ thống Halora: goodsReceipts.create');
-INSERT INTO public.permissions VALUES ('d62c19c1-fbb2-42e0-b413-61f7b474d4d1', 'goodsReceipts.update', 'goodsReceipts.update', 'Quyền hệ thống Halora: goodsReceipts.update');
-INSERT INTO public.permissions VALUES ('095e4cb9-9ae9-4946-b8fd-17f4ed519482', 'goodsReceipts.delete', 'goodsReceipts.delete', 'Quyền hệ thống Halora: goodsReceipts.delete');
-INSERT INTO public.permissions VALUES ('b12f6a6d-9a5c-4cf5-968d-280ae07b1f5b', 'goodsReceipts.post', 'goodsReceipts.post', 'Quyền hệ thống Halora: goodsReceipts.post');
-INSERT INTO public.permissions VALUES ('9486cffd-4640-4ee4-be7b-8f63a440f407', 'goodsReceipts.export', 'goodsReceipts.export', 'Quyền hệ thống Halora: goodsReceipts.export');
-INSERT INTO public.permissions VALUES ('4de7920b-94aa-4273-a9b6-a6559ebd6ed1', 'inventory.read', 'inventory.read', 'Quyền hệ thống Halora: inventory.read');
-INSERT INTO public.permissions VALUES ('5f1f8695-98e1-4f33-b082-6b8bcfa1c042', 'inventoryAdjustments.read', 'inventoryAdjustments.read', 'Quyền hệ thống Halora: inventoryAdjustments.read');
-INSERT INTO public.permissions VALUES ('e60b0707-ac2f-4a7f-93af-87c92bed85b9', 'inventoryAdjustments.create', 'inventoryAdjustments.create', 'Quyền hệ thống Halora: inventoryAdjustments.create');
-INSERT INTO public.permissions VALUES ('4bba4819-9fc8-4795-a3b7-aaeb99969678', 'inventoryAdjustments.update', 'inventoryAdjustments.update', 'Quyền hệ thống Halora: inventoryAdjustments.update');
-INSERT INTO public.permissions VALUES ('2997f3e2-e1b4-4b9c-89f1-92d01770bd5a', 'inventoryAdjustments.delete', 'inventoryAdjustments.delete', 'Quyền hệ thống Halora: inventoryAdjustments.delete');
-INSERT INTO public.permissions VALUES ('3396c551-decb-4123-ad44-704006e47886', 'inventoryAdjustments.post', 'inventoryAdjustments.post', 'Quyền hệ thống Halora: inventoryAdjustments.post');
-INSERT INTO public.permissions VALUES ('a51654c7-9881-41f2-ab8e-84278fe4fd0c', 'reports.read', 'reports.read', 'Quyền hệ thống Halora: reports.read');
-INSERT INTO public.permissions VALUES ('adebd887-9f9e-4470-b4ee-6c5253664a0c', 'reports.export', 'reports.export', 'Quyền hệ thống Halora: reports.export');
-INSERT INTO public.permissions VALUES ('660f3edb-8a29-42fa-8854-c55e1c99d9e5', 'media.create', 'media.create', 'Quyền hệ thống Halora: media.create');
-INSERT INTO public.permissions VALUES ('045b2b7e-1c6b-4150-be49-641202bfbb51', 'banners.read', 'banners.read', 'Quyền hệ thống Halora: banners.read');
-INSERT INTO public.permissions VALUES ('7952570b-67dd-4422-915c-d41c6dad1a49', 'banners.create', 'banners.create', 'Quyền hệ thống Halora: banners.create');
-INSERT INTO public.permissions VALUES ('8cdf3511-e0ac-4a4c-ba58-02a5e34f38bb', 'banners.update', 'banners.update', 'Quyền hệ thống Halora: banners.update');
-INSERT INTO public.permissions VALUES ('90b2890b-1fab-4df7-867a-613aed9e6956', 'banners.delete', 'banners.delete', 'Quyền hệ thống Halora: banners.delete');
-
-
---
--- Data for Name: roles; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.roles VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'ADMIN', 'Quản trị viên', 'Quản trị toàn bộ hệ thống', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
-INSERT INTO public.roles VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'SALES', 'Bán hàng', 'Quản lý khách hàng và xử lý đơn hàng', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
-INSERT INTO public.roles VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'WAREHOUSE', 'Kho', 'Quản lý sản phẩm, cung ứng và kho', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
-INSERT INTO public.roles VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'ACCOUNTANT', 'Kế toán', 'Đối soát thanh toán, hóa đơn và báo cáo', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
-INSERT INTO public.roles VALUES ('cea1405d-53cf-4da9-b03b-952134551d35', 'CUSTOMER', 'Khách hàng', 'Truy cập dữ liệu cá nhân qua /me', '2026-10-15 16:08:12.697862+00', '2026-10-15 16:08:12.697862+00', 1);
-
-
---
--- Data for Name: role_permissions; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '045b2b7e-1c6b-4150-be49-641202bfbb51');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '045b2b7e-1c6b-4150-be49-641202bfbb51');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '7952570b-67dd-4422-915c-d41c6dad1a49');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '7952570b-67dd-4422-915c-d41c6dad1a49');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '8cdf3511-e0ac-4a4c-ba58-02a5e34f38bb');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '8cdf3511-e0ac-4a4c-ba58-02a5e34f38bb');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '90b2890b-1fab-4df7-867a-613aed9e6956');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '90b2890b-1fab-4df7-867a-613aed9e6956');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'f19576cb-9201-4be2-8869-e8cb4f037616');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '596245f3-fcd5-4f4a-adee-4e418d4cbc8f');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9fe2e482-2770-4e3a-958d-9b5e9b1c957e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c40c5e23-f66a-443e-94b6-65ef5de5885e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '8060035e-613e-468c-a7ee-ad644e91a065');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '6f7757f2-347c-43ae-a433-de7d07b57170');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'cfaca77b-6101-45f0-9723-b936e14f263f');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '59a82b80-798b-4a21-be5a-48c1c5e2c21f');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '26d15041-b5a6-44c7-9014-b6598e184167');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '250f680b-130e-4ae4-a3fa-13ea89ae388e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9c3f9f07-d870-46a3-8a18-f15fa05ea29a');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '86739854-5304-40b8-a81a-a9b0430ec042');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '20e05583-4bab-4a53-bcb8-bd00104dfda5');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '0b0b679e-5e22-4faf-8ea1-1d24b24f722b');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '61e6b321-11b4-4d55-8715-fa7f4047fe69');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '41f2cc86-4705-446d-b2e3-34833ab1e713');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'ea13a510-d812-4f81-9f57-ca3025bfd590');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e2fa3362-d313-42a4-ab6e-b1b86a2c0cd4');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'feb1fb13-49a4-4f51-be9e-382acb6ffb3b');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'ff3a3773-0f18-4e8e-a58f-dc9f216604a4');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'a88f75f3-6a63-42cc-bfca-2a83b02a17ab');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '53b636c6-dba0-4a22-8115-28d6b7a5f78e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '4b09f0a1-ae9f-4507-b7d7-79fc37bb6e20');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c975885b-c63a-4a46-937b-d91d203bd1df');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9156eddf-8323-4e52-9a72-9ec49f3cec68');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c20f24c7-4e44-4d50-814d-f731ccfeae7e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'fee95416-9f9f-443f-81da-0393b62067c7');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'f89f675e-2aef-4cee-8301-398ec38a4a1e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '21618d00-dab9-450c-bd15-d8d2bb3a927f');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '0b96ce1b-7cc3-4cdd-9922-3ca77624ef47');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '822a4bb5-b562-4184-927f-99dbb13a615a');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '722d3bca-4864-4887-9877-a89b2e2cc97a');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9f4678b2-9ed4-420a-87f7-82a93a885fd2');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '78185802-fcf3-4bd4-9f8b-8df589b0c47f');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '0c6f187b-2242-42ea-8754-a86fc02d85a5');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '53538069-6d8d-49dd-a0cb-3c46e7a115b4');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e0a1f296-7b0c-440c-b092-6468fb29d003');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e52194fe-1cbe-4b3d-8b71-555d908e6622');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '1e7e3743-2e97-4a47-bc7d-3cdc416e8bcc');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '89c97f76-991b-47f0-8f7d-30f1a52a384d');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '49a7ce31-7d1b-4174-ae78-548269476994');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '5a8fce0f-b607-4146-aeb5-21fff8a9d34a');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '1f6a49d8-f080-4b88-987c-4a5c628f2bd9');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '72249a7c-f32a-41df-8cb8-0250fe5d1096');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '3efbc212-49cf-4ee2-8117-00adc4edc61b');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'dc17dc2c-34b5-4b96-955c-76e95728a427');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '5159fb9d-b233-4db0-9c82-be784a87f1ec');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '2bb8aac3-357d-4a9c-83ef-e1fab0be625e');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'd62c19c1-fbb2-42e0-b413-61f7b474d4d1');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '095e4cb9-9ae9-4946-b8fd-17f4ed519482');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'b12f6a6d-9a5c-4cf5-968d-280ae07b1f5b');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '9486cffd-4640-4ee4-be7b-8f63a440f407');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '5f1f8695-98e1-4f33-b082-6b8bcfa1c042');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'e60b0707-ac2f-4a7f-93af-87c92bed85b9');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '4bba4819-9fc8-4795-a3b7-aaeb99969678');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '2997f3e2-e1b4-4b9c-89f1-92d01770bd5a');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '3396c551-decb-4123-ad44-704006e47886');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'a51654c7-9881-41f2-ab8e-84278fe4fd0c');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', 'adebd887-9f9e-4470-b4ee-6c5253664a0c');
-INSERT INTO public.role_permissions VALUES ('5424a608-45e9-4068-958e-97f37ca60627', '660f3edb-8a29-42fa-8854-c55e1c99d9e5');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'f19576cb-9201-4be2-8869-e8cb4f037616');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'f19576cb-9201-4be2-8869-e8cb4f037616');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'f19576cb-9201-4be2-8869-e8cb4f037616');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '596245f3-fcd5-4f4a-adee-4e418d4cbc8f');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9fe2e482-2770-4e3a-958d-9b5e9b1c957e');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c40c5e23-f66a-443e-94b6-65ef5de5885e');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'd9366acb-5cb7-4077-8267-3f257e3ea444');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '8060035e-613e-468c-a7ee-ad644e91a065');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '6f7757f2-347c-43ae-a433-de7d07b57170');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'cfaca77b-6101-45f0-9723-b936e14f263f');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '181d79e8-871c-40c4-8cbc-7d2700472ae3');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '59a82b80-798b-4a21-be5a-48c1c5e2c21f');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '26d15041-b5a6-44c7-9014-b6598e184167');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '250f680b-130e-4ae4-a3fa-13ea89ae388e');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '9c3f9f07-d870-46a3-8a18-f15fa05ea29a');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '9c3f9f07-d870-46a3-8a18-f15fa05ea29a');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '86739854-5304-40b8-a81a-a9b0430ec042');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '20e05583-4bab-4a53-bcb8-bd00104dfda5');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '0b0b679e-5e22-4faf-8ea1-1d24b24f722b');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c975885b-c63a-4a46-937b-d91d203bd1df');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9156eddf-8323-4e52-9a72-9ec49f3cec68');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c20f24c7-4e44-4d50-814d-f731ccfeae7e');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'fee95416-9f9f-443f-81da-0393b62067c7');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'c3c4cd43-552b-49cd-ac35-87b9ccfcd6db');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '722d3bca-4864-4887-9877-a89b2e2cc97a');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '722d3bca-4864-4887-9877-a89b2e2cc97a');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '9f4678b2-9ed4-420a-87f7-82a93a885fd2');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9f4678b2-9ed4-420a-87f7-82a93a885fd2');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '78185802-fcf3-4bd4-9f8b-8df589b0c47f');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '0c6f187b-2242-42ea-8754-a86fc02d85a5');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '53538069-6d8d-49dd-a0cb-3c46e7a115b4');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '53538069-6d8d-49dd-a0cb-3c46e7a115b4');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'e0a1f296-7b0c-440c-b092-6468fb29d003');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'e52194fe-1cbe-4b3d-8b71-555d908e6622');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '1e7e3743-2e97-4a47-bc7d-3cdc416e8bcc');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '89c97f76-991b-47f0-8f7d-30f1a52a384d');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '49a7ce31-7d1b-4174-ae78-548269476994');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '49a7ce31-7d1b-4174-ae78-548269476994');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '5a8fce0f-b607-4146-aeb5-21fff8a9d34a');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '5a8fce0f-b607-4146-aeb5-21fff8a9d34a');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '1f6a49d8-f080-4b88-987c-4a5c628f2bd9');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '1f6a49d8-f080-4b88-987c-4a5c628f2bd9');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '72249a7c-f32a-41df-8cb8-0250fe5d1096');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '3efbc212-49cf-4ee2-8117-00adc4edc61b');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '3efbc212-49cf-4ee2-8117-00adc4edc61b');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', 'dc17dc2c-34b5-4b96-955c-76e95728a427');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'dc17dc2c-34b5-4b96-955c-76e95728a427');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '5159fb9d-b233-4db0-9c82-be784a87f1ec');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '5159fb9d-b233-4db0-9c82-be784a87f1ec');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '2bb8aac3-357d-4a9c-83ef-e1fab0be625e');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'd62c19c1-fbb2-42e0-b413-61f7b474d4d1');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '095e4cb9-9ae9-4946-b8fd-17f4ed519482');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'b12f6a6d-9a5c-4cf5-968d-280ae07b1f5b');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '9486cffd-4640-4ee4-be7b-8f63a440f407');
-INSERT INTO public.role_permissions VALUES ('273d0b4a-9825-4bc9-8a11-4773ad07757a', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', '4de7920b-94aa-4273-a9b6-a6559ebd6ed1');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '5f1f8695-98e1-4f33-b082-6b8bcfa1c042');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', 'e60b0707-ac2f-4a7f-93af-87c92bed85b9');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '4bba4819-9fc8-4795-a3b7-aaeb99969678');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '2997f3e2-e1b4-4b9c-89f1-92d01770bd5a');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '3396c551-decb-4123-ad44-704006e47886');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'a51654c7-9881-41f2-ab8e-84278fe4fd0c');
-INSERT INTO public.role_permissions VALUES ('92b2a793-26be-48db-bf80-a5669c951647', 'adebd887-9f9e-4470-b4ee-6c5253664a0c');
-INSERT INTO public.role_permissions VALUES ('e2248f34-847a-48e7-bfc7-c789a087689b', '660f3edb-8a29-42fa-8854-c55e1c99d9e5');
-
-
---
--- PostgreSQL database dump complete
---
-
-
-
+-- Adoptable baseline for this complete snapshot; do not retain the source database checksum.
 INSERT INTO public.pgmigrations (id, name, run_on) VALUES (1, 'schema.sql', CURRENT_TIMESTAMP);
 SELECT pg_catalog.setval('public.pgmigrations_id_seq', 1, true);
 SET search_path = public;

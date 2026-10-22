@@ -1,5 +1,12 @@
 # Kết quả kiểm chứng bàn giao — 15/10/2026
 
+## README theo cấu trúc SRS — 21/10/2026
+
+- Viết lại [README](../../README.md) với phạm vi, tác nhân, kiến trúc theo mã nguồn, giao tiếp, 12 nhóm chức năng, quy tắc nghiệp vụ, dữ liệu, yêu cầu phi chức năng, luồng trạng thái và tiêu chí nghiệm thu. Có 41 FR, 18 BR, 8 DR, 14 NFR, 5 UI và 15 AC; toàn bộ 41 FR được dẫn trong ma trận nghiệm thu.
+- Bổ sung [system.md](../architecture/system.md), liên kết từ tài liệu backend và tách hướng dẫn cài/chạy/backup/xử lý lỗi cũ sang [operations.md](operations.md). Các ví dụ cổng/máy bàn giao và thông tin lịch sử được phân biệt với cấu hình mặc định, không xác nhận runtime hiện tại.
+- Đối chiếu tĩnh với workspace, AppModule, ApiController, Database, service đơn hàng/kho/chứng từ/báo cáo/file, OpenAPI, schema và Compose. Kiểm tra tài liệu bằng Node: 58 liên kết nội bộ ở README/system/backend/operations tồn tại, anchor mục lục hợp lệ, code fence cân bằng, mã yêu cầu không trùng/thiếu và đủ truy vết FR. `git diff --check` đạt.
+- Thay đổi chỉ là Markdown. Không chạy lại build/typecheck/kiểm thử nghiệp vụ, không kết nối hoặc thay dữ liệu, không chạy bootstrap/migration và không khởi động/dừng Docker. Trạng thái Docker/runtime không được kiểm tra trong lượt này; chưa xác minh hiển thị Mermaid bằng trình duyệt. Các chỉ tiêu hiệu năng, SLA và RPO/RTO chưa chốt được ghi rõ trong SRS.
+
 ## Lệnh dev trên host — 17/10/2026
 
 - Thêm `npm run dev`: build API client rồi chạy API, admin và storefront đồng thời qua pnpm workspace. README bổ sung cấu hình PostgreSQL 18 trên Windows, DATABASE_URL, SMTP, bootstrap/migration riêng và giới hạn dữ liệu/ảnh Docker; kiến trúc đã đồng bộ.
@@ -408,3 +415,21 @@ Kiểm chứng: pnpm build đạt toàn workspace; pnpm test đạt 5/5 suite, 5
 Đã sao lưu database đang dùng tại .local/backups/halora-2026-10-20T09-01-16.653Z-2dd894e5.dump. Baseline Docker lưu từ trước lần xuất schema có SHA-256 khác nguồn hiện tại; đã đối chiếu database với nguồn cũ trên database ngẫu nhiên: bảng/sequence/view, cột, constraints, index, hàm, trigger và quyền/vai trò đều khớp. Chỉ sau đối chiếu mới truyền --from-baseline đã xác minh cho lệnh chuyển đổi riêng. Chuyển đổi thành công, chạy lại không đổi dữ liệu; bộ khởi tạo nguồn mới báo đã cài, không áp lại DDL. Đối chiếu đầy đủ sau chuyển đổi tiếp tục khớp nguồn SQL mới. Không reset, bootstrap, xóa volume hoặc nạp dữ liệu nghiệp vụ vào database ứng dụng.
 
 API/Admin đã build và cập nhật Docker bằng --no-deps --wait; admin/api/db/storefront/Mailpit đều running healthy. HTTP admin và readiness 200, bundle index-BSBUO0k0.js có gợi ý BEAUTY01. Swagger runtime của cả hai input có maxLength 255 và không còn pattern tiền tố. docker compose config --quiet và git diff --check đạt. README, AGENTS, kiến trúc, từ điển dữ liệu, mapping, bảng validation, tài liệu form và API client đã đồng bộ. Chưa chạy toàn bộ test trình duyệt của module khác hoặc SMTP trong lượt này; cảnh báo bundle Admin lớn của Vite vẫn còn.
+
+# Bước xuất chỉ cấu trúc trước khi làm rõ yêu cầu — 22/10/2026
+
+- Nguồn: service Compose `db`, database `halora`, PostgreSQL 18.6; API thực tế kết nối `db:5432`. Kết nối host `127.0.0.1:5433` bị từ chối, không dùng database PostgreSQL Windows thay thế.
+- `database/schema.sql`: 45 bảng, 19 view, 74 khóa ngoại; chỉ có cấu hình 5 vai trò, 68 quyền, 143 liên kết cấp quyền, 17 bộ đếm được đặt 0 trong bản xuất và một baseline; không có dữ liệu nghiệp vụ/tài khoản.
+- Đạt: import trong transaction vào database ngẫu nhiên riêng, đối chiếu 12 nhóm cấu trúc/cấu hình trực tiếp với nguồn, kiểm tra 40 bảng nghiệp vụ/hỗ trợ rỗng và bộ đếm 0, bộ cài tiếp nhận SQL import, chạy lại không áp DDL. Database thử đã xóa; `git diff --check` đạt.
+- Database nguồn không bị thay đổi dữ liệu hoặc baseline. File xuất mới có SHA-256 khác marker nguồn; không chạy `db:init` trên nguồn với file mới và không tự cập nhật marker. Cần quy trình chấp nhận baseline/chuyển đổi riêng nếu đưa file mới vào lần khởi động kiểm tra nguồn sau này.
+- Docker sau kiểm tra: db/api/admin/storefront/mailpit chạy healthy; migrate Exited (0). Không rebuild/restart; không chạy toàn bộ test/build ứng dụng vì chỉ xuất SQL và cập nhật tài liệu.
+
+## Bản cuối: cấu trúc cùng dữ liệu đã nhập trên web — 22/10/2026
+
+Theo yêu cầu làm rõ, đã thay bản chỉ cấu trúc phía trên bằng bản xuất cả dữ liệu thật vào chính `database/schema.sql`. Không thay đổi dữ liệu, tài khoản, mật khẩu hoặc baseline của nguồn.
+
+- Gồm 45 bảng, 19 view, 74 khóa ngoại; 340 bản ghi dữ liệu/cấu hình trên 41 bảng được so sánh đầy đủ với nguồn và một baseline phục hồi. Có 3 tài khoản, 3 sản phẩm, 3 SKU, 1 đơn hàng, 10 bản ghi media; giữ nguyên mã/UUID, số tiền, lịch sử, mật khẩu đã băm và các giá trị bộ đếm hiện tại.
+- Chỉ loại dữ liệu phiên đăng nhập, token reset mật khẩu và cache phản hồi idempotency; giữ cấu trúc ba bảng. Ảnh nhị phân nằm trong uploads, không nằm trong SQL.
+- Đạt: import toàn bộ trong transaction vào database ngẫu nhiên riêng; so sánh cột, constraints, indexes, views, triggers, functions và toàn bộ từng dòng của 41 bảng; các bảng phiên/token/cache rỗng đúng chủ đích; bộ cài nhận import và chạy lại không nạp lại dữ liệu. Database thử đã xóa.
+- `git diff --check` đạt. Không chạy suite chuẩn đang giả định schema.sql có dữ liệu nghiệp vụ rỗng; kiểm chứng lần này là phục hồi bản dữ liệu thực tế. Không build/restart; các container db/api/admin/storefront/mailpit vẫn chạy healthy, migrate Exited (0). Không chạy lại db:init trên nguồn có baseline khác.
+- README và tài liệu database đã chuyển sang mô tả bản chụp có dữ liệu. Lệnh db:export-schema hiện có vẫn là lệnh chỉ xuất cấu trúc/cấu hình; không dùng lệnh đó để giữ bản dữ liệu này.

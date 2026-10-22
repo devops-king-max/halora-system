@@ -40,6 +40,8 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 
 - Theo yêu cầu mới ngày 18/10/2026, đã xóa bộ seed và các SQL cũ, chỉ giữ `database/schema.sql`. Không tự nạp lại dữ liệu nghiệp vụ, tạo admin hoặc dùng mật khẩu mặc định sau dọn database. Bootstrap là lệnh riêng do người vận hành chạy.
 
+- Ngoại lệ theo yêu cầu trực tiếp ngày 22/10/2026: `database/schema.sql` hiện lưu cấu trúc cùng dữ liệu thật đã nhập trên web để phục hồi vào database trống, gồm tài khoản với mật khẩu đã băm và các bộ đếm giữ giá trị hiện tại. Không tự xóa phần dữ liệu này khi làm tài liệu hoặc coi đây là seed giả. Không kèm phiên đăng nhập, token reset hay cache idempotency; tệp ảnh nằm riêng trong uploads. Không áp bản chụp lên database nguồn đang có dữ liệu. Lệnh `db:export-schema` thông thường chỉ xuất cấu trúc/cấu hình nên sẽ làm mất phần dữ liệu trong file nếu được chạy lại.
+
 - Không tạo mock API, Faker, fixture, mảng nghiệp vụ hardcode hoặc kết quả thao tác thành công giả để lấp giao diện.
 - Không dùng localStorage, AsyncStorage hoặc file JSON làm database nghiệp vụ.
 - Chỉ hiển thị danh sách rỗng khi API trả thành công với dữ liệu rỗng. Khi chưa kết nối được API, hiển thị lỗi kết nối và hành động thử lại.

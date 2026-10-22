@@ -1,5 +1,7 @@
 # Backend và tích hợp Halora
 
+Tổng quan kiến trúc code hiện tại tại [system.md](system.md); đặc tả yêu cầu và ma trận nghiệm thu tại [README — SRS](../../README.md). Backend là một ứng dụng NestJS monolith phân tầng Controller–Service–Database, với một AppModule và route registry chung. Các thư mục nghiệp vụ hiện chưa tách thành NestJS module độc lập hoặc Repository riêng.
+
 ## Sắp xếp mã hiển thị trên bảng quản trị
 
 Frontend gửi `sortOrder=asc` và `sortBy=code`, `sku`, `orderCode`, `invoiceCode`, `receiptCode` hoặc `adjustmentCode` theo loại bảng. `CatalogService.list` kiểm tra tên cột bằng danh sách cho phép, so sánh tiền tố và phần số cuối bằng PostgreSQL `numeric`, rồi dùng mã đầy đủ và UUID làm khóa phụ ổn định trước `LIMIT/OFFSET` (tồn kho dùng `variant_id`). Không sắp xếp riêng dữ liệu của từng trang trong trình duyệt. SP99/SKU99 đứng trước SP100/SKU100; không đổi khóa UUID hay mã nghiệp vụ đã lưu. API mặc định và các yêu cầu sắp xếp theo thời gian/giá/tên vẫn được giữ. Hợp đồng bổ sung `code` cho tài khoản, tham số sắp xếp cho bảng biến thể sản phẩm/cung ứng, đơn của khách và phiếu điều chỉnh. API client tiếp tục truyền các trường `ListQuery` hiện có.
