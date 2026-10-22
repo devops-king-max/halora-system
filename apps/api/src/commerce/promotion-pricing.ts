@@ -48,8 +48,8 @@ export async function publicProductPrices(db:Database,products:Row[],quantity=1)
     const priced=variants.filter(v=>v.productId===p.id).map(v=>{
       const {amount}=bestProductRule(rules,v,1);return {original:money(v.salePrice),effective:money(v.salePrice)-amount};
     }).sort((a,b)=>a.effective<b.effective?-1:a.effective>b.effective?1:0);
-    const first=priced[0];
-    return {...p,discountPercent:first?effectivePercentage(first.original,first.original-first.effective):'0.00',originalPriceFrom:first?.original.toString()??null,discountedPriceFrom:first?.effective.toString()??null,
+    const first=priced[0],last=priced[priced.length-1];
+    return {...p,discountPercent:first?effectivePercentage(first.original,first.original-first.effective):'0.00',originalPriceFrom:first?.original.toString()??null,discountedPriceFrom:first?.effective.toString()??null,discountedPriceTo:last?.effective.toString()??null,
       ...(Array.isArray(p.variants)?{variants:(p.variants as Row[]).map(price)}:{})};
   });
 }

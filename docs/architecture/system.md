@@ -61,9 +61,15 @@ Auth tự quản lý một số ranh giới transaction để việc thu hồi p
 
 Admin tổ chức pages theo chức năng, components/common và components/layout cho phần dùng lại, context cho auth, utils cho định dạng/form và router cho điều hướng. Storefront gom chức năng vào catalog.tsx, commerce.tsx, account.tsx, auth.tsx và các file UI liên quan. Hai ứng dụng dùng React Router, TanStack Query và API client chung.
 
+Danh sách sản phẩm quản trị bổ sung số lượng tồn thực tế và đơn giá theo SKU. TanStack Query tải các trang biến thể qua API client cho từng sản phẩm đang hiển thị, tổng hợp tồn và khoảng giá chỉ để trình bày; backend vẫn quyết định giá giao dịch và kiểm soát tồn. Cache tổng hợp nằm dưới khóa biến thể của sản phẩm để được làm mới khi sửa SKU; lỗi tải không thay bằng số 0. Không thêm cột database hoặc thay DTO/API trong thay đổi giao diện này.
+
 Access token ở bộ nhớ; refresh token trong cookie HttpOnly riêng STAFF/CUSTOMER. CUSTOMER web gửi sessionTransport COOKIE. Storefront dùng Web Locks điều phối refresh nhiều tab. Không lưu dữ liệu nghiệp vụ hoặc refresh token trong localStorage; marker lần đặt chưa rõ kết quả không chứa payload/token.
 
+Giá trên thẻ sản phẩm storefront dùng `discountedPriceFrom` và `discountedPriceTo` từ API catalog. Backend tính hai đầu khoảng giá theo một đơn vị của toàn bộ SKU ACTIVE sau khuyến mãi PRODUCT, kể cả SKU hết hàng; không tính ưu đãi theo đơn/voucher. Cùng giá hiển thị một mức, không có SKU ACTIVE hiển thị chưa có giá bán. Chi tiết chưa chọn SKU dùng cùng khoảng giá; khi chọn thì hiển thị giá/tổng dòng của SKU với số lượng hiện tại.
+
 ## Dữ liệu và tích hợp
+
+Sơ đồ [use case và chỉ mục quyền](use-cases.md) đối chiếu 12 nhóm chức năng với tác nhân thực tế trong source. File [halora-models.drawio](halora-models.drawio) thêm một tab `Use case Halora` vào bản database trên Drive, giữ nguyên tab database hiện có; 82 use case/tác vụ được chia thành 12 khung trên cùng tab để đọc theo chức năng. Tác nhân nhân viên theo ADMIN/SALES/WAREHOUSE/ACCOUNTANT, khách truy cập, khách hàng và SMTP; không tự suy ra quyền theo chức vụ hoặc vẽ tích hợp thanh toán/giao hàng chưa tồn tại. Kiểm chứng artifact và giới hạn môi trường ghi trong tài liệu use case.
 
 Database dùng PostgreSQL 18 và SQL tham số hóa qua pg, không dùng ORM. Database.transaction chia sẻ client hiện hành bằng AsyncLocalStorage để các service trong cùng thao tác ghi nhận chung transaction. Có snapshot đọc phù hợp cho báo cáo/quote theo từng luồng.
 

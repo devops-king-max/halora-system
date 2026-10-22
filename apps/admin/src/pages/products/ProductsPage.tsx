@@ -30,18 +30,47 @@ import {
   StarOutlined,
   StarFilled,
 } from "@ant-design/icons";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "../../api";
 import { nullableText, vndRule, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
-import { formatDateTime } from "../../utils/format";
+import { formatVnd, formatDateTime } from "../../utils/format";
 import { ApiClientError } from "@halora/api-client";
 import type { Product, ProductInput, ProductCreateInput } from "@halora/api-client";
 
 const { Title, Text } = Typography;
+
+async function getVariantSummary(productId: string) {
+  let stockQuantity = 0n;
+  let variantCount = 0;
+  let minPrice: bigint | null = null;
+  let maxPrice: bigint | null = null;
+  let page = 1;
+  let totalPages = 1;
+
+  do {
+    const result = await apiClient.products.listVariants(productId, { page, limit: 100 });
+    for (const variant of result.data) {
+      const price = BigInt(variant.salePrice);
+      stockQuantity += BigInt(variant.stockQuantity);
+      variantCount++;
+      if (minPrice === null || price < minPrice) minPrice = price;
+      if (maxPrice === null || price > maxPrice) maxPrice = price;
+    }
+    totalPages = result.meta.totalPages;
+    page++;
+  } while (page <= totalPages);
+
+  return {
+    stockQuantity: stockQuantity.toString(),
+    variantCount,
+    minPrice: minPrice?.toString() ?? null,
+    maxPrice: maxPrice?.toString() ?? null,
+  };
+}
 
 export const ProductsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -88,6 +117,40 @@ export const ProductsPage: React.FC = () => {
         sortOrder: "asc",
       }),
   });
+
+  const variantSummaries = useQueries({
+    queries: (data?.data ?? []).map((product) => ({
+      queryKey: ["admin", "products", product.id, "variants", "summary"],
+      queryFn: () => getVariantSummary(product.id),
+      enabled: !isError,
+    })),
+  });
+  const summariesByProduct = new Map(
+    (data?.data ?? []).map((product, index) => [product.id, variantSummaries[index]] as const),
+  );
+
+  const renderVariantSummary = (product: Product, field: "quantity" | "price") => {
+    const query = summariesByProduct.get(product.id);
+    if (!query || query.isPending) return <Text type="secondary">Đang tải…</Text>;
+    if (query.isError) {
+      return <Space size={4} wrap>
+        <Tooltip title={query.error instanceof Error ? query.error.message : "Không thể tải giá và tồn kho của các SKU."}>
+          <Text type="danger">Không tải được</Text>
+        </Tooltip>
+        <Button size="small" type="link" onClick={() => query.refetch()}>Thử lại</Button>
+      </Space>;
+    }
+    const summary = query.data;
+    if (summary.variantCount === 0) return <Text type="secondary">Chưa có SKU</Text>;
+    if (field === "quantity") {
+      return <Text strong>{new Intl.NumberFormat("vi-VN").format(BigInt(summary.stockQuantity))}</Text>;
+    }
+    return <Text strong style={{ color: "#c05c74" }}>
+      {summary.minPrice === summary.maxPrice
+        ? formatVnd(summary.minPrice)
+        : `${formatVnd(summary.minPrice)} – ${formatVnd(summary.maxPrice)}`}
+    </Text>;
+  };
 
   const createMutation = useMutation({
     mutationFn: (input: ProductCreateInput) => apiClient.products.createAdmin(input),
@@ -250,6 +313,18 @@ export const ProductsPage: React.FC = () => {
       ),
     },
     {
+      title: <Tooltip title="Tổng tồn kho thực tế của tất cả SKU, gồm cả SKU ngừng hoạt động.">Số lượng</Tooltip>,
+      key: "stockQuantity",
+      width: 150,
+      render: (_: unknown, record: Product) => renderVariantSummary(record, "quantity"),
+    },
+    {
+      title: <Tooltip title="Giá bán cấu hình của các SKU; hiển thị khoảng giá khi có nhiều mức giá khác nhau.">Đơn giá</Tooltip>,
+      key: "salePrice",
+      width: 230,
+      render: (_: unknown, record: Product) => renderVariantSummary(record, "price"),
+    },
+    {
       title: "Loại sản phẩm",
       dataIndex: "categoryId",
       key: "categoryId",
@@ -378,7 +453,10 @@ export const ProductsPage: React.FC = () => {
               { value: "INACTIVE", label: "Ngừng hoạt động" },
             ]}
           />
-          <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()}>
+          <Button
+            icon={<ReloadOutlined spin={isFetching || variantSummaries.some((query) => query.isFetching)} />}
+            onClick={() => queryClient.invalidateQueries({ queryKey: ["admin", "products"] })}
+          >
             Làm mới
           </Button>
         </Space>
@@ -397,7 +475,7 @@ export const ProductsPage: React.FC = () => {
             dataSource={data.data}
             columns={columns}
             rowKey="id"
-            scroll={{ x: 1300 }}
+            scroll={{ x: 1680 }}
             pagination={{
               current: data.meta.page,
               pageSize: data.meta.limit,

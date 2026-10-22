@@ -209,10 +209,10 @@ Backend đối chiếu đủ handler khi khởi động. Component không tự g
 
 | Mã | Yêu cầu bắt buộc |
 |---|---|
-| FR-10 | Nhân viên có quyền được quản lý thương hiệu, sản phẩm, nội dung mô tả, trạng thái, sản phẩm nổi bật và biến thể/SKU. |
+| FR-10 | Nhân viên có quyền được quản lý thương hiệu, sản phẩm, nội dung mô tả, trạng thái, sản phẩm nổi bật và biến thể/SKU. Danh sách sản phẩm hiển thị tổng tồn thực tế của các SKU và đơn giá bán hoặc khoảng giá khi SKU có nhiều mức giá. |
 | FR-11 | Chọn “Không có biến thể” phải tạo sản phẩm cùng một SKU có giá bán đã nhập và tồn ban đầu bằng 0. Với sản phẩm nhiều biến thể, người dùng thiết lập từng SKU sau khi tạo sản phẩm. |
 | FR-12 | Ảnh sản phẩm, thương hiệu phải được upload và gán bằng media ID, version. Ảnh đại diện đồng bộ trên danh sách, chi tiết, giỏ và báo giá, không đổi snapshot giao dịch cũ. |
-| FR-13 | Khách được tìm kiếm, lọc, sắp xếp, phân trang và xem chi tiết sản phẩm/SKU, giá do backend tính và lượng có thể mua. |
+| FR-13 | Khách được tìm kiếm, lọc, sắp xếp, phân trang và xem chi tiết sản phẩm/SKU, giá do backend tính và lượng có thể mua. Thẻ sản phẩm hiển thị khoảng giá thấp nhất–cao nhất sau khuyến mãi sản phẩm của các SKU đang hoạt động; cùng giá hiển thị một mức. |
 | FR-14 | Hệ thống phải hỗ trợ quản lý banner theo quyền, hiển thị theo cấu hình và chỉ dùng ảnh thật. |
 
 ### 5.5. Giỏ hàng
@@ -469,6 +469,7 @@ Dừng bằng docker compose stop; không dùng docker compose down --volumes x�
 | [OpenAPI](docs/api/openapi.yaml) | Endpoint/input-output/kiểu/lỗi |
 | [Kiến trúc](docs/architecture/system.md), [backend](docs/architecture/backend.md) | Code/trách nhiệm/nghiệp vụ |
 | [Database](docs/architecture/database.md), [ERD Mermaid](docs/architecture/halora-erd.mmd), [ERD draw.io một tab](docs/architecture/halora-erd.drawio), [từ điển](docs/architecture/data-dictionary.md) | Mô hình dữ liệu |
+| [Use case](docs/architecture/use-cases.md), [draw.io database và use case](docs/architecture/halora-models.drawio) | 12 nhóm chức năng, tác nhân, quyền và quan hệ include/extend; use case ở tab mới, giữ nguyên tab database |
 | [Mapping](docs/handoff/screen-api-mapping.md), [frontend](docs/handoff/frontend-handoff.md) | Màn hình/thao tác/tích hợp |
 | [Form quản trị](docs/handoff/admin-form-validation.md) | Validation/trường tùy chọn |
 | [Khuyến mãi](docs/handoff/promotion-checkout.md), [voucher](docs/handoff/voucher-program-form.md) | Ưu đãi/cấu hình |

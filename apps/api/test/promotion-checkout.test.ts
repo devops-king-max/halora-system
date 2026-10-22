@@ -71,6 +71,37 @@ const configured=process.env.TEST_DATABASE_URL;
   afterAll(async()=>{
     if(app)await app.close();if(maintenance){await maintenance.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1',[name]);await maintenance.query(`DROP DATABASE IF EXISTS "${name}"`);await maintenance.end();}delete process.env.DATABASE_URL;
   });
+  it('returns the catalog price range for active variants, promotions, equal prices and no variants',async()=>{
+    const item=await data('POST','/admin/products',{name:'Khoảng giá kiểm thử',slug:randomUUID(),categoryId:product.categoryId,brandId:product.brandId,description:null,ingredients:null,benefits:null,isFeatured:false,status:'ACTIVE'});
+    const createdSkus:Row[]=[];let rangePromotion:Row|undefined;
+    try {
+    const detail=()=>data('GET',`/products/${item.id}`,undefined,'');
+    const summary=async()=>{
+      const list=await endpoint('GET',`/products?search=${item.code}`,undefined,'');
+      expect(list.status).toBe(200);return list.body.data.find((p:Row)=>p.id===item.id);
+    };
+    expect(await detail()).toMatchObject({discountedPriceFrom:null,discountedPriceTo:null});
+    expect(await summary()).toMatchObject({discountedPriceFrom:null,discountedPriceTo:null});
+    const sku=async(salePrice:string,status='ACTIVE')=>{const v=await data('POST',`/admin/products/${item.id}/variants`,{name:'Quy cách kiểm thử',color:null,volumeMl:null,weightGrams:null,referenceCostPrice:null,salePrice,lowStockThreshold:0,status});createdSkus.push(v);return v;};
+    await sku('200000');
+    expect(await summary()).toMatchObject({discountedPriceFrom:'200000',discountedPriceTo:'200000'});
+    const high=await sku('400000');await sku('1','INACTIVE');await sku('999999999999999999','INACTIVE');
+    for(const read of [detail,summary])expect(await read()).toMatchObject({discountedPriceFrom:'200000',discountedPriceTo:'400000'});
+    const p=rangePromotion=await program('PRODUCT');
+    await data('POST',`/admin/promotions/${p.id}/product-rules`,{productId:item.id,variantId:high.id,minQuantity:1,discountType:'FIXED',discountAmount:'300000',discountPercent:'0',maxDiscountAmount:null});
+    for(const read of [detail,summary])expect(await read()).toMatchObject({originalPriceFrom:'400000',discountedPriceFrom:'100000',discountedPriceTo:'200000'});
+    expect(await data('GET',`/products/${item.id}?quantity=3`,undefined,'')).toMatchObject({discountedPriceFrom:'100000',discountedPriceTo:'200000'});
+    await data('PATCH',`/admin/products/${item.id}/variants/${high.id}`,{name:high.name,color:null,volumeMl:null,weightGrams:null,referenceCostPrice:null,salePrice:'200000',lowStockThreshold:0,status:'ACTIVE',version:high.version});
+    await db.query("UPDATE promotions SET status='PAUSED' WHERE id=$1",[p.id]);
+    expect(await summary()).toMatchObject({discountedPriceFrom:'200000',discountedPriceTo:'200000'});
+    await sku('0');
+    expect(await summary()).toMatchObject({discountedPriceFrom:'0',discountedPriceTo:'200000'});
+    } finally {
+      if(rangePromotion)await data('DELETE',`/admin/promotions/${rangePromotion.id}`);
+      for(const v of createdSkus)await data('DELETE',`/admin/products/${item.id}/variants/${v.id}`);
+      await data('DELETE',`/admin/products/${item.id}`);
+    }
+  });
   it('applies all three types, reports live catalog/cart prices, persists exact totals and preserves snapshots',async()=>{
     const p=await program('PRODUCT'),o=await program('ORDER'),v=await program('VOUCHER');
     const rule=await data('POST',`/admin/promotions/${p.id}/product-rules`,{...percent,productId:product.id,variantId:null,minQuantity:1});

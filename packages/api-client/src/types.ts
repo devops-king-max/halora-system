@@ -286,6 +286,8 @@ export interface PublicProductSummary {
   discountPercent: string;
   originalPriceFrom: Money | null;
   discountedPriceFrom: Money | null;
+  /** Highest single-unit price after product promotions across active variants. */
+  discountedPriceTo: Money | null;
   id: UUID;
   code: string;
   name: string;

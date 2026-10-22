@@ -4876,7 +4876,7 @@ components:
 
     PublicProductSummary:
       type: object
-      required: [id, code, name, slug, categoryId, categoryName, brandId, brandName, thumbnailUrl, priceFrom, isFeatured]
+      required: [id, code, name, slug, categoryId, categoryName, brandId, brandName, thumbnailUrl, priceFrom, isFeatured, discountedPriceFrom, discountedPriceTo]
       properties:
         discountPercent:
           type: string
@@ -4890,6 +4890,12 @@ components:
           type: string
           pattern: '^[0-9]+$'
           nullable: true
+          description: Lowest single-unit price after product promotions across ACTIVE variants; null when none exist.
+        discountedPriceTo:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+          description: Highest single-unit price after product promotions across ACTIVE variants; null when none exist. Equal to discountedPriceFrom when all prices match. Summary bounds always use quantity 1, including on detail requests with another quantity.
         id:
           $ref: '#/components/schemas/UUID'
         code:

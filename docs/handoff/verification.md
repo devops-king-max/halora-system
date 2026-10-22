@@ -433,3 +433,24 @@ Theo yêu cầu làm rõ, đã thay bản chỉ cấu trúc phía trên bằng b
 - Đạt: import toàn bộ trong transaction vào database ngẫu nhiên riêng; so sánh cột, constraints, indexes, views, triggers, functions và toàn bộ từng dòng của 41 bảng; các bảng phiên/token/cache rỗng đúng chủ đích; bộ cài nhận import và chạy lại không nạp lại dữ liệu. Database thử đã xóa.
 - `git diff --check` đạt. Không chạy suite chuẩn đang giả định schema.sql có dữ liệu nghiệp vụ rỗng; kiểm chứng lần này là phục hồi bản dữ liệu thực tế. Không build/restart; các container db/api/admin/storefront/mailpit vẫn chạy healthy, migrate Exited (0). Không chạy lại db:init trên nguồn có baseline khác.
 - README và tài liệu database đã chuyển sang mô tả bản chụp có dữ liệu. Lệnh db:export-schema hiện có vẫn là lệnh chỉ xuất cấu trúc/cấu hình; không dùng lệnh đó để giữ bản dữ liệu này.
+
+## Cột số lượng và đơn giá trên danh sách sản phẩm — 22/10/2026
+
+- Thêm hai cột đọc tại web quản trị `/products`: tổng tồn thực tế của toàn bộ SKU và giá bán/mức giá thấp nhất–cao nhất. Dữ liệu lấy qua API client hiện có, tải đủ các trang SKU; tính bằng BigInt để giữ chính xác. Bao gồm SKU ngừng hoạt động, không lấy lượng có thể bán làm tồn thực tế và không lấy giá sau khuyến mãi làm đơn giá cấu hình.
+- Có trạng thái chờ, lỗi và thử lại; chưa có SKU chỉ hiển thị sau phản hồi thành công rỗng. Nút Làm mới và cache cùng khóa biến thể cập nhật được cả hai cột. Không sửa dữ liệu, database, OpenAPI hoặc API client.
+- Đạt: `pnpm --filter @halora/admin run build` (TypeScript và Vite); Vite dev trả module ProductsPage mới HTTP 200 với hai cột; API readiness HTTP 200; `git diff --check`. Vite vẫn cảnh báo bundle lớn hơn 500 kB. Chưa kiểm tra tương tác đăng nhập/hiển thị bằng trình duyệt hoặc chạy toàn bộ test backend vì thay đổi chỉ ở giao diện.
+- Docker kiểm tra thực tế: admin/api/db/mailpit/storefront chạy healthy; migrate Exited (0). Không rebuild/restart Docker; bản dev đang chạy nhận source mới, bản build Docker cần quy trình cập nhật riêng nếu sử dụng cổng web Docker.
+
+### Cập nhật Docker theo yêu cầu tiếp theo — 22/10/2026
+
+- `docker compose build admin` đạt, gồm build API client và TypeScript/Vite của web quản trị; vẫn có cảnh báo bundle lớn hiện hữu. Đã cập nhật bằng `docker compose up -d --no-deps --wait admin`, container quản trị mới healthy.
+- HTTP tại cổng 8081, bundle `/assets/index-ndxerZo2.js`, `/api/v1/ready` và `/api/v1/products?limit=1` đều trả 200. Bundle phục vụ thực tế có hai nhãn “Số lượng” và “Đơn giá”. Chưa kiểm tra giao diện sau đăng nhập bằng trình duyệt.
+- API/db/storefront/Mailpit giữ nguyên container và đều healthy; migrate vẫn Exited (0). Không chạy db:init/bootstrap hoặc thay dữ liệu. `docker compose config --quiet` và `git diff --check` đạt.
+
+## Khoảng giá biến thể trên web khách hàng — 22/10/2026
+
+- API catalog trả thêm `discountedPriceTo`, đồng bộ OpenAPI và API client. Khoảng `discountedPriceFrom`–`discountedPriceTo` tính sau khuyến mãi PRODUCT với một đơn vị, chỉ dùng SKU ACTIVE (gồm SKU hết hàng). Giá bằng nhau hiển thị một mức, không có SKU ACTIVE trả null và hiển thị chưa có giá bán. Không thay schema/dữ liệu hoặc cách tính giao dịch.
+- Thẻ sản phẩm dùng chung ở trang chủ/danh sách và chi tiết chưa chọn SKU hiển thị khoảng giá. Chọn SKU vẫn hiển thị giá/tổng dòng tương ứng số lượng hiện tại. README, kiến trúc và mapping đã cập nhật.
+- Đạt: build API client, storefront và API; kiểm tra TypeScript admin; kiểm thử tích hợp `catalog price range` với response validation trên PostgreSQL 18/database ngẫu nhiên tách biệt. Bao phủ rỗng, một SKU, nhiều giá, cùng giá, giá 0, bỏ qua SKU INACTIVE, khuyến mãi làm đảo thứ tự giá và khoảng đơn vị không đổi khi xem quantity=3. Database/container thử nghiệm đã dọn; không chạy toàn bộ suite.
+- Docker build API/storefront đạt và đã cập nhật bằng `up -d --no-deps --wait`, giữ nguyên môi trường API đang chạy qua override cục bộ tạm thời (đã xóa), do cấu hình `.env` host khác container hiện có. API/storefront/admin/db/Mailpit healthy; migrate Exited (0). Admin/db/Mailpit giữ nguyên container. Không chạy db:init/bootstrap.
+- Trình duyệt Chrome thật tại localhost:8082 kiểm tra ba thẻ sản phẩm, trong đó SP02 hiển thị `287.100 ₫ - 319.000 ₫`; kiểm tra khoảng trên chi tiết, giá sau chọn SKU, không lỗi JavaScript và không tràn ngang ở chiều rộng 390px. Đã xem ảnh `.local/storefront-price-range.png`. Luồng kiểm tra chờ khôi phục phiên rồi điều hướng sang danh sách; lượt vào thẳng bằng trình duyệt khách mới gặp trạng thái tải kéo dài sau refresh xóa cache hiện hữu, chưa xử lý trong phạm vi giá. HTTP catalog/readiness đạt 200; bundle `index-hvSAdPOq.js`. `docker compose config --quiet` và `git diff --check` đạt.

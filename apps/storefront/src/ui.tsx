@@ -3,6 +3,11 @@ import { Link } from 'react-router-dom';
 import { ApiClientError, type OrderAmounts, type PaginationMeta, type PublicProductSummary } from '@halora/api-client';
 
 export const money = (value: string | bigint) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(BigInt(value));
+export function productPrice(product: Pick<PublicProductSummary, 'discountedPriceFrom' | 'discountedPriceTo'>) {
+  const { discountedPriceFrom: from, discountedPriceTo: to } = product;
+  if (from === null || to === null) return 'Chưa có giá bán';
+  return BigInt(from) === BigInt(to) ? money(from) : `${money(from)} - ${money(to)}`;
+}
 export const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 export const statusLabels: Record<string, string> = {
   PENDING_CONFIRMATION: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', SHIPPING: 'Đang giao', COMPLETED: 'Hoàn tất', CANCELLED: 'Đã hủy',
@@ -39,7 +44,7 @@ export function ProductCard({ product }: { product: PublicProductSummary }) {
         <p className="muted">{product.code} · {product.categoryName}</p>
         {product.originalPriceFrom !== null && product.discountedPriceFrom !== null && BigInt(product.originalPriceFrom) > BigInt(product.discountedPriceFrom) && <p className="discount"><del>{money(product.originalPriceFrom)}</del> · Giảm {product.discountPercent}%</p>}
         <div className="product-card-footer">
-          <strong>{product.discountedPriceFrom === null ? 'Chưa có giá bán' : `Từ ${money(product.discountedPriceFrom)}`}</strong>
+          <strong>{productPrice(product)}</strong>
         </div>
       </div>
     </Link>
