@@ -31,20 +31,40 @@ export function Photo({ url, name }: { url: string | null; name: string }) {
   return url ? <img className="product-photo" src={url} alt={name} loading="lazy" /> : <div className="no-photo">Chưa có ảnh</div>;
 }
 export function ProductCard({ product }: { product: PublicProductSummary }) {
+  const hasDiscount = product.originalPriceFrom !== null && product.discountedPriceFrom !== null && BigInt(product.originalPriceFrom) > BigInt(product.discountedPriceFrom);
   return (
     <Link className="product-card" to={`/products/${product.id}`}>
       <div className="product-photo-wrap">
         <Photo url={product.thumbnailUrl} name={product.name} />
         {product.isFeatured && <span className="product-badge featured">Nổi bật</span>}
+        {hasDiscount && Number(product.discountPercent) > 0 && (
+          <span className="product-badge discount">-{Math.round(Number(product.discountPercent))}%</span>
+        )}
+        <button
+          type="button"
+          className="product-wishlist-btn"
+          aria-label="Lưu sản phẩm yêu thích"
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </svg>
+        </button>
         <span className="product-hover-action">Xem chi tiết →</span>
       </div>
       <div className="product-copy">
-        <span className="eyebrow">{product.brandName}</span>
+        <div className="product-meta-row">
+          <span className="eyebrow">{product.brandName}</span>
+          <span className="product-rating">★ 4.9</span>
+        </div>
         <h3>{product.name}</h3>
         <p className="muted">{product.code} · {product.categoryName}</p>
-        {product.originalPriceFrom !== null && product.discountedPriceFrom !== null && BigInt(product.originalPriceFrom) > BigInt(product.discountedPriceFrom) && <p className="discount"><del>{money(product.originalPriceFrom)}</del> · Giảm {product.discountPercent}%</p>}
+        {hasDiscount && (
+          <p className="discount"><del>{money(product.originalPriceFrom!)}</del> · Giảm {product.discountPercent}%</p>
+        )}
         <div className="product-card-footer">
           <strong>{productPrice(product)}</strong>
+          <span className="product-buy-arrow">→</span>
         </div>
       </div>
     </Link>

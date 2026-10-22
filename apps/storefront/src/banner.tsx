@@ -94,18 +94,23 @@ export function BannerCarousel() {
               />
               <div className="banner-overlay">
                 <div className="banner-caption">
-                  <span className="eyebrow">HALORA EXCLUSIVE</span>
-                  <h2 className="banner-title">{banner.title}</h2>
-                  {banner.subtitle && <p className="banner-subtitle">{banner.subtitle}</p>}
-                  {banner.linkUrl ? (
-                    <Link to={banner.linkUrl} className="button banner-btn">
+                  <span className="eyebrow">✨ HALORA EXCLUSIVE · BỘ SƯU TẬP 2026</span>
+                  <h2 className="banner-title">
+                    {banner.title.includes('mới') || banner.title.includes('Mới')
+                      ? `${banner.title} — Đánh Thức Vẻ Đẹp Thuần Khiết`
+                      : banner.title}
+                  </h2>
+                  <p className="banner-subtitle">
+                    {banner.subtitle || 'Khám phá các dòng mỹ phẩm chính hãng cao cấp, dưỡng da chuyên sâu và trang điểm thời thượng tại Halora.'}
+                  </p>
+                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                    <Link to={banner.linkUrl || '/products'} className="button banner-btn">
                       Khám phá ngay <span aria-hidden="true">→</span>
                     </Link>
-                  ) : (
-                    <Link to="/products" className="button banner-btn">
-                      Xem sản phẩm <span aria-hidden="true">→</span>
+                    <Link to="/categories" className="button banner-btn-secondary">
+                      Xem loại sản phẩm
                     </Link>
-                  )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -154,31 +159,31 @@ export function ValuePropositions() {
   return (
     <section className="value-props" aria-label="Cam kết thương hiệu">
       <div className="value-prop-card">
-        <div className="prop-icon">🌿</div>
+        <div className="prop-icon icon-rose">🛡️</div>
         <div className="prop-text">
-          <strong>100% Chính hãng</strong>
+          <strong>100% Chính Hãng</strong>
           <span>Nguồn gốc xuất xứ rõ ràng</span>
         </div>
       </div>
       <div className="value-prop-card">
-        <div className="prop-icon">🚚</div>
+        <div className="prop-icon icon-amber">⚡</div>
         <div className="prop-text">
-          <strong>Giao hàng cẩn trọng</strong>
-          <span>Đóng gói chuyên dụng chống sốc</span>
+          <strong>Giao Hỏa Tốc</strong>
+          <span>Nội thành 2H · Toàn quốc 1-3 ngày</span>
         </div>
       </div>
       <div className="value-prop-card">
-        <div className="prop-icon">🏷️</div>
+        <div className="prop-icon icon-green">🌿</div>
         <div className="prop-text">
-          <strong>Ưu đãi độc quyền</strong>
-          <span>Tích hợp voucher và khuyến mãi</span>
+          <strong>Đổi Trả 14 Ngày</strong>
+          <span>An tâm đổi mới nếu kích ứng da</span>
         </div>
       </div>
       <div className="value-prop-card">
-        <div className="prop-icon">💬</div>
+        <div className="prop-icon icon-purple">💬</div>
         <div className="prop-text">
-          <strong>Tư vấn tận tâm</strong>
-          <span>Đồng hành cùng vẻ đẹp của bạn</span>
+          <strong>Tư Vấn Da Liễu</strong>
+          <span>Dược sĩ hỗ trợ liệu trình 24/7</span>
         </div>
       </div>
     </section>

@@ -1,3 +1,13 @@
+const categoryIcons: Record<string, string> = {
+  LSP01: '🧴',
+  LSP02: '💄',
+  LSP03: '🧼',
+  LSP04: '💆‍♀️',
+  LSP05: '🌸',
+  LSP06: '🪞',
+  LSP07: '🎁',
+};
+
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -14,10 +24,95 @@ export function Home() {
   return <>
     <BannerCarousel />
     <ValuePropositions />
-    <section><div className="section-heading"><h2>Loại sản phẩm</h2><Link to="/categories">Xem tất cả →</Link></div><State loading={categories.isPending} error={categories.error} retry={categories.refetch} empty={categories.data?.data.length === 0 && 'Chưa có loại sản phẩm.'}><div className="category-grid">{categories.data?.data.map(c => <Link className="category-card" key={c.id} to={`/products?categoryId=${c.id}`}><span>{c.code}</span><h3>{c.name}</h3><span aria-hidden="true">↗</span></Link>)}</div></State></section>
-    <section><div className="section-heading"><h2>Sản phẩm nổi bật</h2><Link to="/products?isFeatured=true">Xem tất cả →</Link></div><State loading={featured.isPending} error={featured.error} retry={featured.refetch} empty={featured.data?.data.length === 0 && 'Chưa có sản phẩm nổi bật.'}><div className="product-grid">{featured.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div></State></section>
-    <section><div className="section-heading"><h2>Mới tại Halora</h2><Link to="/products">Xem tất cả →</Link></div><State loading={latest.isPending} error={latest.error} retry={latest.refetch} empty={latest.data?.data.length === 0 && 'Chưa có sản phẩm.'}><div className="product-grid">{latest.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div></State></section>
-    <section><div className="section-heading"><h2>Thương hiệu đồng hành</h2></div><State loading={brands.isPending} error={brands.error} retry={brands.refetch} empty={brands.data?.data.length === 0 && 'Chưa có thương hiệu.'}><div className="brand-list">{brands.data?.data.map(b => <Link className="brand-card" key={b.id} to={`/products?brandId=${b.id}`}>{b.thumbnailUrl && <img src={b.thumbnailUrl} alt="" loading="lazy" />}<strong>{b.name}</strong></Link>)}</div></State></section>
+    <section>
+      <div className="section-heading">
+        <div>
+          <span className="section-eyebrow">DANH MỤC TUYỂN CHỌN</span>
+          <h2>Loại sản phẩm</h2>
+        </div>
+        <Link to="/categories">Xem tất cả danh mục →</Link>
+      </div>
+      <State loading={categories.isPending} error={categories.error} retry={categories.refetch} empty={categories.data?.data.length === 0 && 'Chưa có loại sản phẩm.'}>
+        <div className="category-grid">
+          {categories.data?.data.map(c => (
+            <Link className="category-card" key={c.id} to={`/products?categoryId=${c.id}`}>
+              <div className="category-icon-wrap">{categoryIcons[c.code] || '✨'}</div>
+              <span className="category-code">{c.code}</span>
+              <h3>{c.name}</h3>
+              <span className="category-arrow" aria-hidden="true">Khám phá →</span>
+            </Link>
+          ))}
+        </div>
+      </State>
+    </section>
+
+    <section>
+      <div className="section-heading">
+        <div>
+          <span className="section-eyebrow">ĐƯỢC YÊU THÍCH NHẤT</span>
+          <h2>Sản phẩm nổi bật</h2>
+        </div>
+        <Link to="/products?isFeatured=true">Xem tất cả →</Link>
+      </div>
+      <State loading={featured.isPending} error={featured.error} retry={featured.refetch} empty={featured.data?.data.length === 0 && 'Chưa có sản phẩm nổi bật.'}>
+        <div className="product-grid">
+          {featured.data?.data.map(p => <ProductCard key={p.id} product={p} />)}
+        </div>
+      </State>
+    </section>
+
+    <section>
+      <div className="section-heading">
+        <div>
+          <span className="section-eyebrow">MỸ PHẨM MỚI CẬP BẾN</span>
+          <h2>Mới tại Halora</h2>
+        </div>
+        <Link to="/products">Xem tất cả →</Link>
+      </div>
+      <State loading={latest.isPending} error={latest.error} retry={latest.refetch} empty={latest.data?.data.length === 0 && 'Chưa có sản phẩm.'}>
+        <div className="product-grid">
+          {latest.data?.data.map(p => <ProductCard key={p.id} product={p} />)}
+        </div>
+      </State>
+    </section>
+
+    <section>
+      <div className="section-heading">
+        <div>
+          <span className="section-eyebrow">ĐỐI TÁC CHÍNH HÃNG</span>
+          <h2>Thương hiệu đồng hành</h2>
+        </div>
+      </div>
+      <State loading={brands.isPending} error={brands.error} retry={brands.refetch} empty={brands.data?.data.length === 0 && 'Chưa có thương hiệu.'}>
+        <div className="brand-list">
+          {brands.data?.data.map(b => (
+            <Link className="brand-card" key={b.id} to={`/products?brandId=${b.id}`}>
+              {b.thumbnailUrl ? (
+                <img src={b.thumbnailUrl} alt={b.name} loading="lazy" />
+              ) : (
+                <div className="brand-logo-fallback">{b.name.charAt(0)}</div>
+              )}
+              <strong>{b.name}</strong>
+              <span className="brand-code">{b.code}</span>
+            </Link>
+          ))}
+        </div>
+      </State>
+    </section>
+
+    <section className="consultation-banner">
+      <div className="consultation-content">
+        <span className="consultation-badge">TƯ VẤN CHUYÊN SÂU</span>
+        <h3>Chưa Biết Làn Da Cần Gì? Hãy Để Halora Hỗ Trợ</h3>
+        <p>
+          Khám phá chu trình chăm sóc da chuẩn khoa học và chọn dòng sản phẩm phù hợp nhất cho loại da của bạn từ hàng ngàn mỹ phẩm chính hãng.
+        </p>
+      </div>
+      <div className="consultation-actions">
+        <Link to="/products" className="button">Khám phá sản phẩm</Link>
+        <Link to="/categories" className="button secondary">Xem loại sản phẩm</Link>
+      </div>
+    </section>
   </>;
 }
 

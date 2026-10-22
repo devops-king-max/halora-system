@@ -232,58 +232,69 @@ export const AdminLayout: React.FC = () => {
         collapsible
         collapsed={collapsed}
         onCollapse={(value) => setCollapsed(value)}
-        theme="light"
-        width={250}
+        theme="dark"
+        width={260}
         style={{
-          borderRight: "1px solid #f0f0f0",
-          boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+          background: "#0c0a09",
+          borderRight: "1px solid #262322",
+          boxShadow: "2px 0 16px rgba(0, 0, 0, 0.15)",
         }}
       >
         <div
           style={{
-            height: 64,
+            height: 68,
             display: "flex",
             alignItems: "center",
             padding: "0 20px",
-            background: "#fff",
-            borderBottom: "1px solid #f0f0f0",
+            background: "#0c0a09",
+            borderBottom: "1px solid #262322",
           }}
         >
           <div
             style={{
-              width: 32,
-              height: 32,
-              borderRadius: "50%",
-              background: "#c05c74",
+              width: 36,
+              height: 36,
+              borderRadius: "10px",
+              background: "linear-gradient(135deg, #c05c74 0%, #e07a8f 100%)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               color: "#fff",
-              fontWeight: "bold",
+              fontWeight: 700,
+              fontSize: 18,
+              fontFamily: "'Playfair Display', serif",
               marginRight: collapsed ? 0 : 12,
+              boxShadow: "0 4px 12px rgba(192, 92, 116, 0.4)",
+              flexShrink: 0,
             }}
           >
             H
           </div>
           {!collapsed && (
             <div>
-              <div style={{ fontWeight: 700, fontSize: 16, color: "#1f1f1f", lineHeight: 1.2 }}>
+              <div style={{ fontWeight: 700, fontSize: 16, color: "#ffffff", letterSpacing: "0.8px", lineHeight: 1.2 }}>
                 HALORA
               </div>
-              <div style={{ fontSize: 11, color: "#8c8c8c" }}>Hệ thống quản trị mỹ phẩm</div>
+              <div style={{ fontSize: 11, color: "#a8a29e", fontWeight: 500, letterSpacing: "0.3px" }}>Beauty Atelier v2.0</div>
             </div>
           )}
         </div>
 
         <Menu
+          theme="dark"
           mode="inline"
           selectedKeys={[selectedKey === "/" ? "/" : selectedKey]}
           items={menuItems}
-          style={{ borderRight: 0, marginTop: 8 }}
+          style={{
+            background: "#0c0a09",
+            borderRight: 0,
+            marginTop: 12,
+            padding: "0 8px",
+          }}
         />
       </Sider>
 
-      <Layout style={{ minWidth: 0 }}>
+      <Layout style={{ minWidth: 0, background: "#faf7f5" }}>
         <Header
           style={{
             background: "#fff",
@@ -293,7 +304,7 @@ export const AdminLayout: React.FC = () => {
             justifyContent: "space-between",
             gap: 16,
             lineHeight: "normal",
-            borderBottom: "1px solid #f0f0f0",
+            borderBottom: "1px solid #efe8e6",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
@@ -312,7 +323,7 @@ export const AdminLayout: React.FC = () => {
               icon={<GlobalOutlined />}
               href="http://localhost:8082"
               target="_blank"
-              style={{ fontSize: 13 }}
+              style={{ fontSize: 13, borderColor: "#e096a7", color: "#c05c74", borderRadius: 8 }}
             >
               Xem Web Khách hàng
             </Button>
@@ -328,28 +339,29 @@ export const AdminLayout: React.FC = () => {
                   minWidth: 0,
                   maxWidth: "calc(100% - 64px)",
                   cursor: "pointer",
-                  padding: "4px 8px",
-                  borderRadius: 6,
-                  border: 0,
-                  background: "transparent",
+                  padding: "6px 12px",
+                  borderRadius: 8,
+                  border: "1px solid #efe8e6",
+                  background: "#fff",
                   color: "inherit",
                   font: "inherit",
                   lineHeight: "normal",
                   textAlign: "left",
+                  transition: "all 0.2s ease",
                 }}
               >
                 <Avatar style={{ backgroundColor: "#c05c74", flexShrink: 0 }} icon={<UserOutlined />} />
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                   <Text
                     strong
                     title={principal?.displayName || principal?.username}
-                    style={{ fontSize: 13, lineHeight: "18px", maxWidth: 240, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                    style={{ fontSize: 13, lineHeight: "18px", maxWidth: 240, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "#1c1517" }}
                   >
                     {principal?.displayName || principal?.username || "Nhân viên"}
                   </Text>
                   <div style={{ display: "flex", alignItems: "center", gap: 4, height: 20 }}>
                     {principal?.roles?.slice(0, 2).map((role) => (
-                      <Tag key={role} color="magenta" style={{ fontSize: 10, lineHeight: "18px", margin: 0, padding: "0 4px" }}>
+                      <Tag key={role} color="magenta" style={{ fontSize: 10, lineHeight: "18px", margin: 0, padding: "0 6px", borderRadius: 999 }}>
                         {role}
                       </Tag>
                     ))}
@@ -366,8 +378,9 @@ export const AdminLayout: React.FC = () => {
               padding: 24,
               background: "#fff",
               minHeight: "calc(100vh - 150px)",
-              borderRadius: 8,
-              boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+              borderRadius: 14,
+              border: "1px solid #efe8e6",
+              boxShadow: "0 2px 12px rgba(192, 92, 116, 0.03)",
             }}
           >
             <Outlet />
