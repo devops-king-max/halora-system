@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "pnpm --filter @halora/api-client build && pnpm --parallel --filter @halora/api --filter @halora/admin --filter @halora/storefront run dev",
     "setup:local": "node infra/scripts/setup-local.mjs",
+    "docker:rebuild": "node infra/scripts/rebuild-docker.mjs",
     "build": "pnpm -r run build",
     "build:all": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
@@ -21,7 +22,7 @@
     "db:upgrade-voucher-codes": "pnpm --filter @halora/api db:upgrade-voucher-codes",
     "db:backup:docker": "pnpm --filter @halora/api db:backup:docker",
     "db:restore-check:docker": "pnpm --filter @halora/api db:restore-check:docker",
-    "test": "pnpm --filter @halora/api test",
+    "test": "pnpm --filter @halora/api-client run test && pnpm --filter @halora/api run test",
     "dev:storefront": "pnpm --filter @halora/storefront dev",
     "db:init": "pnpm --filter @halora/api db:init"
   },

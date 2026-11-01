@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useState } from "react";
 import {
   Typography,
@@ -42,6 +43,9 @@ export const InventoryPage: React.FC = () => {
   const [movementType, setMovementType] = useState<StockMovementType | undefined>(undefined);
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
 
+  const balanceAdvanced = useAdvancedSearch('balances', () => setBalancePage(1));
+  const movementAdvanced = useAdvancedSearch('movements', () => setMovementPage(1));
+
   // Query Balances
   const {
     data: balancesData,
@@ -51,9 +55,10 @@ export const InventoryPage: React.FC = () => {
     refetch: refetchBalances,
     isFetching: balancesFetching,
   } = useQuery({
-    queryKey: ["admin", "inventory-balances", balancePage, balanceLimit, balanceSearch, lowStockOnly],
+    queryKey: ["admin", "inventory-balances", balanceAdvanced.applied, balancePage, balanceLimit, balanceSearch, lowStockOnly],
     queryFn: () =>
       apiClient.inventory.getBalances({
+        advancedFilter: balanceAdvanced.applied,
         page: balancePage,
         limit: balanceLimit,
         search: balanceSearch || undefined,
@@ -75,6 +80,7 @@ export const InventoryPage: React.FC = () => {
     queryKey: [
       "admin",
       "inventory-movements",
+      movementAdvanced.applied,
       movementPage,
       movementLimit,
       movementType,
@@ -83,6 +89,7 @@ export const InventoryPage: React.FC = () => {
     ],
     queryFn: () =>
       apiClient.inventory.getMovements({
+        advancedFilter: movementAdvanced.applied,
         page: movementPage,
         limit: movementLimit,
         type: movementType,
@@ -263,6 +270,7 @@ export const InventoryPage: React.FC = () => {
                   </Space>
                 </Card>
 
+                <AdvancedSearch filter={balanceAdvanced} onResetAll={() => { setBalanceSearch(""); setLowStockOnly(false); }} />
                 <ApiStateWrapper
                   isLoading={balancesLoading}
                   isError={balancesError}
@@ -326,6 +334,7 @@ export const InventoryPage: React.FC = () => {
                   </Space>
                 </Card>
 
+                <AdvancedSearch filter={movementAdvanced} onResetAll={() => { setMovementType(undefined); setDateRange([null, null]); }} />
                 <ApiStateWrapper
                   isLoading={movementsLoading}
                   isError={movementsError}

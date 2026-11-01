@@ -442,13 +442,14 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect(await app.get(StockService).assertLedger()).toEqual([]);
   });
   it('exports actual reports, PDF and XLSX and reconciles separate invoice/order amounts',async()=>{
-    const sales=await data('GET','/admin/reports/sales');
-    expect((sales.metrics as Row[]).find(m=>m.key==='invoiceAmount')?.value).toBe('200000');
-    expect((sales.metrics as Row[]).find(m=>m.key==='completedOrderAmount')?.value).toBe('183900');
-    for(const kind of ['payments','inventory','purchases','promotions','activity'])expect((await endpoint('GET',`/admin/reports/${kind}`)).status).toBe(200);
+    const summary=await data('GET','/admin/reports/summary?grain=RANGE&from=2020-01-01&to=2030-12-31');
+    expect(((summary.rows as Row[]).find(m=>m.key==='income')?.total as Row).amount).toBe('200000');
+    const dashboard=await data('GET','/admin/dashboard');
+    expect((dashboard.metrics as Row[]).find(m=>m.key==='completedOrderAmount')?.value).toBe('183900');
+    for(const kind of ['sales','payments','inventory','purchases','promotions','activity'])expect((await endpoint('GET',`/admin/reports/${kind}`)).status).toBe(404);
     const pdf=await endpoint('GET',`/admin/invoices/${invoice.id}/export?format=pdf`);expect(pdf.status).toBe(200);expect(pdf.headers['content-type']).toContain('application/pdf');expect(pdf.body.subarray(0,4).toString()).toBe('%PDF');
-    const excel=await endpoint('GET','/admin/reports/sales/export?format=xlsx');expect(excel.status).toBe(200);expect(excel.headers['content-type']).toContain('spreadsheetml');
-    expect((await endpoint('GET','/admin/reports/sales?from=2026-10-15T00:00:00Z&to=2026-10-01T00:00:00Z')).status).toBe(400);
+    const excel=await endpoint('GET','/admin/reports/summary/export?format=xlsx');expect(excel.status).toBe(200);expect(excel.headers['content-type']).toContain('spreadsheetml');
+    expect((await endpoint('GET','/admin/reports/summary?grain=RANGE&from=2026-10-15&to=2026-10-01')).status).toBe(400);
   });
   it('enforces permissions, revokes locked staff sessions and protects the last administrator',async()=>{
     const employee=await data('POST','/admin/employees',{fullName:'Nhân sự kho kiểm chứng',phone:'0900000003',email:`warehouse-${name}@example.test`,position:'Kho',status:'ACTIVE'});
@@ -457,7 +458,7 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     const fresh=await data('GET',`/admin/employees/${employee.id}`);
     await data('PUT',`/admin/employees/${employee.id}/roles`,{version:fresh.version,roleIds:[roles.find(r=>r.code==='WAREHOUSE')!.id]});
     const login=await data('POST','/auth/staff/login',{identifier:'integration_warehouse',password},'');
-    expect((await endpoint('GET','/admin/reports/payments',undefined,String(login.accessToken))).status).toBe(403);
+    expect((await endpoint('GET','/admin/reports/summary',undefined,String(login.accessToken))).status).toBe(403);
     const current=await data('GET',`/admin/accounts/${account.id}`);
     await data('PATCH',`/admin/accounts/${account.id}`,{status:'LOCKED',version:current.version});
     expect((await endpoint('GET','/auth/me',undefined,String(login.accessToken))).status).toBe(401);
@@ -476,7 +477,7 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect(assigned.roleIds).toEqual([sales.id]);
     const logged=await data('POST','/auth/staff/login',{identifier:'integration_assign',password},'');
     expect((await endpoint('GET','/admin/orders',undefined,String(logged.accessToken))).status).toBe(200);
-    expect((await endpoint('GET','/admin/reports/payments',undefined,String(logged.accessToken))).status).toBe(403);
+    expect((await endpoint('GET','/admin/reports/summary',undefined,String(logged.accessToken))).status).toBe(403);
     expect((await endpoint('PUT',`/admin/accounts/${account.id}/roles`,{roleIds:[warehouse.id],version:assigned.version},String(logged.accessToken))).status).toBe(403);
     expect((await endpoint('PUT',`/admin/accounts/${account.id}/roles`,{roleIds:[warehouse.id],version:account.version})).status).toBe(409);
     expect((await endpoint('PUT',`/admin/accounts/${account.id}/roles`,{roleIds:[customer.id],version:assigned.version})).status).toBe(400);

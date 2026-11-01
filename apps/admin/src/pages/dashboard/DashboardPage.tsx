@@ -17,7 +17,7 @@ import { SimpleSvgChart } from "../../components/common/SimpleSvgChart";
 import { SimpleBarChart } from "../../components/common/SimpleBarChart";
 import { SimpleDonutChart, DonutSlice } from "../../components/common/SimpleDonutChart";
 import { formatVnd, formatDateTime } from "../../utils/format";
-import type { ReportData } from "@halora/api-client";
+import type { DashboardData } from "@halora/api-client";
 import dayjs from "dayjs";
 
 const { Title, Text } = Typography;
@@ -42,7 +42,7 @@ export const DashboardPage: React.FC = () => {
   const from = dateRange[0] ? dateRange[0].toISOString() : undefined;
   const to = dateRange[1] ? dateRange[1].toISOString() : undefined;
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<ReportData>({
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery<DashboardData>({
     queryKey: ["admin", "dashboard", from, to],
     queryFn: () => apiClient.dashboard.getAdmin({ from, to }),
   });

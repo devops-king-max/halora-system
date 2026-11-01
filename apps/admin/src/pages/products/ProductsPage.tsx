@@ -1,7 +1,10 @@
+import { matchesAdvancedFilter } from "@halora/api-client";
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { ThumbnailModal, ThumbnailUpload } from "../../components/common/ThumbnailUpload";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Typography,
+  Alert,
   Image,
   Table,
   Button,
@@ -30,7 +33,7 @@ import {
   StarOutlined,
   StarFilled,
 } from "@ant-design/icons";
-import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "../../api";
 import { nullableText, vndRule, applyApiFieldErrors } from "../../utils/form";
@@ -38,39 +41,12 @@ import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
 import { formatVnd, formatDateTime } from "../../utils/format";
+import { useAdminProductCatalog } from "./catalog-memory";
+import { paginateProducts, selectCatalogProducts, type AdminProductListItem } from "@halora/api-client";
 import { ApiClientError } from "@halora/api-client";
 import type { Product, ProductInput, ProductCreateInput } from "@halora/api-client";
 
 const { Title, Text } = Typography;
-
-async function getVariantSummary(productId: string) {
-  let stockQuantity = 0n;
-  let variantCount = 0;
-  let minPrice: bigint | null = null;
-  let maxPrice: bigint | null = null;
-  let page = 1;
-  let totalPages = 1;
-
-  do {
-    const result = await apiClient.products.listVariants(productId, { page, limit: 100 });
-    for (const variant of result.data) {
-      const price = BigInt(variant.salePrice);
-      stockQuantity += BigInt(variant.stockQuantity);
-      variantCount++;
-      if (minPrice === null || price < minPrice) minPrice = price;
-      if (maxPrice === null || price > maxPrice) maxPrice = price;
-    }
-    totalPages = result.meta.totalPages;
-    page++;
-  } while (page <= totalPages);
-
-  return {
-    stockQuantity: stockQuantity.toString(),
-    variantCount,
-    minPrice: minPrice?.toString() ?? null,
-    maxPrice: maxPrice?.toString() ?? null,
-  };
-}
 
 export const ProductsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -78,6 +54,7 @@ export const ProductsPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('products', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
   const [brandId, setBrandId] = useState<string | undefined>(undefined);
@@ -90,65 +67,21 @@ export const ProductsPage: React.FC = () => {
   const [imageUploading, setImageUploading] = useState(false);
   const [thumbnailTarget, setThumbnailTarget] = useState<Product | null>(null);
 
-  // Fetch active categories for dropdown
-  const { data: categoriesData } = useQuery({
-    queryKey: ["admin", "categories-select"],
-    queryFn: () => apiClient.categories.listAdmin({ limit: 100 }),
-  });
+  const catalog = useAdminProductCatalog();
+  const { isLoading, error, refetch, isFetching } = catalog;
+  const isError = catalog.isError && !catalog.data;
+  const categoriesData = catalog.data && { data: catalog.data.categories };
+  const brandsData = catalog.data && { data: catalog.data.brands };
+  const data = useMemo(() => catalog.data && paginateProducts(selectCatalogProducts(catalog.data,
+    { search, categoryId, brandId, status: statusFilter, sortBy: "code", sortOrder: "asc" }).filter(product => !advanced.applied || matchesAdvancedFilter("products", advanced.applied, { ...product, ...product.variantSummary, sku: product.searchSkus, categoryName: catalog.data!.categories.find(item => item.id === product.categoryId)?.name, brandName: catalog.data!.brands.find(item => item.id === product.brandId)?.name })), page, limit),
+  [catalog.data, advanced.applied, search, categoryId, brandId, statusFilter, page, limit]);
 
-  // Fetch active brands for dropdown
-  const { data: brandsData } = useQuery({
-    queryKey: ["admin", "brands-select"],
-    queryFn: () => apiClient.brands.listAdmin({ limit: 100 }),
-  });
-
-  // Fetch products
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "products", page, limit, search, categoryId, brandId, statusFilter],
-    queryFn: () =>
-      apiClient.products.listAdmin({
-        page,
-        limit,
-        search: search || undefined,
-        categoryId,
-        brandId,
-        status: statusFilter,
-        sortBy: "code",
-        sortOrder: "asc",
-      }),
-  });
-
-  const variantSummaries = useQueries({
-    queries: (data?.data ?? []).map((product) => ({
-      queryKey: ["admin", "products", product.id, "variants", "summary"],
-      queryFn: () => getVariantSummary(product.id),
-      enabled: !isError,
-    })),
-  });
-  const summariesByProduct = new Map(
-    (data?.data ?? []).map((product, index) => [product.id, variantSummaries[index]] as const),
-  );
-
-  const renderVariantSummary = (product: Product, field: "quantity" | "price") => {
-    const query = summariesByProduct.get(product.id);
-    if (!query || query.isPending) return <Text type="secondary">Đang tải…</Text>;
-    if (query.isError) {
-      return <Space size={4} wrap>
-        <Tooltip title={query.error instanceof Error ? query.error.message : "Không thể tải giá và tồn kho của các SKU."}>
-          <Text type="danger">Không tải được</Text>
-        </Tooltip>
-        <Button size="small" type="link" onClick={() => query.refetch()}>Thử lại</Button>
-      </Space>;
-    }
-    const summary = query.data;
+  const renderVariantSummary = (product: AdminProductListItem, field: "quantity" | "price") => {
+    const summary = product.variantSummary;
     if (summary.variantCount === 0) return <Text type="secondary">Chưa có SKU</Text>;
-    if (field === "quantity") {
-      return <Text strong>{new Intl.NumberFormat("vi-VN").format(BigInt(summary.stockQuantity))}</Text>;
-    }
+    if (field === "quantity") return <Text strong>{new Intl.NumberFormat("vi-VN").format(BigInt(summary.stockQuantity))}</Text>;
     return <Text strong style={{ color: "#c05c74" }}>
-      {summary.minPrice === summary.maxPrice
-        ? formatVnd(summary.minPrice)
-        : `${formatVnd(summary.minPrice)} – ${formatVnd(summary.maxPrice)}`}
+      {summary.minPrice === summary.maxPrice ? formatVnd(summary.minPrice!) : `${formatVnd(summary.minPrice!)} – ${formatVnd(summary.maxPrice!)}`}
     </Text>;
   };
 
@@ -316,13 +249,13 @@ export const ProductsPage: React.FC = () => {
       title: <Tooltip title="Tổng tồn kho thực tế của tất cả SKU, gồm cả SKU ngừng hoạt động.">Số lượng</Tooltip>,
       key: "stockQuantity",
       width: 150,
-      render: (_: unknown, record: Product) => renderVariantSummary(record, "quantity"),
+      render: (_: unknown, record: AdminProductListItem) => renderVariantSummary(record, "quantity"),
     },
     {
       title: <Tooltip title="Giá bán cấu hình của các SKU; hiển thị khoảng giá khi có nhiều mức giá khác nhau.">Đơn giá</Tooltip>,
       key: "salePrice",
       width: 230,
-      render: (_: unknown, record: Product) => renderVariantSummary(record, "price"),
+      render: (_: unknown, record: AdminProductListItem) => renderVariantSummary(record, "price"),
     },
     {
       title: "Loại sản phẩm",
@@ -422,22 +355,26 @@ export const ProductsPage: React.FC = () => {
             placeholder="Tìm theo tên, mã sản phẩm..."
             prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             style={{ width: 260 }}
             allowClear
           />
           <Select
             placeholder="Loại sản phẩm"
+            loading={isLoading}
+            disabled={!catalog.data}
             value={categoryId}
-            onChange={setCategoryId}
+            onChange={(value) => { setCategoryId(value); setPage(1); }}
             style={{ width: 180 }}
             allowClear
             options={categoriesData?.data.map((c) => ({ value: c.id, label: c.name })) || []}
           />
           <Select
             placeholder="Thương hiệu"
+            loading={isLoading}
+            disabled={!catalog.data}
             value={brandId}
-            onChange={setBrandId}
+            onChange={(value) => { setBrandId(value); setPage(1); }}
             style={{ width: 180 }}
             allowClear
             options={brandsData?.data.map((b) => ({ value: b.id, label: b.name })) || []}
@@ -445,7 +382,7 @@ export const ProductsPage: React.FC = () => {
           <Select
             placeholder="Trạng thái"
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(value) => { setStatusFilter(value); setPage(1); }}
             style={{ width: 160 }}
             allowClear
             options={[
@@ -454,13 +391,18 @@ export const ProductsPage: React.FC = () => {
             ]}
           />
           <Button
-            icon={<ReloadOutlined spin={isFetching || variantSummaries.some((query) => query.isFetching)} />}
+            aria-label="Làm mới"
+            disabled={isFetching}
+            icon={<ReloadOutlined spin={isFetching} />}
             onClick={() => queryClient.invalidateQueries({ queryKey: ["admin", "products"] })}
           >
             Làm mới
           </Button>
         </Space>
       </Card>
+
+      {catalog.error && catalog.data && <Alert type="warning" showIcon message="Chưa cập nhật được danh sách. Đang hiển thị dữ liệu đã tải." action={<Button onClick={() => void refetch()}>Thử lại</Button>} style={{ marginBottom: 16 }} />}
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setCategoryId(undefined); setBrandId(undefined); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}
@@ -482,7 +424,7 @@ export const ProductsPage: React.FC = () => {
               total: data.meta.total,
               showSizeChanger: true,
               onChange: (p, l) => {
-                setPage(p);
+                setPage(l === limit ? p : 1);
                 setLimit(l);
               },
             }}

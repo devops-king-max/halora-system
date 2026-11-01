@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { ThumbnailModal, ThumbnailUpload } from "../../components/common/ThumbnailUpload";
 import React, { useState } from "react";
 import {
@@ -41,6 +42,7 @@ export const BrandsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('brands', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
 
@@ -51,9 +53,10 @@ export const BrandsPage: React.FC = () => {
   const [thumbnailTarget, setThumbnailTarget] = useState<Brand | null>(null);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "brands", page, limit, search, statusFilter],
+    queryKey: ["admin", "brands", advanced.applied, page, limit, search, statusFilter],
     queryFn: () =>
       apiClient.brands.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -70,6 +73,7 @@ export const BrandsPage: React.FC = () => {
       setModalOpen(false);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "brands"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       applyApiFieldErrors(err, form);
@@ -90,6 +94,7 @@ export const BrandsPage: React.FC = () => {
       setEditingBrand(null);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "brands"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       applyApiFieldErrors(err, form);
@@ -110,6 +115,7 @@ export const BrandsPage: React.FC = () => {
     onSuccess: () => {
       message.success("Đã xóa thương hiệu thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "brands"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -136,6 +142,7 @@ export const BrandsPage: React.FC = () => {
     onSuccess: () => {
       message.success("Cập nhật trạng thái thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "brands"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -316,6 +323,8 @@ export const BrandsPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

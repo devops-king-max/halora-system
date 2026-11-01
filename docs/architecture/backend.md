@@ -1,5 +1,9 @@
 # Backend và tích hợp Halora
 
+## Tìm kiếm nâng cao danh sách quản trị
+
+15 GET danh sách chính nhận advancedFilter JSON tùy chọn qua hợp đồng OpenAPI. API client dùng kiểu AdminAdvancedQuery riêng cho quản trị và tự tuần tự hóa cây điều kiện; endpoint công khai, /me và bảng con không nhận query mới. Backend phụ thuộc workspace @halora/api-client để dùng cùng danh mục trường/validator, nạp native ESM bằng dynamic import; cần build package trước API (Dockerfile đã bổ sung). Compiler tại core/advanced-filter.ts chỉ dùng biểu thức SQL do server kiểm soát, gắn tham số cho mọi giá trị; CatalogService ghép AND ngoài các nhóm của người dùng và dùng cùng WHERE cho count/phân trang. Các trường tập hợp/tính toán có biểu thức riêng. Phép lowercase Unicode dùng builtin pg_unicode_fast của PostgreSQL 18, không cần extension hoặc thay schema. Chi tiết và kiểm chứng: [advanced-search.md](../handoff/advanced-search.md).
+
 Tổng quan kiến trúc code hiện tại tại [system.md](system.md); đặc tả yêu cầu và ma trận nghiệm thu tại [README — SRS](../../README.md). Backend là một ứng dụng NestJS monolith phân tầng Controller–Service–Database, với một AppModule và route registry chung. Các thư mục nghiệp vụ hiện chưa tách thành NestJS module độc lập hoặc Repository riêng.
 
 ## Sắp xếp mã hiển thị trên bảng quản trị
@@ -10,7 +14,11 @@ API NestJS dùng PostgreSQL thật, theo `docs/api/openapi.yaml` và `packages/a
 
 Ngoài Compose, `npm run dev` tại root build API client rồi chạy song song API (tsx watch), admin (Vite 5173) và storefront (Vite 5174) trên máy. Lệnh dùng pnpm workspace hiện có, không tự khởi động Docker/migrate/bootstrap hoặc chuyển dữ liệu. API nạp `.env` tại root; `DATABASE_URL` ưu tiên hơn các biến PostgreSQL rời. PostgreSQL và SMTP phải được cung cấp riêng; ảnh trên host mặc định ở `.local/uploads` hoặc `UPLOAD_DIR`. Hướng dẫn cấu hình Windows và giới hạn dữ liệu/ảnh Docker nằm trong README.
 
-Web khách hàng `apps/storefront` đã được triển khai theo [customer-web-migration.md](customer-web-migration.md) (17/10/2026), dùng lại backend/database và API client. CUSTOMER login/refresh/logout chấp nhận body `sessionTransport: COOKIE` để dùng cookie HttpOnly `haloraCustomerRefresh`, path `/api/v1/auth/customer`; response không có refreshToken. TOKEN mặc định vẫn phục vụ máy khách tương thích cũ, response có refreshToken; repository không còn app native. Cookie login/refresh/logout kiểm tra Origin/Fetch Metadata; không thay cookie STAFF. Web dùng access token trong bộ nhớ, Web Locks điều phối nhiều tab và BroadcastChannel đồng bộ đổi tài khoản/đăng xuất. Docker dùng `STOREFRONT_ORIGIN` cho CORS và reset URL; API trên host dùng `CUSTOMER_RESET_URL` mặc định URL web cổng 5174. Không thay schema hoặc nghiệp vụ kho/đơn hàng.
+Web khách hàng `apps/storefront` đã được triển khai theo [customer-web-migration.md](customer-web-migration.md) (17/10/2026), dùng lại backend/database và API client. CUSTOMER login/refresh/logout chấp nhận body `sessionTransport: COOKIE` để dùng cookie HttpOnly `haloraCustomerRefresh`, path `/api/v1/auth/customer`; response không có refreshToken. TOKEN phục vụ máy khách native/tương thích cũ, response có refreshToken. Mobile Expo trong `halora-mobile` dùng TOKEN với refresh token trong SecureStore, access token trong bộ nhớ. Cookie login/refresh/logout kiểm tra Origin/Fetch Metadata; không thay cookie STAFF. Web dùng access token trong bộ nhớ, Web Locks điều phối nhiều tab và BroadcastChannel đồng bộ đổi tài khoản/đăng xuất. Docker dùng `STOREFRONT_ORIGIN` cho CORS và reset URL; API trên host dùng `CUSTOMER_RESET_URL` mặc định URL web cổng 5174. Không thay schema hoặc nghiệp vụ kho/đơn hàng.
+
+`compose.mobile.yaml` bổ sung API tại IP LAN và service `mobile` trong profile `mobile`. Container mobile chạy Metro trên cổng 8084, phát URL theo IP máy host; cấu hình API được truyền bằng `EXPO_PUBLIC_API_URL`. Điện thoại → API → PostgreSQL trong mạng Docker; ứng dụng không nhận thông tin kết nối database. Phiên Expo CLI trên host chỉ được bind-mount read-only vào container, không đưa vào image hoặc bundle. `infra/scripts/start-mobile.ps1` kiểm tra IP/phiên, ghi cấu hình cục bộ trong `.local/mobile.env`, cập nhật riêng API URL của mobile và chờ healthcheck/readiness. Named volume hiện có được giữ nguyên; không publish PostgreSQL, không bootstrap tài khoản hoặc reset database. Chi tiết tại [mobile Docker](../../halora-mobile/docs/docker.md).
+
+Origin tin cậy lấy từ `CORS_ORIGINS` và `STOREFRONT_ORIGIN`; so khớp đầy đủ giao thức, tên máy và cổng trước khi kiểm tra mật khẩu ở luồng cookie. Origin Docker storefront mặc định là `http://localhost:8082`, development là `http://localhost:5174`. `.env` cũ có thể ghi đè mặc định Compose; sau khi sửa cần tạo lại container API để nhận biến môi trường mới. Hướng dẫn xử lý HTTP 403 «Nguồn yêu cầu không được phép» nằm trong [vận hành](../handoff/operations.md). Không thay đổi hợp đồng API hoặc bỏ kiểm tra nguồn để sửa cấu hình này.
 
 ## Cấp tài khoản theo loại tài khoản đích
 
@@ -41,7 +49,7 @@ Vai trò nhân viên chỉ lấy từ `employee_roles`/`roleIds` để hiển th
 | `catalog` | Hồ sơ, loại sản phẩm, thương hiệu, SKU, cung ứng, ưu đãi, quyền |
 | `commerce` | Hồ sơ khách, địa chỉ, giỏ, quote, đặt hàng, thu/hoàn tiền |
 | `inventory` | Bút toán kho, phiếu nhập, điều chỉnh, hóa đơn |
-| `reports` | SQL báo cáo và kỳ so sánh |
+| `reports` | Dashboard độc lập; SQL ma trận tổng hợp/nhân viên/khách hàng/sản phẩm, Excel snapshot và PDF chia kỳ |
 | `files` | Upload ảnh thật, PDF Unicode, Excel |
 
 SQL luôn truyền tham số; tên bảng/cột sắp xếp chỉ lấy từ cấu hình cho phép. Mọi mutation nghiệp vụ chạy cùng một transaction; các service dùng lại client hiện hành. Quote/report dùng snapshot/khóa phù hợp. Request log ghi requestId, route template, HTTP status và thời gian; không ghi body chứa mật khẩu/token.
@@ -120,20 +128,13 @@ Hóa đơn chỉ tạo từ đơn COMPLETED, một hóa đơn/đơn. Tổng hóa
 
 ## Báo cáo và xuất file
 
-Các báo cáo dùng một snapshot nhất quán, phân trang ở server, hỗ trợ khoảng `[from, to)` và cặp kỳ so sánh. Ngày biểu đồ theo `Asia/Ho_Chi_Minh`. Tổng không join trực tiếp nhiều tập dòng khiến bị nhân bản.
+DashboardService giữ riêng endpoint /admin/dashboard và DashboardData, các chỉ tiêu/series/đơn hàng như trước; không gọi dispatcher của báo cáo. ReportsService chỉ đăng ký summary/employees/customers/products. Các endpoint sales/payments/inventory/purchases/promotions/activity và bộ lọc so sánh cũ đã gỡ, không có alias.
 
-| Báo cáo | Cơ sở ghi nhận |
-|---|---|
-| Sales/dashboard | Hóa đơn POSTED theo issuedAt và giá gốc; đơn COMPLETED theo completedAt và tổng phải trả; trạng thái đơn theo createdAt |
-| Payments | Tiền SUCCEEDED theo paidAt; hoàn SUCCEEDED theo refundedAt; khoản phải hoàn theo createdAt; không gộp hóa đơn với thực thu |
-| Purchases | Phiếu nhập POSTED theo postedAt, tổng giá trị và số lượng dòng |
-| Inventory | Đầu kỳ từ ledger trước from; nhập/xuất trong kỳ; cuối kỳ trước to; tồn hiện tại từ balances |
-| Promotions | Snapshot ưu đãi và lượt HELD/USED theo thời gian đặt đơn; metric tiền giảm loại đơn đã hủy |
-| Activity | Audit theo createdAt và nhân viên thực hiện |
+ReportsService dùng snapshot READ ONLY REPEATABLE READ cho các query đếm, tổng toàn bộ và dữ liệu trang. Tổng hợp lấy header hóa đơn POSTED theo issued_at và phiếu nhập POSTED theo posted_at. Thu = tổng hóa đơn giá gốc, chi = tổng nhập, lợi nhuận = thu − chi. Nhân viên/khách hàng lấy tổng header, sản phẩm lấy sum(quantity)/sum(line_total) theo product_id để không nhân tiền khi ghép nhiều dòng. Nhãn lấy snapshot mới nhất trong kỳ theo thời gian/khóa phụ ổn định; đối tượng ngừng hoạt động có phát sinh vẫn được giữ.
 
-Bộ lọc sản phẩm/biến thể/loại sản phẩm trên sales/payments/purchases chọn **chứng từ có dòng phù hợp**, tổng vẫn là tổng chứng từ đó; không phải doanh thu riêng của dòng được chọn. Bộ lọc cung ứng trên sales dựa quan hệ cung ứng hiện tại; không suy ra nguồn nhập của từng đơn. Tồn theo sản phẩm lọc trực tiếp SKU. Bộ lọc nhân viên áp dụng cho nguồn có nhân viên thực hiện; báo cáo tồn không phân bổ tồn theo nhân viên. Chưa tính lợi nhuận/giá vốn xuất kho do chưa chọn phương pháp FIFO/bình quân.
+ReportQuery dùng ngày lịch gồm cả ngày đầu/cuối tại Asia/Ho_Chi_Minh; MONTH/QUARTER chọn một năm, YEAR tối đa 10 năm. SQL đổi ngày thành khoảng timestamp nửa mở; các kỳ trống được điền 0 sau khi query thành công. Tiền aggregate là ReportAmount có dấu, không giới hạn 18 chữ số như tiền của một chứng từ; SQL numeric và BigInt bảo toàn chính xác. Phân trang không làm đổi tổng cuối bảng. Hợp đồng, trường, ví dụ và giới hạn tại [report-matrices.md](../handoff/report-matrices.md).
 
-PDF dùng Noto Sans kèm giấy phép OFL để in tiếng Việt. Excel giữ tiền ở dạng chuỗi nhằm bảo toàn 18 chữ số. Export lấy toàn bộ tập lọc trong snapshot, tối đa 10.000 dòng; vượt giới hạn yêu cầu thu hẹp bộ lọc. Upload nhận JPEG/PNG/WebP theo signature, tối đa 8 MB, tên file UUID; file nằm volume ảnh.
+FileService dùng exporter ma trận mới; tiện ích PDF hóa đơn/phiếu nhập và upload ảnh giữ nguyên. Excel có metadata phiên bản, bảng và tổng đối chiếu được; ô tiền đến 15 chữ số dùng số, lớn hơn dùng chuỗi. Đọc file chỉ trong RAM, không ghi DB/kho/cache idempotency. Tiền/nội dung/giới hạn/ZIP được kiểm tra, không thực thi công thức/liên kết/macro. PDF A4 ngang chia tối đa bốn kỳ (sản phẩm hai kỳ) mỗi phần, lặp tiêu đề và không dùng ellipsis cho tên/số tiền. Upload ảnh vẫn nhận JPEG/PNG/WebP tối đa 8 MB, file trong uploads; đọc Excel là luồng riêng tối đa 10 MB.
 
 ## Kiểm tra và bàn giao
 
@@ -175,3 +176,15 @@ Web quản trị dùng một modal tại `/promotions?edit=<id>` cho thông tin 
 `schema-install.ts` cài database/schema.sql trong transaction dưới khóa advisory. Baseline tại pgmigrations có dạng schema.sql:<SHA-256>; nguồn không đổi thì bỏ qua, nguồn khác hoặc schema có dữ liệu chưa được khởi tạo thì dừng, không xóa. db:init và bí danh db:migrate gọi cùng bộ khởi tạo; Compose tiếp tục chạy service migrate trước API. Đã bỏ node-pg-migrate và các file SQL migration/seed. Database/schema.sql chứa toàn bộ cấu trúc Docker đã xuất cùng quyền/vai trò hệ thống và counter 0. Các phần nhắc migration cũ trong tài liệu này chỉ ghi lịch sử triển khai.
 
 Chuyển đổi voucher trên database đã cài được thực hiện riêng bằng `pnpm db:upgrade-voucher-codes`: kiểm tra baseline và DDL cũ, thay check/hàm bộ đếm trong transaction, cập nhật marker SHA-256, không sửa hàng hay snapshot. Không gọi trong startup; database mới dùng nguồn SQL duy nhất. Chi tiết vận hành nằm trong `docs/handoff/voucher-program-form.md`.
+
+### Đồng bộ source mobile trên Windows — 29/10/2026
+
+Service mobile chạy scripts/start-docker.mjs: mount source/config ở /workspace chỉ đọc, so sánh nội dung mỗi giây rồi đồng bộ vào /app trên filesystem Linux. Metro theo dõi file Linux, khởi động --clear và phục vụ cổng 8084; khắc phục trường hợp bind mount Windows đổi byte nhưng Metro không nhận sự kiện. Chỉ mirror source trong container bị ghi, không tác động dữ liệu hoặc source host. Composition root mobile dùng uuid.v4 từ Expo core thay cho import ExpoCrypto gây lỗi nạp trên Android; quy trình Idempotency-Key, SecureStore và API/backend giữ nguyên.
+
+### Banner trang chủ mobile — 29/10/2026
+
+Component HomeBanners gọi CatalogRepository.banners → API client chung → GET /api/v1/banners hiện có. Backend tiếp tục quyết định banner ACTIVE và thứ tự sort_order/created_at. Mobile hiển thị ảnh, title, subtitle từ response; media URL cũ được chuyển origin bằng resolver hiện có. API rỗng ẩn khối, lỗi có thử lại; refetch khi Home focus, chuyển trước/sau nếu nhiều banner. Không thêm endpoint, thay schema hoặc ghi dữ liệu; client 1.0.1 đang đóng gói trong mobile đã hỗ trợ PublicBanner/banners.listPublic.
+
+## Projection cho tìm kiếm sản phẩm trong RAM
+
+GET `/products` và `/admin/products` giữ hợp đồng query cũ, bổ sung kiểu dòng danh sách chứa `searchSkus`; dòng quản trị thêm `variantSummary` cho tất cả SKU. CatalogService gộp theo `product_id` cho một trang trong một truy vấn, không tạo schema/migration mới. Client tải đủ trang và lọc tại bộ nhớ; Database.query vẫn thực thi SQL khi tải/làm mới. Xem [chi tiết](../handoff/product-memory-search.md).

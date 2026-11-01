@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import type { Principal } from "@halora/api-client";
-import { apiClient } from "../api";
+import { apiClient, queryClient } from "../api";
 
 interface AuthContextType {
   principal: Principal | null;
@@ -30,6 +30,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const p = await apiClient.auth.getMe();
         setPrincipal(p);
       } catch {
+        queryClient.clear();
         setPrincipal(null);
       }
     } finally {
@@ -43,6 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (identifier: string, password: string) => {
     const res = await apiClient.auth.staffLogin(identifier, password);
+    queryClient.clear();
     setPrincipal(res.principal);
   };
 
@@ -52,6 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // continue logout locally
     } finally {
+      queryClient.clear();
       setPrincipal(null);
       apiClient.setAccessToken(null);
     }

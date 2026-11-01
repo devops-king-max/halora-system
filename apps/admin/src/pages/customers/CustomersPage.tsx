@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useState } from "react";
 import {
   Typography,
@@ -29,14 +30,16 @@ export const CustomersPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('customers', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [accountStatusFilter, setAccountStatusFilter] = useState<string | undefined>(undefined);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "customers", page, limit, search, statusFilter, accountStatusFilter],
+    queryKey: ["admin", "customers", advanced.applied, page, limit, search, statusFilter, accountStatusFilter],
     queryFn: () =>
       apiClient.customers.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -160,6 +163,8 @@ export const CustomersPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); setAccountStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

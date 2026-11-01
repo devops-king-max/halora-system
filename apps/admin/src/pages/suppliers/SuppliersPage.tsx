@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
@@ -40,6 +41,7 @@ export const SuppliersPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('suppliers', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
 
@@ -48,9 +50,10 @@ export const SuppliersPage: React.FC = () => {
   const [form] = Form.useForm();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "suppliers", page, limit, search, statusFilter],
+    queryKey: ["admin", "suppliers", advanced.applied, page, limit, search, statusFilter],
     queryFn: () =>
       apiClient.suppliers.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -298,6 +301,8 @@ export const SuppliersPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

@@ -40,16 +40,16 @@ export type StockMovementType =
 
 export type DiscountScope = "PRODUCT" | "ORDER" | "VOUCHER";
 
-export type ReportMetricUnit = "VND" | "COUNT" | "QUANTITY";
+export type DashboardMetricUnit = "VND" | "COUNT" | "QUANTITY";
 
-export type ReportColumnType =
+export type DashboardColumnType =
   | "TEXT"
   | "MONEY"
   | "NUMBER"
   | "DATETIME"
   | "STATUS";
 
-export type ReportSourceType = "ORDER" | "INVOICE" | "GOODS_RECEIPT";
+export type DashboardSourceType = "ORDER" | "INVOICE" | "GOODS_RECEIPT";
 
 // ================= API ENVELOPES & COMMON =================
 export interface ApiResponse<T> {
@@ -202,6 +202,17 @@ export interface ProductInput {
   status: ActiveStatus;
 }
 
+/** List-only search/stock projection; includes inactive SKUs, matching server search. */
+export interface AdminProductListItem extends Product {
+  searchSkus: string[];
+  variantSummary: {
+    variantCount: number;
+    stockQuantity: string;
+    minPrice: Money | null;
+    maxPrice: Money | null;
+  };
+}
+
 /** Creates a single sellable SKU atomically when initialVariant is supplied. */
 export interface ProductCreateInput extends ProductInput {
   initialVariant?: {
@@ -307,6 +318,10 @@ export interface PublicProductDetail extends PublicProductSummary {
   benefits: string | null;
   variants: PublicProductVariant[];
   images: ProductImage[];
+}
+
+export interface PublicProductListItem extends PublicProductSummary {
+  searchSkus: string[];
 }
 
 export interface ProductFilterQuery extends ListQuery {
@@ -918,62 +933,47 @@ export interface VoucherInput {
   status: ActiveStatus;
 }
 
-// ================= REPORTS & DASHBOARD =================
-export interface ReportMetric {
+// ================= DASHBOARD =================
+export interface DashboardMetric {
   key: string;
   label: string;
   value: string;
-  unit: ReportMetricUnit;
+  unit: DashboardMetricUnit;
 }
 
-export interface ReportSeriesPoint {
+export interface DashboardSeriesPoint {
   period: string;
   value: string;
 }
 
-export interface ReportSeries {
+export interface DashboardSeries {
   key: string;
   name: string;
-  unit: ReportMetricUnit;
-  points: ReportSeriesPoint[];
+  unit: DashboardMetricUnit;
+  points: DashboardSeriesPoint[];
 }
 
-export interface ReportColumn {
+export interface DashboardColumn {
   key: string;
   label: string;
-  type: ReportColumnType;
+  type: DashboardColumnType;
 }
 
-export interface ReportRow {
+export interface DashboardRow {
   key: string;
   values: Record<string, string | number | null>;
-  sourceType: ReportSourceType | null;
+  sourceType: DashboardSourceType | null;
   sourceId: UUID | null;
 }
 
-export interface ReportData {
-  metrics: ReportMetric[];
-  series: ReportSeries[];
-  columns: ReportColumn[];
-  rows: ReportRow[];
+export interface DashboardData {
+  metrics: DashboardMetric[];
+  series: DashboardSeries[];
+  columns: DashboardColumn[];
+  rows: DashboardRow[];
   meta: PaginationMeta;
 }
 
-export interface ReportFilterQuery {
-  from?: ISODateTime;
-  to?: ISODateTime;
-  compareFrom?: ISODateTime;
-  compareTo?: ISODateTime;
-  productId?: UUID;
-  variantId?: UUID;
-  categoryId?: UUID;
-  employeeId?: UUID;
-  supplierId?: UUID;
-  orderStatus?: OrderStatus;
-  paymentStatus?: PaymentStatus;
-  page?: number;
-  limit?: number;
-}
 
 // ================= BANNERS =================
 export interface Banner extends EntityMetadata {

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ApiClientError, type Principal } from '@halora/api-client';
-import { api, queryClient, sessionLock } from './api';
+import { api, clearCustomerSessionCache, sessionLock } from './api';
 
 const AuthContext = createContext<{
   user: Principal | null; loading: boolean; error: unknown; restore: () => Promise<void>;
@@ -16,7 +16,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Principal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  function clear() { api.setAccessToken(null); queryClient.clear(); setUser(null); }
+  function clear() { api.setAccessToken(null); clearCustomerSessionCache(); setUser(null); }
   function invalidate() { clear(); broadcast('logout'); }
   async function restore() {
     setLoading(true); setError(null);
@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(identifier: string, password: string) {
     // The same lock covers login/logout and refresh to avoid rotating the previous account's cookie.
     const result = await sessionLock(() => api.auth.customerWebLogin(identifier, password));
-    queryClient.clear(); setUser(result.principal); setError(null); broadcast('login');
+    clearCustomerSessionCache(); setUser(result.principal); setError(null); broadcast('login');
   }
   async function logout() {
     await sessionLock(() => api.auth.customerWebLogout());

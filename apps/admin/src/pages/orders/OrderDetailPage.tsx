@@ -94,6 +94,7 @@ export const OrderDetailPage: React.FC = () => {
       setIdempotencyKey(generateUUID());
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", id] });
       queryClient.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -141,6 +142,7 @@ export const OrderDetailPage: React.FC = () => {
       setCancelReason("");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", id] });
       queryClient.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) message.error(err.message);

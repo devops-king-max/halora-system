@@ -15,11 +15,11 @@ export const statusLabels: Record<string, string> = {
 };
 export const label = (status: string) => statusLabels[status] || status;
 const fieldLabels: Record<string, string> = { fullName: 'Họ và tên', username: 'Tên đăng nhập', email: 'Email', phone: 'Điện thoại', password: 'Mật khẩu', currentPassword: 'Mật khẩu hiện tại', newPassword: 'Mật khẩu mới', identifier: 'Tên đăng nhập hoặc email', recipientName: 'Tên người nhận', recipientPhone: 'Điện thoại người nhận', addressLine: 'Địa chỉ', provinceName: 'Tỉnh/Thành phố', wardName: 'Phường/Xã', version: 'Phiên bản dữ liệu', voucherCode: 'Mã voucher', quantity: 'Số lượng', items: 'Sản phẩm', addressId: 'Địa chỉ nhận hàng', paymentMethod: 'Phương thức thanh toán', quoteToken: 'Báo giá', note: 'Ghi chú', reason: 'Lý do' };
-export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => unknown }) {
+export function ErrorNotice({ error, retry, cached = false }: { error: unknown; retry?: () => unknown; cached?: boolean }) {
   if (!error) return null;
   const message = error instanceof ApiClientError ? `${error.message}${error.status === 409 ? ' Vui lòng tải lại dữ liệu mới trước khi tiếp tục.' : ''}`
     : error instanceof Error && error.message !== 'Failed to fetch' ? error.message : 'Không kết nối được máy chủ. Vui lòng kiểm tra kết nối và thử lại.';
-  return <div role="alert" className="notice error"><p>{message}</p>{error instanceof ApiClientError && error.fieldErrors && <ul>{Object.entries(error.fieldErrors).map(([field, errors]) => <li key={field}>{fieldLabels[field] || 'Thông tin nhập'}: {errors.join(' ')}</li>)}</ul>}{retry && <button type="button" className="secondary" onClick={() => void retry()}>Thử lại</button>}</div>;
+  return <div role="alert" className="notice error">{cached && <p>Chưa cập nhật được danh sách. Đang hiển thị dữ liệu đã tải.</p>}<p>{message}</p>{error instanceof ApiClientError && error.fieldErrors && <ul>{Object.entries(error.fieldErrors).map(([field, errors]) => <li key={field}>{fieldLabels[field] || 'Thông tin nhập'}: {errors.join(' ')}</li>)}</ul>}{retry && <button type="button" className="secondary" onClick={() => void retry()}>Thử lại</button>}</div>;
 }
 export function State({ loading, error, retry, empty, children }: { loading: boolean; error: unknown; retry: () => unknown; empty?: string | false; children: ReactNode }) {
   if (loading) return <div className="state" role="status">Đang tải dữ liệu…</div>;

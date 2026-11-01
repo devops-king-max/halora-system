@@ -42,7 +42,7 @@ Danh sách package được khai báo tại [pnpm-workspace.yaml](../../pnpm-wor
 | catalog | CRUD hàng hóa và các tài nguyên quản trị, hồ sơ/tài khoản, cung ứng và cấu hình khuyến mãi; phạm vi hiện rộng hơn tên thư mục |
 | commerce | Hồ sơ khách, địa chỉ/giỏ, tính giá, quote, đơn hàng và thu/hoàn tiền |
 | inventory | Tồn có thể mua, bút toán kho, phiếu nhập/điều chỉnh và hóa đơn |
-| reports | Dashboard, truy vấn báo cáo và so sánh kỳ |
+| reports | DashboardService độc lập và ReportsService tổng hợp bốn ma trận chứng từ; không còn bộ điều phối/sáu loại báo cáo cũ |
 | files | Upload ảnh, lưu file, xuất chứng từ PDF và báo cáo PDF/XLSX |
 
 Luồng request:
@@ -59,7 +59,9 @@ Auth tự quản lý một số ranh giới transaction để việc thu hồi p
 
 ## Frontend và phiên đăng nhập
 
-Danh sách hóa đơn giữ ID đang chọn trong state để mở Ant Design Modal ngay khi bấm hàng, không đổi route hoặc bộ lọc. `InvoiceDetailContent` dùng chung query API client và các mutation được phân quyền cho popup/trang trực tiếp; `InvoiceReceipt` chỉ trình bày snapshot dưới dạng phiếu bán hàng, không dùng bảng dữ liệu chi tiết hoặc tự tính lại giá/tổng tiền. Không đổi API, schema hoặc quy trình lập/ghi nhận hóa đơn.
+Tìm kiếm nâng cao quản trị dùng component chọn điều kiện chung và cây AND/OR/NOT. API client chia sẻ kiểu, danh mục trường và validator với backend; bộ đánh giá RAM phục vụ sản phẩm, compiler SQL phía server phục vụ các danh sách khác và endpoint sản phẩm khi có request trực tiếp. GET danh sách nhận query advancedFilter JSON tùy chọn; count và dữ liệu dùng cùng điều kiện trước phân trang. Điều kiện quyền và bộ lọc cũ luôn ghép AND ngoài cây. Backend dùng biểu thức SQL cho phép sẵn và tham số hóa giá trị, không nhận tên cột/SQL tùy ý. Không đổi schema; Docker API build và deploy thêm workspace API client. Phạm vi, ngữ nghĩa, giới hạn và kiểm chứng tại [tìm kiếm nâng cao](../handoff/advanced-search.md).
+
+Danh sách hóa đơn dùng main–sub form: CSS Grid chia danh sách bên trái và phiếu chi tiết bên phải, giữ ID đang chọn trong state và đánh dấu dòng khi bấm bất kỳ ô nào hoặc dùng Enter/Space. Bảng gom thông tin thành ba cột, tự xuống dòng thay cuộn ngang; khung chi tiết sticky và cuộn dọc riêng khi dài. Container query ở chiều rộng vùng nội dung tối đa 760px chuyển giữa danh sách và chi tiết cùng nút quay lại, giữ bộ lọc/phân trang khi quay lại; đổi bộ lọc/trang hoặc xóa nháp bỏ lựa chọn. `InvoiceDetailContent` dùng chung query API client và các mutation được phân quyền cho khung nhúng/trang trực tiếp; `InvoiceReceipt` chỉ trình bày snapshot dưới dạng phiếu bán hàng, không tự tính lại giá/tổng tiền. Không đổi API, schema hoặc quy trình lập/ghi nhận hóa đơn.
 
 Admin tổ chức pages theo chức năng, components/common và components/layout cho phần dùng lại, context cho auth, utils cho định dạng/form và router cho điều hướng. Storefront gom chức năng vào catalog.tsx, commerce.tsx, account.tsx, auth.tsx và các file UI liên quan. Hai ứng dụng dùng React Router, TanStack Query và API client chung.
 
@@ -86,3 +88,11 @@ Compose bản build có db, migrate, api, admin, storefront và mailpit. Databas
 Development có thể chạy trên host hoặc bằng Compose override. pnpm dev không tự khởi động PostgreSQL/SMTP, migrate, bootstrap hoặc chuyển dữ liệu giữa host và Docker. Hướng dẫn và cổng tại [operations.md](../handoff/operations.md).
 
 Đợt cập nhật tài liệu ngày 21/10/2026 chỉ đối chiếu nguồn tĩnh và kiểm tra tài liệu; không chạy build/test nghiệp vụ, khởi động Docker hoặc kiểm tra runtime. Kết quả kiểm chứng cụ thể và lịch sử môi trường tại [verification.md](../handoff/verification.md).
+
+## Danh sách sản phẩm dùng lại trong RAM
+
+Admin, storefront và app dùng snapshot danh sách riêng trong TanStack Query, tải đủ các trang qua API client. Chỉ mục tìm kiếm và phép lọc/sắp xếp/phân trang dùng lại dữ liệu đã tải; từ khóa không nằm trong query key tải snapshot. SKU/tổng hợp biến thể được API trả theo trang, không truy vấn biến thể theo từng hàng quản trị. Chi tiết, vòng đời 5/30 phút, đồng bộ cache và giới hạn tại [tài liệu tìm kiếm sản phẩm](../handoff/product-memory-search.md).
+
+## Lệnh rebuild cố định trên Windows
+
+`pnpm docker:rebuild` là entrypoint cho toàn hệ thống, gọi wrapper Node `infra/scripts/rebuild-docker.mjs` rồi script PowerShell với `-Build`. Script tự chọn IPv4 Wi-Fi/Ethernet có gateway, kiểm tra Docker Linux/phiên Expo, cập nhật cấu hình cục bộ, dùng Compose gốc + overlay mobile và profile mobile để build/chạy API, admin, storefront, mobile; chờ healthcheck/readiness. Giữ named volume database/uploads và baseline an toàn; không bootstrap quản trị. Không phải chỉnh IP hoặc đổi lệnh khi chuyển mạng. Lệnh yêu cầu Docker Desktop và phiên Expo CLI đã được chuẩn bị.

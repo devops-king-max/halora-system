@@ -6,10 +6,12 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/storefront/package.json apps/storefront/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
-RUN pnpm install --frozen-lockfile --filter @halora/api
+RUN pnpm install --frozen-lockfile --filter @halora/api...
 
 FROM base AS development
 COPY apps/api apps/api
+COPY packages/api-client packages/api-client
+RUN pnpm --filter @halora/api-client build
 COPY docs/api docs/api
 COPY database database
 CMD ["pnpm", "--filter", "@halora/api", "dev"]

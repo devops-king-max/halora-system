@@ -39,10 +39,6 @@
 .invoice-receipt-footer > span, .invoice-receipt-footer > strong { display: block; }
 .invoice-receipt-footer > strong { margin-top: 8px; }
 .invoice-receipt-footer > p { margin: 24px 0 0; color: #737373; font-size: 12px; }
-.invoice-preview-modal .invoice-receipt { margin-top: 16px; }
-.invoice-preview-modal .invoice-detail-actions { margin-top: 4px; }
-.invoice-preview-row { cursor: pointer; }
-.invoice-preview-row:focus-visible { outline: 2px solid #ad365c; outline-offset: -2px; }
 @media (max-width: 575px) {
   .invoice-receipt { padding: 22px 16px; }
   .invoice-receipt-heading h2 { font-size: 18px; }

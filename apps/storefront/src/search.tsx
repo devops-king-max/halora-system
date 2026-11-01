@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { api } from './api';
-import { money, Photo } from './ui';
+import { usePublicProducts } from './catalog-memory';
+import { ErrorNotice, money, Photo } from './ui';
 import type { PublicProductSummary } from '@halora/api-client';
 
 export function HeaderSearch() {
@@ -13,12 +12,7 @@ export function HeaderSearch() {
 
   const trimmed = keyword.trim();
 
-  const { data, isFetching } = useQuery({
-    queryKey: ['header-search', trimmed],
-    queryFn: () => api.products.listPublic({ search: trimmed, limit: 5 }),
-    enabled: trimmed.length >= 2,
-    staleTime: 30000,
-  });
+  const { data, error, isPending, refetch } = usePublicProducts({ search: trimmed, limit: 5 });
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -66,8 +60,11 @@ export function HeaderSearch() {
 
       {isOpen && trimmed.length >= 2 && (
         <div className="search-dropdown" role="listbox">
-          {isFetching ? (
+          {data && error && <ErrorNotice cached error={error} retry={refetch} />}
+          {isPending ? (
             <div className="search-dropdown-loading">Đang tìm kiếm…</div>
+          ) : !data && error ? (
+            <ErrorNotice error={error} retry={refetch} />
           ) : results.length > 0 ? (
             <>
               <div className="search-dropdown-header">GỢI Ý SẢN PHẨM</div>
@@ -98,7 +95,7 @@ export function HeaderSearch() {
                   to={`/products?search=${encodeURIComponent(trimmed)}`}
                   onClick={() => setIsOpen(false)}
                 >
-                  Xem tất cả kết quả ({data?.meta?.total || results.length}) →
+                  Xem tất cả kết quả ({data?.meta.total ?? results.length}) →
                 </Link>
               </div>
             </>

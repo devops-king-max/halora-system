@@ -36,7 +36,7 @@ export const InvoiceDetailPage: React.FC = () => {
   return <InvoiceDetailContent id={id} onDeleted={() => navigate("/invoices")} />;
 };
 
-export const InvoiceDetailContent: React.FC<{ id?: string; inPopup?: boolean; onDeleted: () => void }> = ({ id, inPopup = false, onDeleted }) => {
+export const InvoiceDetailContent: React.FC<{ id?: string; embedded?: boolean; onDeleted: () => void }> = ({ id, embedded = false, onDeleted }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -167,7 +167,7 @@ export const InvoiceDetailContent: React.FC<{ id?: string; inPopup?: boolean; on
   return (
     <div>
       <div style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        {!inPopup && <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {!embedded && <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/invoices")}>
             Danh sách hóa đơn
           </Button>

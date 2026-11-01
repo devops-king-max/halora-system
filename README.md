@@ -164,6 +164,7 @@ Nginx phục vụ SPA và proxy API/media. Compose gồm db, migrate, api, admin
 | UI-03 | Phân biệt loading, lỗi/thử lại, rỗng thành công và có dữ liệu; chỉ báo thành công sau API thành công. |
 | UI-04 | Responsive điện thoại/tablet/desktop; nhãn form, bàn phím và focus rõ ràng. |
 | UI-05 | Hiển thị lỗi trường API, xử lý validation/version và giữ nội dung cần sửa khi phù hợp. |
+| UI-06 | Các danh sách quản trị chính có tìm kiếm nâng cao theo trường/toán tử/giá trị, nhóm AND/OR/NOT; kết hợp AND với lọc cũ và lọc trước phân trang. Sản phẩm tiếp tục lọc trong RAM. Chi tiết tại [tìm kiếm nâng cao](docs/handoff/advanced-search.md). |
 
 ### 4.2. API và tích hợp ngoài
 
@@ -250,7 +251,7 @@ API có cập nhật đơn chờ của khách; giao diện sửa đơn chờ tr�
 | Mã | Yêu cầu bắt buộc |
 |---|---|
 | FR-28 | Hóa đơn chỉ được lập từ đơn COMPLETED, lưu snapshot dòng hàng theo đơn giá gốc đã chốt và tính tổng tiền hàng. |
-| FR-29 | Người có quyền được xem, tìm, sửa, xóa, làm mới dòng hóa đơn nháp và ghi nhận hóa đơn. Bấm bất kỳ ô nào trên hàng danh sách mở popup chi tiết dạng phiếu bán hàng; hóa đơn đã ghi nhận không sửa/xóa trực tiếp và không tác động kho. |
+| FR-29 | Người có quyền được xem, tìm, sửa, xóa, làm mới dòng hóa đơn nháp và ghi nhận hóa đơn. Giao diện main–sub form: bấm bất kỳ vị trí nào trên dòng danh sách bên trái để hiện phiếu chi tiết bên phải, đánh dấu dòng đang chọn và không cần cuộn ngang; màn hình hẹp chuyển sang chi tiết có nút trở lại danh sách. Hóa đơn đã ghi nhận không sửa/xóa trực tiếp và không tác động kho. |
 | FR-30 | Hệ thống phải xuất PDF hóa đơn có tiếng Việt và mã chứng từ; thể hiện giảm giá, phí giao hàng và số phải trả được theo dõi tại đơn hàng. |
 
 ### 5.9. Nhân viên
@@ -280,9 +281,9 @@ API có cập nhật đơn chờ của khách; giao diện sửa đơn chờ tr�
 
 | Mã | Yêu cầu bắt buộc |
 |---|---|
-| FR-39 | Cung cấp dashboard và báo cáo bán hàng, thanh toán, nhập hàng, tồn kho, khuyến mãi, hoạt động theo quyền; hỗ trợ lọc và so sánh kỳ theo hợp đồng. |
-| FR-40 | Báo cáo phải tách giá trị hóa đơn gốc, số phải trả của đơn hoàn tất, tiền thực thu, tiền hoàn và nghĩa vụ hoàn; truy về chứng từ nguồn khi có tham chiếu. |
-| FR-41 | Người có quyền được xuất PDF/XLSX cùng bộ lọc và dữ liệu thật; hệ thống phải từ chối bản xuất vượt 10.000 dòng và yêu cầu thu hẹp điều kiện. |
+| FR-39 | Dashboard có service/hợp đồng riêng, giữ chức năng hiện tại. Báo cáo & Thống kê gồm bốn bảng ma trận: tổng hợp, nhân viên, khách hàng và sản phẩm; thay hoàn toàn sáu báo cáo cũ, không giữ alias hoặc kỳ so sánh cũ. |
+| FR-40 | Chỉ tính chứng từ POSTED: tổng thu theo tổng tiền hàng gốc hóa đơn và issuedAt; tổng chi theo phiếu nhập và postedAt; lợi nhuận = thu − chi, có thể âm. Chia kỳ ngày/tháng/quý/năm theo Asia/Ho_Chi_Minh; bảng theo đối tượng có tổng dòng/cột trên toàn tập trước phân trang, sản phẩm tổng hợp số lượng/thành tiền từ dòng chứng từ. |
+| FR-41 | Đọc/Xuất XLSX đúng mẫu Halora và xuất PDF ma trận cùng phép tính/bộ lọc, đầy đủ kết quả tối đa 10.000 dòng. Đọc Excel tối đa 10 MB chỉ xem bản chụp, không ghi dữ liệu nghiệp vụ; kiểm tra cấu trúc/tổng/công thức/liên kết. Tiền lớn giữ chính xác, PDF chia kỳ và lặp tiêu đề, không cắt nội dung. Xem [báo cáo ma trận](docs/handoff/report-matrices.md). |
 
 ## 6. Quy tắc nghiệp vụ
 
@@ -422,7 +423,7 @@ Timeout chưa rõ kết quả đặt: gửi lại cùng payload/khóa. Reload m�
 | AC-09 | FR-28–30; BR-07 | Hóa đơn từ đơn hoàn tất, tổng gốc/không đổi kho/PDF Việt; POSTED không sửa/xóa. |
 | AC-10 | FR-31–32; FR-03–04 | Chỉ ADMIN cấp STAFF, STAFF hoạt động cấp CUSTOMER; hồ sơ/tài khoản nguyên tử, quyền theo roleIds. |
 | AC-11 | FR-33–38; BR-04–06 | SKU đúng NCC, client không quyết định giá, giá báo mới không đổi phiếu; ghi nhận một lần, điều chỉnh có bút toán, PDF đúng. |
-| AC-12 | FR-39–41 | Báo cáo khớp chứng từ/bộ lọc, tách tiền; PDF/XLSX khớp, chặn quá 10.000 dòng. |
+| AC-12 | FR-39–41 | Ma trận khớp chứng từ POSTED và ranh giới ngày Việt Nam; thu/chi/lợi nhuận âm, tổng trước phân trang, snapshot và nhiều SKU đúng; Excel mở lại khớp/không ghi DB, PDF đủ trang/kỳ, chặn quá giới hạn; sáu endpoint cũ bị gỡ, dashboard giữ hoạt động. |
 | AC-13 | UI-01–05; BR-17; NFR-08–09 | Mất API báo lỗi/thử lại, rỗng thật; responsive/route/back-forward/lỗi trường. |
 | AC-14 | DR-06–08; BR-18; NFR-14 | Phục hồi SQL vào database trống, dữ liệu khớp nguồn; chạy lặp an toàn/baseline sai bị chặn; không tự sinh seed/admin; test/restore riêng. |
 | AC-15 | NFR-10–13; mục 4.2 | Build/kiểu/test phù hợp; handler khớp; readiness khi có runtime; ghi môi trường/skipped. |
@@ -459,7 +460,25 @@ pnpm dev
 
 Development: [admin](http://localhost:5173), [storefront](http://localhost:5174), [API](http://localhost:3000/api/v1). Lệnh dev không tự khởi động database/SMTP, migrate hoặc bootstrap. Hướng dẫn Docker, cổng, backup/restore và xử lý lỗi: [vận hành](docs/handoff/operations.md).
 
+Nếu đăng nhập báo «Nguồn yêu cầu không được phép», kiểm tra `CORS_ORIGINS`/`STOREFRONT_ORIGIN` trong `.env` theo đúng địa chỉ đang mở (Docker storefront mặc định cổng 8082, development 5174), rồi tạo lại riêng API bằng `docker compose up -d --no-deps --wait api`. Xem [cách xử lý lỗi Origin](docs/handoff/operations.md#lỗi-nguồn-yêu-cầu-không-được-phép-khi-đăng-nhập).
+
 Dừng bằng docker compose stop; không dùng docker compose down --volumes xử lý lỗi mặc định. Không reset database lúc khởi động. Nguồn/baseline SQL khác phải bị từ chối; thay schema đang dùng cần backup/quy trình chuyển đổi được phép riêng. PostgreSQL host và volume Docker độc lập, không tự đồng bộ dữ liệu/ảnh.
+
+### Chạy Halora Mobile với Expo và Docker
+
+`halora-mobile` là ứng dụng khách hàng Expo SDK 58, liên kết dự án [springle102s-team/halora-system](https://expo.dev/accounts/springle102s-team/projects/halora-system). Mobile gọi API `/api/v1`; chỉ backend truy cập PostgreSQL. Chi tiết tại [hướng dẫn mobile Docker](halora-mobile/docs/docker.md).
+
+Sau khi đăng nhập Expo CLI bằng tài khoản có quyền vào nhóm, mở Docker Desktop. Mọi lần khởi động/rebuild toàn hệ thống tại root dùng duy nhất lệnh cố định:
+
+```powershell
+pnpm docker:rebuild
+```
+
+Script dùng `compose.yaml` + `compose.mobile.yaml`, giữ named volume PostgreSQL/uploads, mở API cổng 3000 và Expo Metro cổng 8084 trên IP tự nhận (ưu tiên Wi-Fi, sau đó Ethernet). Database không publish cổng ra Windows. Điện thoại cùng Wi-Fi mở `exp://<IP>:8084` bằng Expo Go; iPhone đăng nhập cùng tài khoản Expo CLI. Lệnh luôn build lại từ source hiện tại và chờ healthcheck/readiness; không cần nhập IP hoặc thêm cờ ở những lần sau. Start/Restart container riêng không cập nhật image. Expo Metro phục vụ app phát triển; không tạo APK/IPA hay phát hành lên Store.
+
+Source trên Windows được đồng bộ mỗi giây vào filesystem Linux trong container để Metro nhận thay đổi và Fast Refresh. UUID checkout dùng Expo core thay cho import ExpoCrypto gây lỗi nạp app trên Android; Idempotency-Key và SecureStore giữ nguyên quy trình hiện có. Chi tiết và kết quả kiểm tra tại tài liệu mobile.
+
+Banner đầu trang chủ mobile dùng `GET /api/v1/banners` qua API client và repository Catalog. Hiển thị ảnh/tiêu đề/phụ đề từ quản trị, giữ thứ tự API, có nút chuyển khi nhiều banner và làm mới khi quay về Home. API rỗng thì ẩn, lỗi tải có thử lại; không dùng nội dung banner hardcode thay dữ liệu chưa tải được.
 
 ## 12. Tham chiếu và quản lý thay đổi
 
@@ -482,3 +501,7 @@ Thay yêu cầu phải cập nhật mã yêu cầu và AC liên quan. Đổi h�
 |---|---|---|
 | 1.0 | 21/10/2026 | Viết README thành SRS, thêm kiến trúc theo code, mã yêu cầu và ma trận nghiệm thu; tách vận hành. |
 | 1.1 | 22/10/2026 | Theo yêu cầu đã làm rõ, xuất cấu trúc và dữ liệu thực tế từ PostgreSQL Docker vào database/schema.sql; kiểm tra phục hồi, đối chiếu 340 bản ghi trên 41 bảng và chạy lại bộ cài an toàn trên database thử riêng. |
+
+### Tìm kiếm sản phẩm trong bộ nhớ
+
+Hai web và app tải đủ danh sách sản phẩm qua API rồi dùng lại trong RAM để tìm theo tên, mã, SKU và thương hiệu. Gõ từ khóa, bấm Tìm, lọc và chuyển trang không gọi lại API danh sách. Cache mới 5 phút, giữ 30 phút sau khi không sử dụng; có Làm mới và xử lý lỗi tải đầy đủ. API vẫn kiểm tra giá/tồn khi thực hiện nghiệp vụ. Xem [hướng dẫn và vị trí truy vấn SQL](docs/handoff/product-memory-search.md).

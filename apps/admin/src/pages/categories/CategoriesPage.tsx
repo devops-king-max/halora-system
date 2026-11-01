@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useState } from "react";
 import {
   Typography,
@@ -38,6 +39,7 @@ export const CategoriesPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('categories', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
 
@@ -46,9 +48,10 @@ export const CategoriesPage: React.FC = () => {
   const [form] = Form.useForm();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "categories", page, limit, search, statusFilter],
+    queryKey: ["admin", "categories", advanced.applied, page, limit, search, statusFilter],
     queryFn: () =>
       apiClient.categories.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -65,6 +68,7 @@ export const CategoriesPage: React.FC = () => {
       setModalOpen(false);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       applyApiFieldErrors(err, form);
@@ -85,6 +89,7 @@ export const CategoriesPage: React.FC = () => {
       setEditingCategory(null);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       applyApiFieldErrors(err, form);
@@ -105,6 +110,7 @@ export const CategoriesPage: React.FC = () => {
     onSuccess: () => {
       message.success("Đã xóa loại sản phẩm thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -130,6 +136,7 @@ export const CategoriesPage: React.FC = () => {
     onSuccess: () => {
       message.success("Cập nhật trạng thái thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -298,6 +305,8 @@ export const CategoriesPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

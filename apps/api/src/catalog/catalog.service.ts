@@ -4,6 +4,7 @@ import { Database, Row, ident, snake, pagination, pageResult } from '../core/db'
 import { Context, Routes } from '../core/registry';
 import { AppError, assert, fail, version } from '../core/errors';
 import { AuthService, hashPassword } from '../auth/auth.service';
+import { compileAdvancedFilter } from '../core/advanced-filter';
 
 interface Resource {
   path: string; table: string; view?: string; fields: string[]; search: string[]; permission: string;
@@ -54,6 +55,7 @@ export class CatalogService {
         if(old>=0) where[old]=`(${where[old]} OR EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=${ident(view)}.id AND v.sku ILIKE $${initial.length+1}))`;
       }
     }
+    if(c.query.advancedFilter!==undefined) where.push(await compileAdvancedFilter(view,c.query.advancedFilter,args));
     const clause=where.length?` WHERE ${where.join(' AND ')}`:'';
     const {page,limit,offset}=pagination(c.query);
     const count=await this.db.one(`SELECT count(*)::integer AS total FROM ${ident(view)}${clause}`,args);
@@ -68,7 +70,28 @@ export class CatalogService {
       ? `regexp_replace(${column}, '[0-9]+$', '') ${direction},substring(${column} from '[0-9]+$')::numeric ${direction} NULLS LAST,${column} ${direction}`
       : `${column} ${direction}`;
     const rows=await this.db.query(`SELECT * FROM ${ident(view)}${clause} ORDER BY ${ordering}${sort==='id'?'':view==='api_balances'?',variant_id ASC':',id ASC'} LIMIT $${args.length+1} OFFSET $${args.length+2}`,[...args,limit,offset]);
-    return pageResult(rows,Number(count.total),page,limit);
+    const data = view === 'api_products' || view === 'api_public_products'
+      ? await this.productListData(rows, view === 'api_products') : rows;
+    return pageResult(data,Number(count.total),page,limit);
+  }
+  private async productListData(products: Row[], admin: boolean): Promise<Row[]> {
+    if (!products.length) return products;
+    // One projection per page, including inactive SKUs just like existing SKU search.
+    const aggregates = await this.db.query(`SELECT v.product_id,
+      array_agg(v.sku ORDER BY v.sku) AS search_skus,
+      count(*)::integer AS variant_count${admin ? `,
+      COALESCE(sum(COALESCE(b.stock_quantity,0)),0)::text AS stock_quantity,
+      min(v.sale_price)::text AS min_price, max(v.sale_price)::text AS max_price` : ''}
+      FROM product_variants v ${admin ? 'LEFT JOIN inventory_balances b ON b.variant_id=v.id' : ''}
+      WHERE v.product_id=ANY($1::uuid[]) GROUP BY v.product_id`, [products.map(p => p.id)]);
+    const byProduct = new Map(aggregates.map(row => [row.productId, row]));
+    return products.map(product => {
+      const row = byProduct.get(product.id);
+      return { ...product, searchSkus: row?.searchSkus ?? [], ...(admin ? { variantSummary: {
+        variantCount: row?.variantCount ?? 0, stockQuantity: row?.stockQuantity ?? '0',
+        minPrice: row?.minPrice ?? null, maxPrice: row?.maxPrice ?? null,
+      } } : {}) };
+    });
   }
   private async parent(resource:Resource,c:Context):Promise<void>{
     if(resource.parent) await this.db.one(`SELECT id FROM ${ident(resource.parent.table)} WHERE id=$1`,[c.params[resource.parent.param]]);

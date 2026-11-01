@@ -20,6 +20,7 @@ import { OrdersService } from './commerce/orders.service';
 import { StockService } from './inventory/stock.service';
 import { DocumentsService } from './inventory/documents.service';
 import { ReportsService } from './reports/reports.service';
+import { DashboardService } from './reports/dashboard.service';
 import { FilesService } from './files/files.service';
 
 @Catch()
@@ -32,7 +33,7 @@ class Errors implements ExceptionFilter {
     response.status(normalized.status).json({error:{code:normalized.code,message:normalized.message,fieldErrors:normalized.fieldErrors,requestId:request.get('x-request-id')||randomUUID()}});
   }
 }
-@Module({controllers:[ApiController],providers:[Database,AuthService,CatalogService,CustomerService,PricingService,OrdersService,StockService,DocumentsService,ReportsService,FilesService]})
+@Module({controllers:[ApiController],providers:[Database,AuthService,CatalogService,CustomerService,PricingService,OrdersService,StockService,DocumentsService,ReportsService,DashboardService,FilesService]})
 export class AppModule{}
 export async function createApp(){
   const app=await NestFactory.create(AppModule,{abortOnError:false,logger:process.env.NODE_ENV==='test'?false:['error','warn','log']});

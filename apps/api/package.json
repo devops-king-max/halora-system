@@ -20,9 +20,11 @@
     "db:upgrade-voucher-codes": "tsx scripts/upgrade-voucher-codes.ts",
     "db:backup:docker": "tsx scripts/backup-docker.ts",
     "db:restore-check:docker": "tsx scripts/restore-check-docker.ts",
-    "test": "jest --runInBand",
-    "test:integration": "jest --runInBand --testPathPattern=integration",
-    "db:init": "tsx scripts/migrate.ts"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand && pnpm run test:reports",
+    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPattern=integration",
+    "db:init": "tsx scripts/migrate.ts",
+    "test:advanced-filter": "tsx --test test/advanced-filter.integration.mts",
+    "test:reports": "tsx --test test/reports.integration.mts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
@@ -45,7 +47,8 @@
     "pdfkit": "^0.17.2",
     "pg": "^8.16.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "@halora/api-client": "workspace:*"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.9",

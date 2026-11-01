@@ -4,14 +4,16 @@ import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import PDFDocument from 'pdfkit';
-import ExcelJS from 'exceljs';
 import { Database, Row } from '../core/db';
 import { settings, root } from '../core/config';
-import { assert } from '../core/errors';
+import { AppError, assert } from '../core/errors';
 import { Context, Routes } from '../core/registry';
-import { ReportsService, Report, Column } from '../reports/reports.service';
+import { ReportsService } from '../reports/reports.service';
+import type { ReportType } from '@halora/api-client' with { 'resolution-mode': 'import' };
+import { readReportExcel, writeReportExcel, writeReportPdf } from '../reports/report-files';
 import { DocumentsService } from '../inventory/documents.service';
 
+interface Column { key: string; label: string; type: 'TEXT'|'MONEY'|'NUMBER'|'DATETIME'|'STATUS'; }
 export class Download { constructor(readonly buffer:Buffer,readonly contentType:string,readonly filename:string){} }
 @Injectable()
 export class FilesService {
@@ -75,28 +77,23 @@ export class FilesService {
     return new Download(await this.pdf(kind==='invoice'?'HÓA ĐƠN BÁN HÀNG':'PHIẾU NHẬP HÀNG',columns,items,lines),'application/pdf',`${code}.pdf`);
   }
   private async reportExport(c:Context):Promise<Download>{
-    const report=await this.db.snapshot(async()=>{
-      const first=await this.reports.get(c.params.reportType,{...c.query,page:1,limit:100});
-      assert(first.meta.total<=10000,'VALIDATION_ERROR','Bản xuất tối đa 10.000 dòng. Hãy thu hẹp khoảng thời gian hoặc bộ lọc.',413);
-      for(let page=2;page<=first.meta.totalPages;page++){const next=await this.reports.get(c.params.reportType,{...c.query,page,limit:100});first.rows.push(...next.rows);}
-      return first;
-    });
-    const name=`halora-${c.params.reportType}`;
-    if(c.query.format==='pdf')return new Download(await this.pdf(`BÁO CÁO HALORA — ${c.params.reportType}`,report.columns,report.rows.map(r=>r.values),report.metrics.map(m=>`${m.label}: ${this.format(m.value,m.unit==='VND'?'MONEY':'NUMBER')}`)),'application/pdf',`${name}.pdf`);
-    const workbook=new ExcelJS.Workbook();
-    workbook.creator='Halora';
-    const totals=workbook.addWorksheet('Chỉ tiêu');totals.addRow(['Chỉ tiêu','Giá trị','Đơn vị']);
-    for(const m of report.metrics)totals.addRow([m.label,m.value,m.unit]);
-    totals.columns=[{width:48},{width:28},{width:15}];
-    const sheet=workbook.addWorksheet('Chi tiết');sheet.columns=report.columns.map(col=>({header:col.label,key:col.key,width:col.type==='DATETIME'?25:24}));
-    for(const r of report.rows){const row:Row={};for(const col of report.columns)row[col.key]=r.values[col.key]??'';sheet.addRow(row);}
-    sheet.getRow(1).font={bold:true};sheet.views=[{state:'frozen',ySplit:1}];
-    return new Download(Buffer.from(await workbook.xlsx.writeBuffer()),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',`${name}.xlsx`);
+    const report = await this.reports.get(c.params.reportType as ReportType, {...c.query, page: 1}, true);
+    const name = `halora-${report.type}`;
+    if(c.query.format==='pdf') return new Download(await writeReportPdf(report),'application/pdf',name+'.pdf');
+    return new Download(await writeReportExcel(report),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name+'.xlsx');
+  }
+  private async reportRead(c:Context){
+    const upload = multer({storage:multer.memoryStorage(),limits:{fileSize:10*1024*1024,files:1,fields:0}}).single('file');
+    try { await new Promise<void>((ok,reject)=>upload(c.req,c.res,error=>error?reject(error):ok())); }
+    catch(error) { const size=(error as {code?:string}).code==='LIMIT_FILE_SIZE'; throw new AppError(size?413:400,'VALIDATION_ERROR',size?'File Excel tối đa 10 MB.':'Chỉ gửi một file Excel trong trường file.'); }
+    assert(c.req.file,'VALIDATION_ERROR','Cần chọn file Excel báo cáo.',400);
+    return readReportExcel(c.req.file.buffer,c.req.file.originalname);
   }
   registerRoutes(routes:Routes):void{
     routes.add('POST','/admin/media',{permission:'media.create'},c=>this.media(c));
     routes.add('GET','/admin/invoices/{id}/export',{permission:'invoices.export'},c=>this.documentExport(c,'invoice'));
     routes.add('GET','/admin/goods-receipts/{id}/export',{permission:'goodsReceipts.export'},c=>this.documentExport(c,'receipt'));
+    routes.add('POST','/admin/reports/excel/read',{permission:'reports.read'},c=>this.reportRead(c));
     routes.add('GET','/admin/reports/{reportType}/export',{permission:'reports.export'},c=>this.reportExport(c));
   }
 }

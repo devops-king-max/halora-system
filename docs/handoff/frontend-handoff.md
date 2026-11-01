@@ -65,6 +65,8 @@ Giỏ/pending chưa giữ kho. Confirm xuất một lần; cancel confirmed hoà
 
 ## Môi trường và nghiệm thu
 
+Báo cáo & Thống kê đã chuyển hoàn toàn sang bốn ma trận chứng từ (Tổng hợp/Nhân viên/Khách hàng/Sản phẩm), API client reports.get/export/readExcel và ReportMatrix. Dashboard giữ DashboardData riêng. Không dùng lại ReportData/ReportFilterQuery, sáu endpoint/biểu đồ/kỳ so sánh báo cáo cũ. Excel chỉ mở bản chụp trong RAM, không nhập chứng từ; chế độ file có nhãn và nút quay lại. Luồng tích hợp, kiểu, nguồn tiền và API mới tại [report-matrices.md](report-matrices.md).
+
 Web dùng `/api/v1` cùng origin qua proxy. Storefront development cổng 5174, Docker cổng 8082; quản trị giữ 5173/WEB_PORT. `STOREFRONT_ORIGIN` xác định origin khách hàng trong Compose và link reset; API host dùng `CUSTOMER_RESET_URL` trỏ web. Xem README cho hướng dẫn chạy.
 
 Bộ kiểm thử có API thật + PostgreSQL riêng, SMTP Mailpit tùy môi trường và trình duyệt thật cho cả quản trị/khách hàng. Workspace chỉ còn API/admin/storefront/API client, dùng pnpm isolated; CI và Docker không yêu cầu Android/Expo. Transport TOKEN trong API được giữ tương thích mà không cần app native trong repository. Phạm vi thực tế, kết quả và giới hạn ghi tại `docs/handoff/verification.md`.

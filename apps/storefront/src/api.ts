@@ -12,6 +12,13 @@ export const queryClient = new QueryClient({ defaultOptions: {
   queries: { retry: 1, refetchOnWindowFocus: true }, mutations: { retry: false },
 } });
 
+// Public catalog has identical data for guests and signed-in customers. Keeping it
+// avoids cancelling its multi-page load when an anonymous session restore returns 401.
+export function clearCustomerSessionCache() {
+  queryClient.removeQueries({ predicate: query => query.queryKey[0] !== 'public-catalog-memory' });
+  queryClient.getMutationCache().clear();
+}
+
 export const api = new HaloraApiClient({
   baseUrl: import.meta.env.VITE_API_BASE_URL || new URL('/api/v1', window.location.origin).href,
   realm: 'CUSTOMER', customerSessionTransport: 'COOKIE', customerSessionLock: sessionLock,

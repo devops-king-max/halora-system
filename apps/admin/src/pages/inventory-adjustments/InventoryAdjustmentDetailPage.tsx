@@ -67,6 +67,7 @@ export const InventoryAdjustmentDetailPage: React.FC = () => {
       setIdempotencyKey(generateUUID());
       queryClient.invalidateQueries({ queryKey: ["admin", "inventory-adjustments", id] });
       queryClient.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {

@@ -26,3 +26,4 @@ powershell.cmd
 .local/
 test-results/
 playwright-report/
+halora-mobile/

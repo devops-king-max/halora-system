@@ -14,13 +14,15 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, queryClient } from './api';
 import { useAuth } from './auth';
 import { ErrorNotice, money, Pager, Photo, ProductCard, productPrice, State, Title } from './ui';
+import { usePublicCatalog, usePublicProducts } from './catalog-memory';
 import { BannerCarousel, ValuePropositions } from './banner';
 
 export function Home() {
-  const categories = useQuery({ queryKey: ['categories', 1], queryFn: () => api.categories.listPublic({ limit: 8 }) });
-  const featured = useQuery({ queryKey: ['featured'], queryFn: () => api.products.listPublic({ isFeatured: true, limit: 8 }) });
-  const latest = useQuery({ queryKey: ['new-products'], queryFn: () => api.products.listPublic({ limit: 8, sortBy: 'createdAt', sortOrder: 'desc' }) });
-  const brands = useQuery({ queryKey: ['brands-home'], queryFn: () => api.brands.listPublic({ limit: 12 }) });
+  const snapshot = usePublicCatalog();
+  const categories = { ...snapshot, data: snapshot.data && { data: snapshot.data.categories.slice(0, 8) } };
+  const featured = usePublicProducts({ isFeatured: true, limit: 8 });
+  const latest = usePublicProducts({ limit: 8, sortBy: 'createdAt', sortOrder: 'desc' });
+  const brands = { ...snapshot, data: snapshot.data && { data: snapshot.data.brands.slice(0, 12) } };
   return <>
     <BannerCarousel />
     <ValuePropositions />
@@ -54,7 +56,8 @@ export function Home() {
         </div>
         <Link to="/products?isFeatured=true">Xem tất cả →</Link>
       </div>
-      <State loading={featured.isPending} error={featured.error} retry={featured.refetch} empty={featured.data?.data.length === 0 && 'Chưa có sản phẩm nổi bật.'}>
+      <ErrorNotice cached error={featured.data && featured.error} retry={featured.refetch} />
+      <State loading={featured.isPending} error={!featured.data && featured.error} retry={featured.refetch} empty={featured.data?.data.length === 0 && 'Chưa có sản phẩm nổi bật.'}>
         <div className="product-grid">
           {featured.data?.data.map(p => <ProductCard key={p.id} product={p} />)}
         </div>
@@ -69,7 +72,8 @@ export function Home() {
         </div>
         <Link to="/products">Xem tất cả →</Link>
       </div>
-      <State loading={latest.isPending} error={latest.error} retry={latest.refetch} empty={latest.data?.data.length === 0 && 'Chưa có sản phẩm.'}>
+      <ErrorNotice cached error={latest.data && latest.error} retry={latest.refetch} />
+      <State loading={latest.isPending} error={!latest.data && latest.error} retry={latest.refetch} empty={latest.data?.data.length === 0 && 'Chưa có sản phẩm.'}>
         <div className="product-grid">
           {latest.data?.data.map(p => <ProductCard key={p.id} product={p} />)}
         </div>
@@ -131,14 +135,15 @@ export function Products() {
     sortBy: params.get('sortBy') || 'createdAt', sortOrder: params.get('sortOrder') === 'asc' ? 'asc' as const : 'desc' as const };
   const [search, setSearch] = useState(query.search || '');
   useEffect(() => setSearch(params.get('search') || ''), [params]);
-  const categories = useQuery({ queryKey: ['category-options'], queryFn: () => api.categories.listPublic({ limit: 100 }) });
-  const brands = useQuery({ queryKey: ['brand-options'], queryFn: () => api.brands.listPublic({ limit: 100 }) });
-  const q = useQuery({ queryKey: ['products', query], queryFn: () => api.products.listPublic(query) });
+  const catalog = usePublicCatalog();
+  const categories = { ...catalog, data: catalog.data && { data: catalog.data.categories } };
+  const brands = { ...catalog, data: catalog.data && { data: catalog.data.brands } };
+  const q = usePublicProducts(query);
   function update(key: string, value: string) { const next = new URLSearchParams(params); value ? next.set(key, value) : next.delete(key); next.delete('page'); setParams(next); }
   return <><Title subtitle="Tìm sản phẩm theo nhu cầu và thương hiệu yêu thích.">Khám phá mỹ phẩm</Title><div className="catalog-layout"><aside className="panel filters"><h2>Bộ lọc</h2><form onSubmit={e => { e.preventDefault(); update('search', search.trim()); }}><label>Tìm sản phẩm<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tên hoặc mã sản phẩm" /></label><button className="secondary">Tìm kiếm</button></form>
-    <ErrorNotice error={categories.error} retry={categories.refetch} /><label>Loại sản phẩm<select aria-label="Loại sản phẩm" value={query.categoryId || ''} disabled={categories.isPending || !!categories.error} onChange={e => update('categoryId', e.target.value)}><option value="">Tất cả</option>{categories.data?.data.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <ErrorNotice error={brands.error} retry={brands.refetch} /><label>Thương hiệu<select aria-label="Thương hiệu" value={query.brandId || ''} disabled={brands.isPending || !!brands.error} onChange={e => update('brandId', e.target.value)}><option value="">Tất cả</option>{brands.data?.data.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-    <label className="check"><input type="checkbox" checked={!!query.isFeatured} onChange={e => update('isFeatured', e.target.checked ? 'true' : '')} />Sản phẩm nổi bật</label><button className="text-button" onClick={() => setParams({})}>Xóa bộ lọc</button></aside><div><div className="catalog-toolbar"><span className="muted">{q.data && !q.error ? `${q.data.meta.total} sản phẩm` : 'Danh sách sản phẩm'}</span><label>Sắp xếp<select aria-label="Sắp xếp sản phẩm" value={`${query.sortBy}:${query.sortOrder}`} onChange={e => { const [sortBy, sortOrder] = e.target.value.split(':'); const next = new URLSearchParams(params); next.set('sortBy', sortBy); next.set('sortOrder', sortOrder); next.delete('page'); setParams(next); }}><option value="createdAt:desc">Mới nhất</option><option value="name:asc">Tên A → Z</option><option value="priceFrom:asc">Giá tăng dần</option><option value="priceFrom:desc">Giá giảm dần</option></select></label></div><State loading={q.isPending} error={q.error} retry={q.refetch} empty={q.data?.data.length === 0 && 'Không tìm thấy sản phẩm phù hợp.'}><div className="product-grid catalog-products">{q.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div><Pager meta={q.data?.meta} onPage={p => { const next = new URLSearchParams(params); next.set('page', String(p)); setParams(next); }} /></State></div></div></>;
+    <label>Loại sản phẩm<select aria-label="Loại sản phẩm" value={query.categoryId || ''} disabled={!categories.data} onChange={e => update('categoryId', e.target.value)}><option value="">Tất cả</option>{categories.data?.data.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    <label>Thương hiệu<select aria-label="Thương hiệu" value={query.brandId || ''} disabled={!brands.data} onChange={e => update('brandId', e.target.value)}><option value="">Tất cả</option>{brands.data?.data.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    <label className="check"><input type="checkbox" checked={!!query.isFeatured} onChange={e => update('isFeatured', e.target.checked ? 'true' : '')} />Sản phẩm nổi bật</label><button className="text-button" onClick={() => setParams({})}>Xóa bộ lọc</button></aside><div><div className="catalog-toolbar"><button type="button" className="secondary" disabled={q.isFetching} onClick={() => void q.refetch()}>{q.isFetching ? 'Đang tải…' : 'Làm mới'}</button><span className="muted">{q.data ? `${q.data.meta.total} sản phẩm` : 'Danh sách sản phẩm'}</span><label>Sắp xếp<select aria-label="Sắp xếp sản phẩm" value={`${query.sortBy}:${query.sortOrder}`} onChange={e => { const [sortBy, sortOrder] = e.target.value.split(':'); const next = new URLSearchParams(params); next.set('sortBy', sortBy); next.set('sortOrder', sortOrder); next.delete('page'); setParams(next); }}><option value="createdAt:desc">Mới nhất</option><option value="name:asc">Tên A → Z</option><option value="priceFrom:asc">Giá tăng dần</option><option value="priceFrom:desc">Giá giảm dần</option></select></label></div><ErrorNotice cached error={q.data && q.error} retry={q.refetch} /><State loading={q.isPending} error={!q.data && q.error} retry={q.refetch} empty={q.data?.data.length === 0 && 'Không tìm thấy sản phẩm phù hợp.'}><div className="product-grid catalog-products">{q.data?.data.map(p => <ProductCard key={p.id} product={p} />)}</div><Pager meta={q.data?.meta} onPage={p => { const next = new URLSearchParams(params); next.set('page', String(p)); setParams(next); }} /></State></div></div></>;
 }
 
 export function ProductDetail() {

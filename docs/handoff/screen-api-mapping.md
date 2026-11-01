@@ -2,11 +2,15 @@
 
 Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`apps/admin`)** và **Web Khách hàng (`apps/storefront`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
 
+Phần bổ sung mobile hiện tại: banner đầu Home trong `halora-mobile/src/presentation/components/home-banners.tsx` gọi `services.catalog.banners()` → CatalogRepository → `client.banners.listPublic()` → `GET /api/v1/banners` (public, không cần đăng nhập). Response `{ data: PublicBanner[] }` cung cấp `imageUrl`, `title`, `subtitle`, ID và thứ tự API. Ảnh media nội bộ được phân giải qua origin API hiện tại. Đang tải có spinner, lỗi API/ảnh có thông báo và thử lại, thành công rỗng thì ẩn khối. Có trước/sau khi nhiều banner; refetch khi Home được focus. Không đổi hợp đồng API hoặc dữ liệu banner; `linkUrl` chưa được gắn điều hướng native trong phạm vi này.
+
 ---
 
 Quy tắc tồn có thể bán: `availableQuantity = max(0, stockQuantity - lowStockThreshold)` theo SKU. GET /products/:id (variants) và GET /me/cart (items) trả trường mới; stockQuantity vẫn là tồn thực tế. Web khách hàng hiển thị/giới hạn mua theo availableQuantity, báo hết hàng khi bằng 0, chặn giỏ/báo giá/thanh toán vượt mức. Nút giảm số lượng trong giỏ đưa lượng đang vượt mức về giới hạn hiện tại. POST/PATCH giỏ, POST báo giá giỏ/thanh toán, POST/PATCH đơn khách và xác nhận đơn quản trị kiểm tra tại server; quá mức trả 409 INSUFFICIENT_STOCK kèm thông báo lượng tối đa. Cộng thêm giỏ kiểm tra lượng cộng dồn. Đơn chờ không giữ kho, xác nhận kiểm tra lại trước xuất kho. Ví dụ tồn 50/ngưỡng 10: 40 hợp lệ, 41–50 bị từ chối; quản trị vẫn thấy tồn 50.
 
 ## 1. Web Quản trị (`apps/admin`)
+
+Tìm kiếm nâng cao áp dụng trên 15 danh sách chính: accounts (gồm phân quyền), customers, employees, categories, brands, products, suppliers, orders, invoices, goods-receipts, inventory-adjustments, promotions, banners, inventory/balances và inventory/movements. Các GET /api/v1/admin tương ứng thêm query advancedFilter tùy chọn (chuỗi JSON cây nhóm/điều kiện); API client nhận AdvancedFilter và tự tuần tự hóa. Khung chọn trường/toán tử/giá trị có AND/OR/NOT, chỉ áp dụng khi bấm, AND với lọc cũ, xóa lọc và về trang đầu; hóa đơn bỏ dòng đang chọn. Sản phẩm đánh giá trong RAM trước phân trang, không gửi lọc UI trong request tải snapshot. Không đổi bảng con/báo cáo/public hoặc /me. Trường từng tài nguyên, operator/wire, null/ngày/tiền, giới hạn và ví dụ: [advanced-search.md](advanced-search.md).
 
 Các bảng danh sách gửi `sortOrder=asc`: tài khoản, khách hàng, nhân viên, loại sản phẩm, thương hiệu, sản phẩm, nhà cung cấp, khuyến mãi và banner dùng `sortBy=code`; đơn hàng (kể cả trong chi tiết khách hàng) dùng `orderCode`; hóa đơn dùng `invoiceCode`; phiếu nhập dùng `receiptCode`; phiếu điều chỉnh dùng `adjustmentCode`; tồn kho, biến thể sản phẩm và biến thể cung ứng dùng `sku`. API so sánh tiền tố/phần số trước phân trang, bảo đảm mã 99 đứng trước 100 và khóa phụ UUID ổn định. `ListQuery` trong API client hỗ trợ toàn bộ các request này. Lịch sử biến động kho và các báo cáo giữ cách sắp xếp theo nghiệp vụ hiện hành.
 
@@ -34,7 +38,7 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Bảng điều khiển** (`/dashboard`) | Tải dữ liệu tổng quan kinh doanh | `GET /api/v1/admin/dashboard`<br/>`GET /api/v1/admin/reports/inventory`<br/>`GET /api/v1/admin/orders?limit=5` | Tham số lọc thời gian (`from`, `to`) | Báo cáo doanh thu, số đơn, tồn kho cảnh báo, danh sách đơn mới | Hiển thị `ApiStateWrapper`: khi đang tải hiển thị Skeleton; lỗi kết nối hiển thị nút thử lại; **tuyệt đối không hiển thị 0 giả khi chưa gọi được API**. |
+| **Bảng điều khiển** (`/`) | Tải dữ liệu tổng quan kinh doanh | `GET /api/v1/admin/dashboard` | Tham số thời gian ISO `from, to` | `DashboardData`: metrics, series, columns, rows, meta | DashboardService độc lập, giữ hành vi hiện tại. Có tải/lỗi/thử lại; không thay dữ liệu chưa tải bằng 0. Không gọi báo cáo tồn đã gỡ. |
 
 ---
 
@@ -169,9 +173,14 @@ Phiếu nhập `/goods-receipts` chọn nhà cung cấp trước, chỉ hiện S
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Danh sách hóa đơn** (`/invoices`) | Quản lý hóa đơn lập từ đơn hàng | `GET /api/v1/admin/invoices` | Params: `page, limit, search, status` | `{ data: Invoice[], meta: PaginationMeta }` | Bấm bất kỳ ô nào (kể cả mã đơn liên kết/nút mắt) mở popup tại chỗ; hàng hỗ trợ Enter/Space, giữ bộ lọc/phân trang khi đóng. |
-| **Chi tiết hóa đơn** (popup tại `/invoices`, đường dẫn trực tiếp `/invoices/:id`) | Xem phiếu bán hàng và xuất PDF | `GET /api/v1/admin/invoices/:id` | ID hóa đơn đang chọn | `InvoiceDetail` | Bố cục phiếu: mã/trạng thái, ngày lập/phát hành, mã đơn, nhân viên, danh sách mặt hàng theo snapshot, số lượng × đơn giá gốc, thành tiền và tổng tiền hàng. Có tải/lỗi/thử lại. Dùng chung nội dung và các thao tác theo quyền với trang trực tiếp; mutation làm mới cả danh sách/chi tiết, xóa nháp đóng popup. |
-| **Báo cáo doanh thu & Kho** (`/reports`) | Chọn loại báo cáo, khoảng ngày, bộ lọc | `GET /api/v1/admin/reports/:type` | Params theo ReportFilterQuery: `from, to, categoryId, productId, variantId, supplierId, employeeId` | `ReportData` | Biểu đồ và bảng dữ liệu thống kê từ API; không tự vẽ số liệu giả. |
+| **Danh sách hóa đơn** (`/invoices`) | Quản lý hóa đơn lập từ đơn hàng | `GET /api/v1/admin/invoices` | Params: `page, limit, status, from, to, sortBy=invoiceCode, sortOrder=asc` | `{ data: Invoice[], meta: PaginationMeta }` | Main–sub form: bấm bất kỳ vị trí nào trên dòng bên trái hiện chi tiết bên phải và đánh dấu dòng; hỗ trợ Enter/Space. Ba cột gom mã hóa đơn/mã đơn, tiền hàng/trạng thái, người lập/ngày phát hành; không cần cuộn ngang. Đổi lọc/trang bỏ lựa chọn; lọc đưa về trang đầu. |
+| **Chi tiết hóa đơn** (khung bên phải tại `/invoices`, đường dẫn trực tiếp `/invoices/:id`) | Xem phiếu bán hàng và xuất PDF | `GET /api/v1/admin/invoices/:id` | ID hóa đơn đang chọn | `InvoiceDetail` | Bố cục phiếu: mã/trạng thái, ngày lập/phát hành, mã đơn, nhân viên, danh sách mặt hàng theo snapshot, số lượng × đơn giá gốc, thành tiền và tổng tiền hàng. Có tải/lỗi/thử lại; khung sticky, cuộn dọc riêng. Nội dung hẹp ≤760px chuyển sang chi tiết có nút quay lại, giữ lọc/trang. Dùng chung nội dung và thao tác theo quyền với trang trực tiếp; mutation làm mới cả danh sách/chi tiết, xóa nháp bỏ lựa chọn. |
+| **Ma trận tổng hợp** (`/reports`, tab Tổng hợp) | Chọn khoảng ngày/tháng/quý/năm | `GET /api/v1/admin/reports/summary` | `grain`; RANGE: `from, to` dạng YYYY-MM-DD gồm cả hai ngày; MONTH/QUARTER: `year`; YEAR: `fromYear, toYear` | `ReportMatrix` | Ba dòng thu/chi/lợi nhuận, cột các kỳ và tổng cộng; chỉ POSTED, issuedAt/postedAt; lợi nhuận có thể âm. |
+| **Ma trận nhân viên/khách hàng/sản phẩm** (`/reports`) | Chọn nguồn và kỳ, chuyển trang | `GET /api/v1/admin/reports/employees`<br/>`GET /api/v1/admin/reports/customers`<br/>`GET /api/v1/admin/reports/products` | Nhân viên/khách hàng: YEAR; sản phẩm: QUARTER/YEAR. Nhân viên/sản phẩm có `source=INVOICE|GOODS_RECEIPT`. `page, limit` mặc định 1/20 | `ReportMatrix`: periods, rows, totals toàn bộ, meta, generatedAt | Khách hàng chỉ hóa đơn; sản phẩm có số lượng/tiền mỗi kỳ. Dòng có phát sinh, tên snapshot, mã nghiệp vụ, tổng không đổi theo trang. Các kỳ trống là 0 sau khi API thành công. |
+| **Xuất ma trận Excel/PDF** | Xuất toàn bộ kết quả đang lọc | `GET /api/v1/admin/reports/:reportType/export` | reportType chỉ summary/employees/customers/products; ReportQuery + `format=xlsx|pdf` | File download, tối đa 10.000 dòng | Cùng phép tính backend; Excel có metadata/tổng; PDF A4 ngang chia kỳ, lặp tiêu đề. Cần reports.export. |
+| **Đọc Excel** | Mở file báo cáo Halora để xem lại | `POST /api/v1/admin/reports/excel/read` | Multipart `file`, .xlsx, tối đa 10 MB | `ReportMatrix` đầy đủ sau validation | Cần reports.read. Chế độ Báo cáo từ Excel, phân trang trong RAM, quay lại dữ liệu hệ thống; không ghi chứng từ/kho/cache idempotency, không thực thi công thức. Trong chế độ file, xuất báo cáo hệ thống bị vô hiệu để tránh nhầm nguồn. |
+
+Sáu loại báo cáo cũ và ReportFilterQuery/ReportData đã được thay thế hoàn toàn; dashboard chuyển sang DashboardData riêng. Chi tiết ngữ nghĩa, mẫu file và kiểm chứng: [report-matrices.md](report-matrices.md).
 
 ---
 
@@ -235,3 +244,7 @@ Mọi đường dẫn API trong bảng có prefix `/api/v1`. Hợp đồng input
 - Không có bảng ưu đãi, tìm kiếm, phân trang, Thêm ưu đãi hoặc Lưu ưu đãi riêng. PRODUCT có thể thêm dòng sản phẩm áp dụng ngay trong form. Các trường theo loại nằm ngay dưới loại/tên chương trình, trước mô tả/thời gian; bộ chọn Sản phẩm áp dụng hiện ở vùng đầu khi tạo mới. Voucher một mã dùng bốn nhóm và một discountValue. Chỉ giảm % hiện maxDiscountAmount, fixed bỏ khỏi state/payload. Xem chi tiết endpoint và tương thích tại [voucher-program-form.md](voucher-program-form.md).
 - Dùng các API hiện có để nạp đủ điều kiện, lưu metadata và điều kiện thay đổi; khi lỗi một phần phải báo rõ và nạp dữ liệu thực tế. Điều kiện không đổi không phát sinh PATCH.
 - Link cũ `/promotions/:id` redirect tới form trên danh sách; reload khôi phục chương trình đang mở.
+
+### Danh sách sản phẩm dùng bộ nhớ
+
+Các màn quản trị sản phẩm, đầu trang/trang chủ/danh sách khách hàng và Home của app tải đủ GET `/admin/products` hoặc `/products` (100 dòng/trang) cùng loại sản phẩm/thương hiệu. Tìm kiếm, bộ lọc, sắp xếp và phân trang sau đó xử lý trong RAM. Dòng công khai dùng `PublicProductListItem.searchSkus`; dòng quản trị dùng `AdminProductListItem.searchSkus` và `variantSummary`. Endpoint tìm kiếm phía server vẫn tương thích máy khách cũ. [Quy tắc và kiểm chứng](product-memory-search.md).

@@ -957,6 +957,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1075,6 +1076,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1226,6 +1228,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1637,6 +1640,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1789,6 +1793,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1996,6 +2001,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2133,6 +2139,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2357,6 +2364,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2545,6 +2553,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2577,6 +2586,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - name: variantId
@@ -2616,6 +2626,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - name: status
@@ -2850,6 +2861,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -3295,6 +3307,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -3641,6 +3654,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -3835,108 +3849,76 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/DashboardDataResponse'
 
-  /admin/reports/sales:
+  /admin/reports/summary:
     get:
       tags: [Admin Reports]
-      summary: Sales report
+      summary: summary document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
-  /admin/reports/payments:
+  /admin/reports/employees:
     get:
       tags: [Admin Reports]
-      summary: Payments and reconciliations report
+      summary: employees document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
-  /admin/reports/inventory:
+  /admin/reports/customers:
     get:
       tags: [Admin Reports]
-      summary: Inventory and stock valuation report
+      summary: customers document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
-  /admin/reports/purchases:
+  /admin/reports/products:
     get:
       tags: [Admin Reports]
-      summary: Purchases and goods receipts report
+      summary: products document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
-
-  /admin/reports/promotions:
-    get:
-      tags: [Admin Reports]
-      summary: Promotions and voucher usage report
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDataResponse'
-
-  /admin/reports/activity:
-    get:
-      tags: [Admin Reports]
-      summary: System and staff activity audit report
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
   /admin/reports/{reportType}/export:
     get:
       tags: [Admin Reports]
-      summary: Export report data
+      summary: Export a complete document matrix
       security:
         - bearerAuth: []
       parameters:
@@ -3945,22 +3927,47 @@ paths:
           required: true
           schema:
             type: string
-            enum: [sales, payments, inventory, purchases, promotions, activity]
+            enum: [summary, employees, customers, products]
         - name: format
           in: query
           required: true
           schema:
             type: string
             enum: [xlsx, pdf]
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Exported report file
+          description: All matching rows, up to 10000; same aggregation as JSON
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
+
+  /admin/reports/excel/read:
+    post:
+      tags: [Admin Reports]
+      summary: Read a Halora matrix workbook without writing business data
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Validated report snapshot from an XLSX workbook, maximum 10 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
   /banners:
     get:
@@ -3984,6 +3991,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -4098,6 +4106,25 @@ components:
       name: haloraCustomerRefresh
 
   parameters:
+    AdvancedFilterQuery:
+      name: advancedFilter
+      in: query
+      description: >-
+        Optional JSON condition tree for this administrator list. A group has
+        kind=group, logic=AND|OR, children and optional boolean not; a condition has
+        kind=condition, field, operator, optional value and optional boolean not.
+        Operators: eq, ne, gt, gte, lt, lte, contains, notContains, isNull, notNull.
+        Only fields/operators allowed for this resource are accepted. Maximum 20
+        conditions, 3 group levels and 4096 bytes after percent encoding. Dates
+        use YYYY-MM-DD calendar days in Asia/Ho_Chi_Minh; integer VND values are
+        strings. Null comparisons are false before NOT. Existing filters and
+        authorization are always combined with the entire tree using AND.
+        Filtering precedes counting and pagination. See docs/handoff/advanced-search.md.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 4096
+      example: '{"kind":"group","logic":"AND","children":[{"kind":"condition","field":"status","operator":"eq","value":"ACTIVE"}]}'
     PageQuery:
       name: page
       in: query
@@ -4134,40 +4161,52 @@ components:
         type: string
         format: uuid
         description: Unique key preventing duplicated mutations
-    ReportCommonQueryParams:
-      name: reportFilter
+    ReportMatrixQuery:
+      name: reportQuery
       in: query
+      description: >-
+        Calendar periods in Asia/Ho_Chi_Minh. Summary supports RANGE/MONTH/QUARTER/YEAR,
+        products QUARTER/YEAR, employees/customers YEAR. RANGE requires inclusive from/to
+        dates, MONTH/QUARTER accept year, YEAR accepts fromYear/toYear (at most 10 years).
+        Only employees/products can select INVOICE or GOODS_RECEIPT; customers use INVOICE,
+        summary combines both. Only POSTED documents qualify. Global totals precede pagination.
       schema:
         type: object
         properties:
+          grain:
+            type: string
+            enum: [RANGE, MONTH, QUARTER, YEAR]
+          source:
+            type: string
+            enum: [INVOICE, GOODS_RECEIPT]
           from:
-            $ref: '#/components/schemas/ISODateTime'
+            type: string
+            format: date
           to:
-            $ref: '#/components/schemas/ISODateTime'
-          compareFrom:
-            $ref: '#/components/schemas/ISODateTime'
-          compareTo:
-            $ref: '#/components/schemas/ISODateTime'
-          productId:
-            $ref: '#/components/schemas/UUID'
-          variantId:
-            $ref: '#/components/schemas/UUID'
-          categoryId:
-            $ref: '#/components/schemas/UUID'
-          employeeId:
-            $ref: '#/components/schemas/UUID'
-          supplierId:
-            $ref: '#/components/schemas/UUID'
-          orderStatus:
-            $ref: '#/components/schemas/OrderStatus'
-          paymentStatus:
-            $ref: '#/components/schemas/PaymentStatus'
+            type: string
+            format: date
+          year:
+            type: integer
+            minimum: 1
+            maximum: 9999
+          fromYear:
+            type: integer
+            minimum: 1
+            maximum: 9999
+          toYear:
+            type: integer
+            minimum: 1
+            maximum: 9999
           page:
             type: integer
+            minimum: 1
             default: 1
           limit:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 20
+
 
   responses:
     ErrorResponse:
@@ -4233,13 +4272,13 @@ components:
     DiscountScope:
       type: string
       enum: [PRODUCT, ORDER, VOUCHER]
-    ReportMetricUnit:
+    DashboardMetricUnit:
       type: string
       enum: [VND, COUNT, QUANTITY]
-    ReportColumnType:
+    DashboardColumnType:
       type: string
       enum: [TEXT, MONEY, NUMBER, DATETIME, STATUS]
-    ReportSourceType:
+    DashboardSourceType:
       type: string
       enum: [ORDER, INVOICE, GOODS_RECEIPT]
 
@@ -4647,6 +4686,39 @@ components:
         data:
           $ref: '#/components/schemas/Product'
 
+    ProductVariantSummary:
+      type: object
+      required: [variantCount, stockQuantity, minPrice, maxPrice]
+      properties:
+        variantCount:
+          type: integer
+          minimum: 0
+        stockQuantity:
+          type: string
+          pattern: '^[0-9]+$'
+        minPrice:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+        maxPrice:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+
+    AdminProductListItem:
+      allOf:
+        - $ref: '#/components/schemas/Product'
+        - type: object
+          required: [searchSkus, variantSummary]
+          properties:
+            searchSkus:
+              type: array
+              description: All variant SKUs, including inactive variants, matching existing server SKU search.
+              items:
+                type: string
+            variantSummary:
+              $ref: '#/components/schemas/ProductVariantSummary'
+
     ProductPaginatedResponse:
       type: object
       required: [data, meta]
@@ -4654,7 +4726,7 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Product'
+            $ref: '#/components/schemas/AdminProductListItem'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
@@ -4922,6 +4994,18 @@ components:
         isFeatured:
           type: boolean
 
+    PublicProductListItem:
+      allOf:
+        - $ref: '#/components/schemas/PublicProductSummary'
+        - type: object
+          required: [searchSkus]
+          properties:
+            searchSkus:
+              type: array
+              description: All variant SKUs, including inactive variants, matching existing server SKU search. No internal prices or inventory are exposed.
+              items:
+                type: string
+
     PublicProductSummaryPaginatedResponse:
       type: object
       required: [data, meta]
@@ -4929,7 +5013,7 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/PublicProductSummary'
+            $ref: '#/components/schemas/PublicProductListItem'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
@@ -6672,7 +6756,7 @@ components:
           $ref: '#/components/schemas/PaginationMeta'
 
     # Reports & Dashboard
-    ReportMetric:
+    DashboardMetric:
       type: object
       required: [key, label, value, unit]
       properties:
@@ -6683,9 +6767,9 @@ components:
         value:
           type: string
         unit:
-          $ref: '#/components/schemas/ReportMetricUnit'
+          $ref: '#/components/schemas/DashboardMetricUnit'
 
-    ReportSeriesPoint:
+    DashboardSeriesPoint:
       type: object
       required: [period, value]
       properties:
@@ -6694,7 +6778,7 @@ components:
         value:
           type: string
 
-    ReportSeries:
+    DashboardSeries:
       type: object
       required: [key, name, unit, points]
       properties:
@@ -6703,13 +6787,13 @@ components:
         name:
           type: string
         unit:
-          $ref: '#/components/schemas/ReportMetricUnit'
+          $ref: '#/components/schemas/DashboardMetricUnit'
         points:
           type: array
           items:
-            $ref: '#/components/schemas/ReportSeriesPoint'
+            $ref: '#/components/schemas/DashboardSeriesPoint'
 
-    ReportColumn:
+    DashboardColumn:
       type: object
       required: [key, label, type]
       properties:
@@ -6718,9 +6802,9 @@ components:
         label:
           type: string
         type:
-          $ref: '#/components/schemas/ReportColumnType'
+          $ref: '#/components/schemas/DashboardColumnType'
 
-    ReportRow:
+    DashboardRow:
       type: object
       required: [key, values, sourceType, sourceId]
       properties:
@@ -6735,42 +6819,145 @@ components:
               - type: 'null'
         sourceType:
           allOf:
-            - $ref: '#/components/schemas/ReportSourceType'
+            - $ref: '#/components/schemas/DashboardSourceType'
           nullable: true
         sourceId:
           type: string
           format: uuid
           nullable: true
 
-    ReportData:
+    DashboardData:
       type: object
       required: [metrics, series, columns, rows, meta]
       properties:
         metrics:
           type: array
           items:
-            $ref: '#/components/schemas/ReportMetric'
+            $ref: '#/components/schemas/DashboardMetric'
         series:
           type: array
           items:
-            $ref: '#/components/schemas/ReportSeries'
+            $ref: '#/components/schemas/DashboardSeries'
         columns:
           type: array
           items:
-            $ref: '#/components/schemas/ReportColumn'
+            $ref: '#/components/schemas/DashboardColumn'
         rows:
           type: array
           items:
-            $ref: '#/components/schemas/ReportRow'
+            $ref: '#/components/schemas/DashboardRow'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
-    ReportDataResponse:
+    DashboardDataResponse:
       type: object
       required: [data]
       properties:
         data:
-          $ref: '#/components/schemas/ReportData'
+          $ref: '#/components/schemas/DashboardData'
+
+    ReportAmount:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]*)$'
+      description: Exact integer VND aggregate, signed and not restricted to one document amount
+    ReportPeriod:
+      type: object
+      required: [key, label, from, to]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+    ReportCell:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          $ref: '#/components/schemas/ReportAmount'
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    ReportMatrixRow:
+      type: object
+      required: [key, id, code, name, values, total]
+      properties:
+        key:
+          type: string
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        code:
+          type: string
+          nullable: true
+        name:
+          type: string
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCell'
+        total:
+          $ref: '#/components/schemas/ReportCell'
+    ReportMatrixTotals:
+      type: object
+      required: [values, total]
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCell'
+        total:
+          $ref: '#/components/schemas/ReportCell'
+    ReportMatrix:
+      type: object
+      required: [type, title, source, grain, from, to, generatedAt, periods, rows, totals, meta]
+      properties:
+        type:
+          type: string
+          enum: [summary, employees, customers, products]
+        title:
+          type: string
+        source:
+          type: string
+          enum: [INVOICE, GOODS_RECEIPT, BOTH]
+        grain:
+          type: string
+          enum: [RANGE, MONTH, QUARTER, YEAR]
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        generatedAt:
+          $ref: '#/components/schemas/ISODateTime'
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportPeriod'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportMatrixRow'
+        totals:
+          allOf:
+            - $ref: '#/components/schemas/ReportMatrixTotals'
+          nullable: true
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    ReportMatrixResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReportMatrix'
 
     Banner:
       allOf:

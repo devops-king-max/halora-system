@@ -10,6 +10,7 @@ import { Cart, Checkout, OrderDetail, Orders } from './commerce';
 import { ErrorNotice, Title } from './ui';
 import './styles.css';
 
+import { usePublicCatalog } from './catalog-memory';
 import { HeaderSearch } from './search';
 
 class ErrorBoundary extends React.Component<{ children: ReactNode }, { failed: boolean }> {
@@ -18,6 +19,7 @@ class ErrorBoundary extends React.Component<{ children: ReactNode }, { failed: b
   render() { return this.state.failed ? <div className="state" role="alert"><h1>Không thể hiển thị trang</h1><p>Vui lòng tải lại. Nếu đang đặt hàng, kiểm tra lịch sử đơn trước khi tạo đơn mới.</p><button onClick={() => window.location.reload()}>Tải lại</button></div> : this.props.children; }
 }
 function Layout() {
+  usePublicCatalog();
   const auth = useAuth(); const location = useLocation();
   const cart = useQuery({ queryKey: ['cart'], queryFn: () => api.cart.getCart(), enabled: !!auth.user });
   useEffect(() => { window.scrollTo({ top: 0 }); }, [location.pathname]);

@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useState } from "react";
 import {
   Typography,
@@ -32,6 +33,7 @@ export const OrdersPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('orders', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderStatus | undefined>(undefined);
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<PaymentMethod | undefined>(undefined);
@@ -41,7 +43,7 @@ export const OrdersPage: React.FC = () => {
     queryKey: [
       "admin",
       "orders",
-      page,
+      advanced.applied, page,
       limit,
       search,
       statusFilter,
@@ -51,6 +53,7 @@ export const OrdersPage: React.FC = () => {
     ],
     queryFn: () =>
       apiClient.orders.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -190,6 +193,8 @@ export const OrdersPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); setPaymentMethodFilter(undefined); setDateRange([null, null]); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

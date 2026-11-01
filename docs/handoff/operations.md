@@ -6,13 +6,17 @@ Các cổng 8081 và đường dẫn máy Windows trong ví dụ là thông tin 
 
 ## Chạy hằng ngày trên máy hiện tại (Windows)
 
+### Mobile Expo với backend Docker
+
+Xem [hướng dẫn mobile Docker](../../halora-mobile/docs/docker.md). Tại root, mọi lần khởi động/rebuild dùng duy nhất `pnpm docker:rebuild`. Lệnh tự nhận IPv4 Wi-Fi/Ethernet hiện tại, luôn build đủ API, hai web và app, rồi chờ healthcheck/readiness. Cần Docker Desktop Linux Engine sẵn sàng và đã đăng nhập Expo CLI một lần theo tài liệu mobile; không nhập IP hoặc thêm cờ mỗi lần chạy. Script dùng Compose gốc + overlay mobile, API cổng 3000 và Metro cổng 8084 tại IP LAN. PostgreSQL chỉ ở mạng Docker, tránh xung đột cổng 5432 với PostgreSQL Windows. Giữ volume database/uploads, không bootstrap hoặc reset. Điện thoại cùng Wi-Fi dùng Expo Go SDK 58; trên iPhone đăng nhập cùng tài khoản Expo CLI. Expo project liên kết là `springle102s-team/halora-system`; database tiếp tục thuộc backend, không đưa credential database vào app.
+
 ### Chạy web quản trị và backend
 
 Mở Docker Desktop, chờ Linux Engine sẵn sàng, rồi mở PowerShell:
 
 ```powershell
 cd "C:\Users\anhxu\OneDrive\Desktop\halora-system"
-docker compose up -d --wait
+pnpm docker:rebuild
 ```
 
 Mở [web quản trị](http://localhost:8081) và đăng nhập bằng tài khoản đã tạo. Database chạy trong Docker; không cần mở PostgreSQL trên Windows. Các lần chạy sau không cần cài lại dependency hoặc chạy bootstrap.
@@ -20,7 +24,7 @@ Mở [web quản trị](http://localhost:8081) và đăng nhập bằng tài kho
 Khi có sửa code và muốn cập nhật bản Docker, chạy:
 
 ```powershell
-docker compose up --build -d --wait
+pnpm docker:rebuild
 ```
 
 Sau khi cập nhật giao diện, nhấn **Ctrl + F5** trên trình duyệt. Có thể kiểm tra dịch vụ bằng `docker compose ps -a`; `migrate` kết thúc với mã 0 là bình thường.
@@ -30,7 +34,7 @@ Sau khi cập nhật giao diện, nhấn **Ctrl + F5** trên trình duyệt. Có
 Sau khi Docker Engine sẵn sàng, tại thư mục project:
 
 ```powershell
-docker compose up --build -d --wait
+pnpm docker:rebuild
 ```
 
 Mở [web khách hàng](http://localhost:8082). Đăng ký hoặc đăng nhập bằng tài khoản CUSTOMER hiện có. Biểu tượng giỏ hàng trên thanh đầu trang mở giỏ và hiển thị số lượng sau đăng nhập. Web hỗ trợ sản phẩm/SKU, tìm/lọc/phân trang, giỏ hàng và chọn từng mặt hàng, địa chỉ, voucher, báo giá, đặt COD/chuyển khoản, xem/hủy đơn chờ, hồ sơ và mật khẩu. Tài khoản nhân viên đăng nhập ở web quản trị.
@@ -64,7 +68,7 @@ Cần Node.js 24, pnpm 11.25.0 và Docker Desktop chạy Linux containers (Compo
 pnpm install --frozen-lockfile
 pnpm setup:local
 docker compose config --quiet
-docker compose up --build -d
+pnpm docker:rebuild
 docker compose ps -a
 pnpm db:bootstrap:docker
 ```
@@ -100,11 +104,26 @@ docker compose up -d --no-deps --wait admin
 
 Tải lại trang bằng `Ctrl+F5` để nhận giao diện mới.
 
+## Lỗi «Nguồn yêu cầu không được phép» khi đăng nhập
+
+HTTP 403 này do Origin của trang chưa nằm trong danh sách tin cậy của API. Origin gồm giao thức, tên máy và cổng; `localhost` và `127.0.0.1` là hai origin riêng. `setup:local` giữ nguyên `.env` đã tồn tại, nên cấu hình từ trước khi thêm storefront có thể thiếu cổng 8082 và còn `STOREFRONT_ORIGIN=http://localhost:5174` dù đang chạy bản Docker.
+
+Với bản Docker cục bộ, đặt `STOREFRONT_ORIGIN=http://localhost:8082` (hoặc origin ứng với `STOREFRONT_PORT` thực tế). Thêm các origin web đang sử dụng vào `CORS_ORIGINS`, giữ những origin tin cậy hiện có; nếu dùng cả hai tên máy, thêm cả `http://localhost:8082` và `http://127.0.0.1:8082`. Web quản trị cũng cần origin ứng với `WEB_PORT` thực tế (máy bàn giao dùng 8081). Khi chạy development, dùng cổng 5173/5174 tương ứng.
+
+Áp dụng thay đổi biến môi trường bằng cách tạo lại riêng container API:
+
+```powershell
+docker compose config --quiet
+docker compose up -d --no-deps --wait api
+```
+
+`docker compose restart api` chỉ khởi động lại với cấu hình cũ, không nạp biến môi trường mới từ `.env`. Sau đó tải lại trang và đăng nhập. Giữ kiểm tra Origin/Fetch Metadata và danh sách nguồn cụ thể; không mở wildcard để xử lý lỗi này.
+
 ## Lỗi Bad Gateway khi đăng nhập
 
 Kiểm tra `docker compose ps -a` và `http://localhost:<WEB_PORT>/api/v1/ready` (máy hiện dùng cổng 8081). Readiness phải trả HTTP 200. Healthcheck web kiểm tra cả trang HTML và đường proxy tới API.
 
-Nginx dùng DNS nội bộ Docker và tự cập nhật địa chỉ API khi container được tạo lại; pg pool xử lý kết nối chờ bị đóng khi PostgreSQL khởi động lại. Sau khi lấy bản sửa cấu hình/mã backend, cập nhật bằng `docker compose up --build -d --wait`. Với container web còn dùng cấu hình cũ, `docker compose exec admin nginx -s reload` có thể khôi phục kết nối tạm thời. Không cần đổi mật khẩu hay xóa volume để xử lý lỗi proxy này.
+Nginx dùng DNS nội bộ Docker và tự cập nhật địa chỉ API khi container được tạo lại; pg pool xử lý kết nối chờ bị đóng khi PostgreSQL khởi động lại. Sau khi lấy bản sửa cấu hình/mã backend, cập nhật bằng `pnpm docker:rebuild`. Với container web còn dùng cấu hình cũ, `docker compose exec admin nginx -s reload` có thể khôi phục kết nối tạm thời. Không cần đổi mật khẩu hay xóa volume để xử lý lỗi proxy này.
 
 ## Docker Desktop chưa chạy trên Windows
 
@@ -117,7 +136,7 @@ Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList ('"' + $dockerA
 docker version
 ```
 
-Đường dẫn trên dành cho bản Docker cài theo user trên máy hiện tại; bản cài toàn máy thường ở `C:\Program Files\Docker\Docker\Docker Desktop.exe`. Chỉ chạy lại `docker compose up --build -d` khi `docker version` hiển thị cả **Client** và **Server**. Sau đó kiểm tra `docker compose ps -a`; lỗi thiếu pipe không cần reset database hoặc xóa volume.
+Đường dẫn trên dành cho bản Docker cài theo user trên máy hiện tại; bản cài toàn máy thường ở `C:\Program Files\Docker\Docker\Docker Desktop.exe`. Chỉ chạy lại `pnpm docker:rebuild` khi `docker version` hiển thị cả **Client** và **Server**. Sau đó kiểm tra `docker compose ps -a`; lỗi thiếu pipe không cần reset database hoặc xóa volume.
 
 Lỗi đã xử lý trên máy này ngày 17/10/2026: backend dừng ở `sailor-ingest.sock` với thông báo `The file cannot be accessed by the system`, còn tiến trình cũ khiến lần mở tiếp theo chỉ gửi lệnh cho backend đang kẹt. Đóng các tiến trình Docker Desktop/backend cũ rồi mở lại qua Explorer đã khôi phục Engine; không sửa socket, WSL registration hoặc file VHDX. Có [báo cáo cùng hiện tượng khi khởi chạy từ Codex](https://github.com/openai/codex/issues/52698); đây là workaround đã kiểm tra tại máy, không phải yêu cầu cài lại Docker.
 

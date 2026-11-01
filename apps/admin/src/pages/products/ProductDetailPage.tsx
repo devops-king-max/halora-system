@@ -108,6 +108,7 @@ export const ProductDetailPage: React.FC = () => {
       setVariantModalOpen(false);
       variantForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "variants"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -128,6 +129,7 @@ export const ProductDetailPage: React.FC = () => {
       setEditingVariant(null);
       variantForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "variants"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -148,6 +150,7 @@ export const ProductDetailPage: React.FC = () => {
     onSuccess: () => {
       message.success("Đã xóa biến thể thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "variants"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {

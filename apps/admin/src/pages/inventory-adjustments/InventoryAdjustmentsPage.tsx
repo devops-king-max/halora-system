@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { applyApiFieldErrors } from "../../utils/form";
 import { BusinessCodeSelect } from "../../components/common/BusinessCodeSelect";
 import React, { useState } from "react";
@@ -40,15 +41,17 @@ export const InventoryAdjustmentsPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('inventory-adjustments', () => { setPage(1); });
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "inventory-adjustments", page, limit, statusFilter],
+    queryKey: ["admin", "inventory-adjustments", advanced.applied, page, limit, statusFilter],
     queryFn: () =>
       apiClient.inventory.listAdjustments({
+        advancedFilter: advanced.applied,
         page,
         limit,
         status: statusFilter,
@@ -191,6 +194,8 @@ export const InventoryAdjustmentsPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useState } from "react";
 import {
   Typography,
@@ -48,6 +49,7 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('accounts', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [realmFilter, setRealmFilter] = useState<string | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
@@ -66,10 +68,11 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
   });
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "accounts", page, limit, search, realmFilter, statusFilter],
+    queryKey: ["admin", "accounts", advanced.applied, page, limit, search, realmFilter, statusFilter],
     enabled: canReadAccounts,
     queryFn: () =>
       apiClient.accounts.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -260,6 +263,8 @@ export const AccountsPage: React.FC<{ permissionMode?: boolean }> = ({ permissio
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setRealmFilter(undefined); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

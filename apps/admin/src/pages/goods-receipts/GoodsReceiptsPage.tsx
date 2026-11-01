@@ -1,3 +1,4 @@
+import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { BusinessCodeSelect } from "../../components/common/BusinessCodeSelect";
 import { useActiveSupplierVariants } from "../../components/common/useActiveSupplierVariants";
 import React, { useState } from "react";
@@ -48,6 +49,7 @@ export const GoodsReceiptsPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const advanced = useAdvancedSearch('goods-receipts', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [supplierId, setSupplierId] = useState<string | undefined>(undefined);
@@ -65,9 +67,10 @@ export const GoodsReceiptsPage: React.FC = () => {
 
   // Fetch goods receipts list
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "goods-receipts", page, limit, search, statusFilter, supplierId],
+    queryKey: ["admin", "goods-receipts", advanced.applied, page, limit, search, statusFilter, supplierId],
     queryFn: () =>
       apiClient.goodsReceipts.listAdmin({
+        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -240,6 +243,8 @@ export const GoodsReceiptsPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
+      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); setSupplierId(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}
