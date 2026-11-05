@@ -32,6 +32,8 @@ PK/FK thể hiện khóa chính/ngoại; UK chỉ đánh dấu unique một cộ
 erDiagram
   accounts ||--o| customers : "hồ sơ CUSTOMER"
   accounts ||--o| employees : "hồ sơ STAFF"
+  accounts ||--o{ account_permission_overrides : "quyền riêng STAFF"
+  permissions ||--o{ account_permission_overrides : "cho phép/chặn"
   accounts ||--o{ auth_sessions : "phiên"
   accounts ||--o{ password_reset_tokens : "reset"
   employees ||--o{ employee_roles : "gán"
@@ -138,3 +140,7 @@ Migration 008 tách cấu hình nhiều loại cũ thành chương trình riêng
 ## Gộp SQL và dọn Docker — 18/10/2026
 
 Theo yêu cầu trực tiếp, đã gộp cấu trúc hiện có vào duy nhất database/schema.sql, bỏ SQL migration/seed và công cụ seed. Các mô tả migration ở trên là lịch sử thiết kế, không còn là quy trình cài đặt hiện tại. Chỉ giữ dữ liệu hệ thống roles/permissions/role_permissions và các counter bằng 0. Khởi tạo dùng transaction, khóa advisory và kiểm tra SHA-256; không có reset tự động.
+
+## Quyền riêng tài khoản — 05/11/2026
+
+Bảng `account_permission_overrides` bổ sung vào `schema.sql`: PK `(account_id, permission_id)`, `effect` ALLOW/DENY, `account_realm` cố định STAFF và FK `(account_id, account_realm)` tới accounts bảo vệ CUSTOMER ngay tại PostgreSQL. FK permission dùng RESTRICT; xóa tài khoản xóa override tương ứng. Không lưu bản ghi Kế thừa; không sửa bộ quyền vai trò. Chuyển đổi additive riêng có checksum baseline, không đổi dữ liệu snapshot/counters trong SQL. Xem [hướng dẫn](../handoff/account-access.md).

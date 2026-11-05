@@ -1486,16 +1486,15 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
       await page.screenshot({path:resolve(root,'.local/promotion-management-integration.png'),fullPage:true});
 
       await page.goto(`${origin}/roles`);
-      const accountRow=page.getByRole('row').filter({has:page.getByText('integration_assign',{exact:true})});
-      await accountRow.getByRole('button',{name:'Gán vai trò'}).click();
-      await page.getByRole('dialog').getByRole('checkbox',{name:'Kho',exact:true}).uncheck();
-      await page.getByRole('dialog').getByRole('checkbox',{name:'Bán hàng',exact:true}).check();
-      const assignedByUI=page.waitForResponse(r=>r.url().includes('/admin/accounts/')&&r.url().endsWith('/roles')&&r.request().method()==='PUT');
-      await page.getByRole('button',{name:'Lưu vai trò',exact:true}).click();
+      await page.getByLabel('Tìm tài khoản',{exact:true}).fill('integration_assign');
+      await page.getByRole('button',{name:/TK[0-9]+ · integration_assign$/}).click();
+      await page.getByRole('checkbox',{name:'Kho',exact:true}).uncheck();
+      await page.getByRole('checkbox',{name:'Bán hàng',exact:true}).check();
+      const assignedByUI=page.waitForResponse(r=>r.url().includes('/admin/accounts/')&&r.url().endsWith('/access')&&r.request().method()==='PUT');
+      await page.getByRole('button',{name:'Lưu phân quyền',exact:true}).click();
       const assignmentResponse=await assignedByUI;
       if(assignmentResponse.status()!==200)throw new Error(`Role UI save: ${assignmentResponse.status()} ${await assignmentResponse.text()}`);
-      await accountRow.getByText('Bán hàng',{exact:true}).waitFor();
-      await page.reload();await accountRow.getByText('Bán hàng',{exact:true}).waitFor();
+      await page.reload();expect(await page.getByRole('checkbox',{name:'Bán hàng',exact:true}).isChecked()).toBe(true);
       expect(await page.getByRole('button',{name:'Lưu danh sách quyền'}).count()).toBe(0);
       await page.screenshot({path:resolve(root,'.local/role-assignment-integration.png'),fullPage:true});
       await page.goto(`${origin}/profile`);

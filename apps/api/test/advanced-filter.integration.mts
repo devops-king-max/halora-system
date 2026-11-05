@@ -1,17 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { dirname, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { Client } from 'pg';
 import request from 'supertest';
-import { chromium } from 'playwright';
 import { advancedFilterFields, operatorsFor, matchesAdvancedFilter, HaloraApiClient, type AdvancedFilter, type FilterField, type FilterResource } from '@halora/api-client';
 import { createApp } from '../src/app.ts';
 import { Database, type Row } from '../src/core/db.ts';
-import { root, settings } from '../src/core/config.ts';
+import { root } from '../src/core/config.ts';
 import { compileAdvancedFilter } from '../src/core/advanced-filter.ts';
 
 const require = createRequire(import.meta.url);
@@ -153,82 +151,7 @@ test('advanced filters on a disposable PostgreSQL 18 database', { skip: !configu
       assert.equal(response.meta.total, 105); assert.equal(response.data.length, 1);
     });
 
-    await suite.test('browser: builder, all lists, invoice main-sub and product memory requests', { skip: process.env.HALORA_BROWSER_TEST !== 'true', timeout: 120000 }, async () => {
-      const address = app!.getHttpServer().address() as { port: number }, origin = 'http://127.0.0.1:5186';
-      settings.origins.push(origin);
-      const vite = resolve(dirname(require.resolve('vite/package.json', { paths: [resolve(root, 'apps/admin')] })), 'bin/vite.js');
-      const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', '5186', '--strictPort'], { cwd: resolve(root, 'apps/admin'), env: { ...process.env, API_PROXY_TARGET: `http://127.0.0.1:${address.port}` }, stdio: 'ignore', windowsHide: true });
-      let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
-      try {
-        for (let i = 0; i < 150; i++) { try { if ((await fetch(origin)).ok) break; } catch { /* starting Vite */ } await new Promise(done => setTimeout(done, 100)); }
-        browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) });
-        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); page.setDefaultTimeout(15000);
-        const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-        await page.goto(origin + '/login'); await page.getByLabel('Tên đăng nhập hoặc Email').fill(username); await page.getByLabel('Mật khẩu', { exact: true }).fill(password); await page.getByRole('button', { name: 'Đăng nhập hệ thống' }).click(); await page.getByRole('heading', { name: 'Tổng quan hệ thống' }).waitFor();
-        for (const path of ['/accounts', '/customers', '/employees', '/categories', '/brands', '/suppliers', '/orders', '/invoices', '/goods-receipts', '/inventory-adjustments', '/promotions', '/banners', '/roles', '/inventory']) {
-          console.log(`Browser list: ${path}`);
-          await page.locator(`a[href="${path}"]`).first().click();
-          const panel = page.getByRole('region', { name: 'Tìm kiếm nâng cao', exact: true }).first();
-          // <section aria-label> is exposed as region in the accessibility tree.
-          await panel.getByRole('button', { name: 'Tìm kiếm nâng cao', exact: true }).click();
-          await panel.getByRole('button', { name: 'Thêm điều kiện', exact: true }).click();
-          await panel.getByRole('button', { name: 'Áp dụng', exact: true }).click();
-          await panel.getByRole('alert').filter({ hasText: /Nhập giá trị|Chọn giá trị/ }).first().waitFor();
-          await panel.getByLabel('Giá trị điều kiện 1', { exact: true }).fill('KHONGTIMTHAY' + marker);
-          const applied = page.waitForResponse(response => response.url().includes('/admin/') && response.url().includes('advancedFilter'));
-          await panel.getByRole('button', { name: 'Áp dụng', exact: true }).click(); assert.equal((await applied).status(), 200, path);
-          await panel.getByRole('button', { name: 'Xóa điều kiện nâng cao', exact: true }).click();
-        }
-        await page.getByRole('tab', { name: /Lịch sử biến động nhập\/xuất/ }).click();
-        const movementsPanel = page.getByRole('region', { name: 'Tìm kiếm nâng cao', exact: true });
-        await movementsPanel.getByRole('button', { name: 'Tìm kiếm nâng cao', exact: true }).click();
-        await movementsPanel.getByRole('button', { name: 'Thêm điều kiện', exact: true }).click();
-        await movementsPanel.getByLabel('Giá trị điều kiện 1', { exact: true }).fill('SKU999999999');
-        const movementApplied = page.waitForResponse(response => response.url().includes('/inventory/movements?') && response.url().includes('advancedFilter'));
-        await movementsPanel.getByRole('button', { name: 'Áp dụng', exact: true }).click(); assert.equal((await movementApplied).status(), 200);
-        await page.locator('a[href="/categories"]').first().click();
-        const panel = page.getByRole('region', { name: 'Tìm kiếm nâng cao', exact: true });
-        await panel.getByRole('button', { name: 'Tìm kiếm nâng cao', exact: true }).click(); await panel.getByRole('button', { name: 'Thêm điều kiện', exact: true }).click();
-        await panel.getByLabel('Giá trị điều kiện 1', { exact: true }).fill('LSP999999999');
-        const pending = page.waitForResponse(response => response.url().includes('/admin/categories?') && response.url().includes('advancedFilter'));
-        await panel.getByRole('button', { name: 'Áp dụng', exact: true }).click(); assert.equal((await pending).status(), 200);
-        await page.getByText('Không tìm thấy loại sản phẩm nào phù hợp', { exact: true }).waitFor();
-        await panel.getByRole('button', { name: 'Thêm nhóm', exact: true }).click();
-        await panel.getByRole('combobox', { name: 'Kết hợp nhóm 2', exact: true }).press('ArrowDown');
-        await page.locator('.ant-select-dropdown:visible').getByText('Ít nhất một điều kiện (OR)', { exact: true }).click();
-        await panel.getByLabel('Giá trị điều kiện 2.1', { exact: true }).fill('LSP999999999');
-        await panel.getByRole('checkbox', { name: 'NOT', exact: true }).nth(0).check();
-        await panel.getByRole('checkbox', { name: 'NOT', exact: true }).nth(1).check();
-        const grouped = page.waitForResponse(response => response.url().includes('/admin/categories?') && response.url().includes('advancedFilter'));
-        await panel.getByRole('button', { name: 'Áp dụng', exact: true }).click();
-        const groupedResponse = await grouped; assert.equal(groupedResponse.status(), 200);
-        const sent = JSON.parse(new URL(groupedResponse.url()).searchParams.get('advancedFilter')!);
-        assert.equal(sent.children[1].logic, 'OR'); assert.equal(sent.children[0].not, true); assert.equal(sent.children[1].children[0].not, true);
-        assert.ok((await groupedResponse.json()).meta.total >= 105);
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({ path: resolve(root, '.local/advanced-search-desktop.png') });
-        await page.setViewportSize({ width: 900, height: 900 });
-        assert.equal(await panel.evaluate(element => element.scrollWidth <= element.clientWidth), true);
-        await page.screenshot({ path: resolve(root, '.local/advanced-search-narrow.png') });
-        await page.locator('.ant-layout-header button').filter({ has: page.locator('.anticon-menu-fold') }).click();
-        await page.setViewportSize({ width: 390, height: 844 });
-        assert.equal(await panel.evaluate(element => element.scrollWidth <= element.clientWidth), true, 'Advanced filter panel overflows at 390px with collapsed sidebar');
-        await page.screenshot({ path: resolve(root, '.local/advanced-search-phone.png') });
-        await page.setViewportSize({ width: 1440, height: 1000 });
-        await page.locator('.ant-layout-header button').filter({ has: page.locator('.anticon-menu-unfold') }).click();
-        await page.locator('a[href="/products"]').first().click(); await page.locator('.ant-table-tbody tr[data-row-key]').first().waitFor();
-        const requests: string[] = []; page.on('request', req => { if (/\/admin\/(products|brands|categories)\?/.test(req.url())) requests.push(req.url()); });
-        const productsPanel = page.getByRole('region', { name: 'Tìm kiếm nâng cao', exact: true });
-        await productsPanel.getByRole('button', { name: 'Tìm kiếm nâng cao', exact: true }).click(); await productsPanel.getByRole('button', { name: 'Thêm điều kiện', exact: true }).click(); await productsPanel.getByLabel('Giá trị điều kiện 1', { exact: true }).fill('SP999999999'); await productsPanel.getByRole('button', { name: 'Áp dụng', exact: true }).click();
-        await page.getByText('Không tìm thấy sản phẩm nào', { exact: true }).waitFor(); assert.equal(requests.length, 0);
-        await page.locator('a[href="/invoices"]').first().click();
-        const rows = page.locator('.invoice-list-panel tr[data-row-key]');
-        await rows.first().waitFor(); await rows.first().click(); await page.locator('.invoice-detail-panel .invoice-receipt').waitFor(); assert.equal(await page.locator('.invoice-selected-row').count(), 1);
-        await rows.nth(1).click(); await page.locator('.invoice-detail-panel .invoice-receipt .ant-tag').getByText('Đã ghi nhận', { exact: true }).waitFor();
-        await page.screenshot({ path: resolve(root, '.local/advanced-search-invoices.png') });
-        assert.deepEqual(errors, []);
-      } finally { await browser?.close(); if (server.exitCode === null) { const stopped = once(server, 'exit'); server.kill(); await stopped; } }
-    });
+
   } finally {
     await app?.close();
     await maintenance.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid()', [databaseName]);

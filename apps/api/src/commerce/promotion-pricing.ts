@@ -38,7 +38,7 @@ export async function publicProductPrices(db:Database,products:Row[],quantity=1)
   const active=(await promotionAvailability(db)).filter(p=>p.maxUses===null||Number(p.committedUses)<Number(p.maxUses));
   const rules=await db.query(`SELECT r.*,p.name AS promotion_name FROM product_promotion_rules r JOIN promotions p ON p.id=r.promotion_id
     WHERE r.promotion_id=ANY($1::uuid[]) AND r.product_id=ANY($2::uuid[]) ORDER BY r.id`,[active.map(p=>p.id),products.map(p=>p.id)]);
-  const variants=await db.query("SELECT id,product_id,sale_price FROM product_variants WHERE product_id=ANY($1::uuid[]) AND status='ACTIVE' ORDER BY id",[products.map(p=>p.id)]);
+  const variants=await db.query("SELECT v.id,v.product_id,v.sale_price,(COALESCE(b.stock_quantity,0)>v.low_stock_threshold) AS in_stock FROM product_variants v LEFT JOIN inventory_balances b ON b.variant_id=v.id WHERE v.product_id=ANY($1::uuid[]) AND v.status='ACTIVE' ORDER BY v.id",[products.map(p=>p.id)]);
   const price=(v:Row)=>{
     const {rule,amount}=bestProductRule(rules,v,quantity),base=money(v.salePrice)*BigInt(quantity);
     return {...v,discountedPrice:((base-amount)/BigInt(quantity)).toString(),productDiscountAmount:amount.toString(),lineTotal:(base-amount).toString(),discountPercent:effectivePercentage(base,amount),promotionName:rule?.promotionName||null};
@@ -46,10 +46,11 @@ export async function publicProductPrices(db:Database,products:Row[],quantity=1)
   return products.map(p=>{
     // Summary prices always describe a single unit. Detail lines describe the selected quantity.
     const priced=variants.filter(v=>v.productId===p.id).map(v=>{
-      const {amount}=bestProductRule(rules,v,1);return {original:money(v.salePrice),effective:money(v.salePrice)-amount};
+      const {amount}=bestProductRule(rules,v,1);return {original:money(v.salePrice),effective:money(v.salePrice)-amount,inStock:v.inStock===true};
     }).sort((a,b)=>a.effective<b.effective?-1:a.effective>b.effective?1:0);
     const first=priced[0],last=priced[priced.length-1];
     return {...p,discountPercent:first?effectivePercentage(first.original,first.original-first.effective):'0.00',originalPriceFrom:first?.original.toString()??null,discountedPriceFrom:first?.effective.toString()??null,discountedPriceTo:last?.effective.toString()??null,
+      ...(Array.isArray(p.searchSkus)?{filterVariants:priced.map(v=>({discountedPrice:v.effective.toString(),inStock:v.inStock}))}:{}),
       ...(Array.isArray(p.variants)?{variants:(p.variants as Row[]).map(price)}:{})};
   });
 }

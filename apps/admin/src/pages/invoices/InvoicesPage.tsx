@@ -1,4 +1,3 @@
-import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Typography,
@@ -37,7 +36,6 @@ export const InvoicesPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const advanced = useAdvancedSearch('invoices', () => { setPage(1); setSelectedInvoiceId(null); });
   const [statusFilter, setStatusFilter] = useState<DocumentStatus | undefined>(undefined);
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
 
@@ -45,7 +43,7 @@ export const InvoicesPage: React.FC = () => {
     queryKey: [
       "admin",
       "invoices",
-      advanced.applied, page,
+      page,
       limit,
       statusFilter,
       dateRange[0]?.toISOString(),
@@ -53,7 +51,6 @@ export const InvoicesPage: React.FC = () => {
     ],
     queryFn: () =>
       apiClient.invoices.listAdmin({
-        advancedFilter: advanced.applied,
         page,
         limit,
         status: statusFilter,
@@ -128,6 +125,9 @@ export const InvoicesPage: React.FC = () => {
             ]}
           />
           <RangePicker
+            placeholder={["Ngày tạo từ", "Ngày tạo đến"]}
+            aria-label="Khoảng ngày tạo hóa đơn"
+            format="DD/MM/YYYY"
             value={dateRange}
             onChange={(dates) => {
               setDateRange(dates ? [dates[0], dates[1]] : [null, null]);
@@ -141,7 +141,6 @@ export const InvoicesPage: React.FC = () => {
         </Space>
       </Card>
 
-      <AdvancedSearch filter={advanced} onResetAll={() => { setStatusFilter(undefined); setDateRange([null, null]); }} />
 
       <div className={`invoice-workspace${selectedInvoiceId ? " invoice-workspace-has-selection" : ""}`}>
         <section className="invoice-list-panel" aria-labelledby="invoice-list-title">

@@ -188,3 +188,7 @@ Component HomeBanners gọi CatalogRepository.banners → API client chung → G
 ## Projection cho tìm kiếm sản phẩm trong RAM
 
 GET `/products` và `/admin/products` giữ hợp đồng query cũ, bổ sung kiểu dòng danh sách chứa `searchSkus`; dòng quản trị thêm `variantSummary` cho tất cả SKU. CatalogService gộp theo `product_id` cho một trang trong một truy vấn, không tạo schema/migration mới. Client tải đủ trang và lọc tại bộ nhớ; Database.query vẫn thực thi SQL khi tải/làm mới. Xem [chi tiết](../handoff/product-memory-search.md).
+
+## Quyền riêng tài khoản — 05/11/2026
+
+AuthService dùng effectivePermissions cho mọi principal STAFF. ADMIN nhận toàn danh mục; nhân viên nhận hợp quyền vai trò cộng ALLOW trừ DENY, loại các quyền chỉ dành cho ADMIN. AccountAccess đọc snapshot và lưu cấu hình trong transaction, kiểm tra lại người thao tác sau khi chờ khóa ADMIN, bảo vệ version/ADMIN cuối và thu hồi phiên chỉ khi dữ liệu đổi. Hai endpoint gán vai trò cũ đi qua cùng luồng, giữ quyền riêng trừ khi cấp ADMIN. Quyền sở hữu và guard nghiệp vụ tiếp tục áp dụng. POST cấp tài khoản cho hồ sơ có sẵn dùng lại createAccount và chấp nhận roleIds ban đầu. Chi tiết: [account-access.md](../handoff/account-access.md).

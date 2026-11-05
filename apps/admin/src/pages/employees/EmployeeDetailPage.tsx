@@ -1,3 +1,5 @@
+import { useAuth } from "../../context/AuthContext";
+import { Alert } from "antd";
 import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
@@ -12,7 +14,6 @@ import {
   Select,
   Tag,
   message,
-  Checkbox,
   Divider,
 } from "antd";
 import {
@@ -37,11 +38,11 @@ export const EmployeeDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { principal, hasPermission } = useAuth();
+  const isAdmin = principal?.roles.includes("ADMIN") ?? false;
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [rolesModalOpen, setRolesModalOpen] = useState(false);
   const [accountForm] = Form.useForm();
-  const [rolesForm] = Form.useForm();
 
   // 1. Fetch Employee
   const {
@@ -57,19 +58,23 @@ export const EmployeeDetailPage: React.FC = () => {
   });
 
   // 2. Fetch all system roles
-  const { data: rolesList } = useQuery({
+  const rolesQuery = useQuery({
     queryKey: ["admin", "roles"],
     queryFn: () => apiClient.roles.listAdmin(),
+    enabled: hasPermission("roles.read"),
   });
+  const rolesList = rolesQuery.data;
 
   // Create User Account Mutation
   const createAccountMutation = useMutation({
     mutationFn: (values: EmployeeAccountInput) => apiClient.employees.createAccount(id!, values),
-    onSuccess: () => {
+    onSuccess: (account) => {
       message.success("Tạo tài khoản đăng nhập cho nhân viên thành công!");
       setAccountModalOpen(false);
       accountForm.resetFields();
-      queryClient.invalidateQueries({ queryKey: ["admin", "employees", id] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "employees"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "accounts"] });
+      navigate(`/roles?accountId=${account.id}`);
     },
     onError: (err: unknown) => {
       applyApiFieldErrors(err, accountForm);
@@ -81,53 +86,21 @@ export const EmployeeDetailPage: React.FC = () => {
     },
   });
 
-  // Assign Roles Mutation
-  const assignRolesMutation = useMutation({
-    mutationFn: (roleIds: string[]) =>
-      apiClient.employees.assignRoles(id!, {
-        roleIds,
-        version: employee!.version,
-      }),
-    onSuccess: () => {
-      message.success("Cập nhật vai trò nhân viên thành công!");
-      setRolesModalOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["admin", "employees", id] });
-    },
-    onError: (err: unknown) => {
-      if (err instanceof ApiClientError) {
-        if (err.code === "VERSION_CONFLICT") {
-          message.error("Dữ liệu nhân viên đã bị thay đổi bởi người khác. Vui lòng tải lại.");
-        } else {
-          message.error(err.message || `Lỗi: ${err.code}`);
-        }
-      } else {
-        message.error("Lỗi khi phân vai trò.");
-      }
-    },
-  });
-
   const openAccountModal = () => {
     if (!employee) return;
     accountForm.setFieldsValue({
+      roleIds: employee.roleIds,
       email: employee.email,
       username: employee.email.split("@")[0],
     });
     setAccountModalOpen(true);
   };
 
-  const openRolesModal = () => {
-    if (!employee) return;
-    rolesForm.setFieldsValue({
-      roleIds: employee.roleIds || [],
-    });
-    setRolesModalOpen(true);
-  };
-
   return (
     <div>
       <div style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/employees")}>
+          <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={() => navigate("/employees")}>
             Danh sách nhân viên
           </Button>
           <Title level={4} style={{ margin: 0 }}>
@@ -136,7 +109,7 @@ export const EmployeeDetailPage: React.FC = () => {
         </div>
 
         <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => refetch()}>
+          <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={() => refetch()}>
             Làm mới
           </Button>
 
@@ -144,7 +117,7 @@ export const EmployeeDetailPage: React.FC = () => {
             <PermissionGuard permission="employees.createAccount">
               <Button
                 type="primary"
-                icon={<UserAddOutlined />}
+                icon={<UserAddOutlined aria-hidden="true" />}
                 onClick={openAccountModal}
                 style={{ backgroundColor: "#c05c74", borderColor: "#c05c74" }}
               >
@@ -153,11 +126,7 @@ export const EmployeeDetailPage: React.FC = () => {
             </PermissionGuard>
           )}
 
-          <PermissionGuard permission="employees.assignRoles">
-            <Button icon={<SafetyCertificateOutlined />} onClick={openRolesModal}>
-              Phân vai trò
-            </Button>
-          </PermissionGuard>
+          {isAdmin && employee?.accountId && <Button icon={<SafetyCertificateOutlined aria-hidden="true" />} onClick={() => navigate(`/roles?accountId=${employee.accountId}`)}>Quản lý phân quyền</Button>}
         </Space>
       </div>
 
@@ -205,7 +174,7 @@ export const EmployeeDetailPage: React.FC = () => {
                     const r = rolesList?.find((role) => role.id === rid);
                     return (
                       <Tag color="magenta" key={rid} style={{ fontSize: 13, padding: "4px 10px" }}>
-                        {r ? `${r.name} (${r.code})` : rid}
+                        {r?.name ?? "Chưa tải được vai trò"}
                       </Tag>
                     );
                   })}
@@ -226,8 +195,8 @@ export const EmployeeDetailPage: React.FC = () => {
         onOk={() => accountForm.submit()}
         confirmLoading={createAccountMutation.isPending}
         okText="Tạo tài khoản"
+        okButtonProps={{ disabled: !rolesList || rolesQuery.isError }}
         cancelText="Hủy"
-        okButtonProps={{ style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
       >
         <Form form={accountForm} layout="vertical" onFinish={(vals) => createAccountMutation.mutate(vals)}>
           <Form.Item
@@ -259,36 +228,13 @@ export const EmployeeDetailPage: React.FC = () => {
           >
             <Input.Password placeholder="••••••••" />
           </Form.Item>
+          <Form.Item name="roleIds" label="Vai trò ban đầu" extra="Có thể để trống; quyền riêng được chỉnh sau khi cấp tài khoản.">
+            <Select mode="multiple" allowClear loading={rolesQuery.isFetching} disabled={!rolesList || rolesQuery.isError} options={rolesList?.filter(role => role.code !== 'CUSTOMER').map(role => ({ value:role.id,label:role.name }))} />
+          </Form.Item>
+          {rolesQuery.isError && <Alert type="error" message="Không tải được vai trò" action={<Button onClick={() => void rolesQuery.refetch()}>Thử lại</Button>} />}
         </Form>
       </Modal>
 
-      {/* Modal Assign Roles */}
-      <Modal
-        title="Phân vai trò nhân viên"
-        open={rolesModalOpen}
-        onCancel={() => setRolesModalOpen(false)}
-        onOk={() => rolesForm.submit()}
-        confirmLoading={assignRolesMutation.isPending}
-        okText="Lưu vai trò"
-        cancelText="Hủy"
-        okButtonProps={{ style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
-      >
-        <Form
-          form={rolesForm}
-          layout="vertical"
-          onFinish={(vals: { roleIds: string[] }) => assignRolesMutation.mutate(vals.roleIds)}
-        >
-          <Form.Item name="roleIds" label="Chọn vai trò">
-            <Checkbox.Group style={{ width: "100%", display: "flex", flexDirection: "column", gap: 10 }}>
-              {rolesList?.filter(r => r.code !== 'CUSTOMER').map((r) => (
-                <Checkbox key={r.id} value={r.id}>
-                  <Text strong>{r.name}</Text> (<code>{r.code}</code>) - {r.description}
-                </Checkbox>
-              ))}
-            </Checkbox.Group>
-          </Form.Item>
-        </Form>
-      </Modal>
     </div>
   );
 };

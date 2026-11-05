@@ -1,4 +1,3 @@
-import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import React, { useState } from "react";
 import {
   Typography,
@@ -39,7 +38,6 @@ export const CategoriesPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const advanced = useAdvancedSearch('categories', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
 
@@ -48,10 +46,9 @@ export const CategoriesPage: React.FC = () => {
   const [form] = Form.useForm();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "categories", advanced.applied, page, limit, search, statusFilter],
+    queryKey: ["admin", "categories", page, limit, search, statusFilter],
     queryFn: () =>
       apiClient.categories.listAdmin({
-        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -306,7 +303,6 @@ export const CategoriesPage: React.FC = () => {
         </Space>
       </Card>
 
-      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

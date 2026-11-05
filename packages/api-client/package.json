@@ -1,6 +1,7 @@
 {
   "name": "@halora/api-client",
-  "version": "1.0.2",
+  "version": "1.0.5",
+  "files": ["dist"],
   "type": "module",
   "description": "Shared API client and TypeScript definitions for Halora system",
   "main": "./dist/index.js",

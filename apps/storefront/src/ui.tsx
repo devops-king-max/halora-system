@@ -30,7 +30,7 @@ export function State({ loading, error, retry, empty, children }: { loading: boo
 export function Photo({ url, name }: { url: string | null; name: string }) {
   return url ? <img className="product-photo" src={url} alt={name} loading="lazy" /> : <div className="no-photo">Chưa có ảnh</div>;
 }
-export function ProductCard({ product }: { product: PublicProductSummary }) {
+export function ProductCard({ product, matchedPrice }: { product: PublicProductSummary; matchedPrice?: { min: string; max: string } }) {
   const hasDiscount = product.originalPriceFrom !== null && product.discountedPriceFrom !== null && BigInt(product.originalPriceFrom) > BigInt(product.discountedPriceFrom);
   return (
     <Link className="product-card" to={`/products/${product.id}`}>
@@ -62,6 +62,7 @@ export function ProductCard({ product }: { product: PublicProductSummary }) {
         {hasDiscount && (
           <p className="discount"><del>{money(product.originalPriceFrom!)}</del> · Giảm {product.discountPercent}%</p>
         )}
+        {matchedPrice && <p className="matched-variant-price">Biến thể phù hợp: {money(matchedPrice.min)}{matchedPrice.max !== matchedPrice.min ? ` – ${money(matchedPrice.max)}` : ''}</p>}
         <div className="product-card-footer">
           <strong>{productPrice(product)}</strong>
           <span className="product-buy-arrow">→</span>

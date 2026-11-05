@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Typography, Row, Col, Card, DatePicker, Table, Space, Button, Segmented } from "antd";
+import { Typography, Row, Col, Card, DatePicker, Table, Space, Button, Segmented, Alert } from "antd";
 import {
   ReloadOutlined,
   DollarOutlined,
@@ -34,13 +34,26 @@ const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
 
 export const DashboardPage: React.FC = () => {
   const [viewModes, setViewModes] = useState<Record<string, "bar" | "chart" | "table">>({});
-  const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([
-    dayjs().startOf("month"),
-    dayjs().endOf("month"),
+  // Mặc định 30 ngày gần nhất để không bỏ sót dữ liệu cuối tháng trước khi vừa sang tháng mới.
+  const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>([
+    dayjs().subtract(29, "day").startOf("day"),
+    dayjs().endOf("day"),
   ]);
 
-  const from = dateRange[0] ? dateRange[0].toISOString() : undefined;
-  const to = dateRange[1] ? dateRange[1].toISOString() : undefined;
+  // RangePicker trả về ngày kèm giờ hiện tại; chuẩn hóa về đầu/cuối ngày để không cắt mất dữ liệu.
+  const from = dateRange?.[0] ? dateRange[0].startOf("day").toISOString() : undefined;
+  const to = dateRange?.[1] ? dateRange[1].endOf("day").toISOString() : undefined;
+
+  const rangePresets: { label: string; value: [dayjs.Dayjs, dayjs.Dayjs] }[] = [
+    { label: "7 ngày gần nhất", value: [dayjs().subtract(6, "day").startOf("day"), dayjs().endOf("day")] },
+    { label: "30 ngày gần nhất", value: [dayjs().subtract(29, "day").startOf("day"), dayjs().endOf("day")] },
+    { label: "Tháng này", value: [dayjs().startOf("month"), dayjs().endOf("month")] },
+    {
+      label: "Tháng trước",
+      value: [dayjs().subtract(1, "month").startOf("month"), dayjs().subtract(1, "month").endOf("month")],
+    },
+    { label: "Năm nay", value: [dayjs().startOf("year"), dayjs().endOf("year")] },
+  ];
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<DashboardData>({
     queryKey: ["admin", "dashboard", from, to],
@@ -125,10 +138,13 @@ export const DashboardPage: React.FC = () => {
         <Space>
           <RangePicker
             value={dateRange}
+            presets={rangePresets}
+            format="DD/MM/YYYY"
+            allowClear
+            placeholder={["Từ ngày", "Đến ngày"]}
             onChange={(dates) => {
-              if (dates) {
-                setDateRange([dates[0], dates[1]]);
-              }
+              // Xóa khoảng ngày = xem toàn bộ thời gian.
+              setDateRange(dates ? [dates[0], dates[1]] : null);
             }}
           />
           <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()}>
@@ -147,6 +163,21 @@ export const DashboardPage: React.FC = () => {
       >
         {data && (
           <>
+            {statusMetrics.length === 0 && dateRange && (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 16, borderRadius: 10 }}
+                message="Không có đơn hàng nào trong khoảng thời gian đã chọn."
+                description="Chọn khoảng ngày khác hoặc xóa bộ lọc ngày để xem toàn bộ thời gian."
+                action={
+                  <Button size="small" onClick={() => setDateRange(null)}>
+                    Xem toàn bộ
+                  </Button>
+                }
+              />
+            )}
+
             {/* Primary Metrics KPI Cards */}
             {primaryMetrics.length > 0 && (
               <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
@@ -352,11 +383,8 @@ export const DashboardPage: React.FC = () => {
                       return String(val);
                     },
                   }))}
-                  pagination={{
-                    current: data.meta.page,
-                    pageSize: data.meta.limit,
-                    total: data.meta.total,
-                  }}
+                  // API tổng quan chỉ trả các đơn mới nhất (không nhận tham số trang); xem đầy đủ tại trang Đơn hàng.
+                  pagination={false}
                 />
               </Card>
             )}

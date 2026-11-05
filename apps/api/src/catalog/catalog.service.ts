@@ -5,6 +5,7 @@ import { Context, Routes } from '../core/registry';
 import { AppError, assert, fail, version } from '../core/errors';
 import { AuthService, hashPassword } from '../auth/auth.service';
 import { compileAdvancedFilter } from '../core/advanced-filter';
+import { AccountAccess } from './account-access';
 
 interface Resource {
   path: string; table: string; view?: string; fields: string[]; search: string[]; permission: string;
@@ -35,6 +36,7 @@ export class CatalogService {
     const param=(v:unknown)=>{args.push(v);return `$${args.length}`;};
     if(c.query.search && search.length){const p=param(`%${String(c.query.search).replace(/[\\%_]/g,'\\$&')}%`);where.push(`(${search.map(s=>`${ident(snake(s))}::text ILIKE ${p}`).join(' OR ')})`);}
     for(const f of filters) if(c.query[f]!==undefined) where.push(`${ident(snake(f))}=${param(c.query[f])}`);
+    if(view==='api_accounts'&&c.query.roleId)where.push(`${param(c.query.roleId)}::uuid=ANY(role_ids)`);
     const timeColumn=view==='api_balances'?'updated_at':'created_at';
     if(view==='api_promotions') {
       if(c.query.from&&c.query.to)assert(new Date(String(c.query.from))<=new Date(String(c.query.to)),'VALIDATION_ERROR','Thời gian bắt đầu không sau thời gian kết thúc.',400);
@@ -238,27 +240,6 @@ export class CatalogService {
     await this.db.audit(c.actor,create?'CREATE':'UPDATE',r.table,saved.id,c.req.get('x-request-id'));
     return this.read(r,{...c,params:{...c.params,id:String(saved.id)}});
   }
-  private async assignRoles(c:Context,byAccount:boolean):Promise<Row>{
-    await this.auth.guardAdministrator(c.actor);
-    await this.db.query("SELECT pg_advisory_xact_lock(hashtextextended('halora-administrators',0))");
-    const account=byAccount?await this.db.one('SELECT * FROM accounts WHERE id=$1 FOR UPDATE',[c.params.id]):null;
-    if(account){version(account,c.body.version);assert(account.realm==='STAFF','FORBIDDEN','Khách hàng có vai trò cố định; không gán vai trò nhân viên cho khách hàng.',403);}
-    const initial=await this.db.one(`SELECT id,account_id FROM employees WHERE ${byAccount?'account_id':'id'}=$1`,[c.params.id]);
-    if(!byAccount&&initial.accountId)await this.db.one('SELECT id FROM accounts WHERE id=$1 FOR UPDATE',[initial.accountId]);
-    const employee=await this.db.one('SELECT * FROM employees WHERE id=$1 FOR UPDATE',[initial.id]);
-    if(!byAccount)version(employee,c.body.version);
-    await this.db.query('DELETE FROM employee_roles WHERE employee_id=$1',[employee.id]);
-    for(const id of [...new Set(c.body.roleIds as string[])].sort()){
-      const role=await this.db.one('SELECT code FROM roles WHERE id=$1',[id]);
-      assert(role.code!=='CUSTOMER','VALIDATION_ERROR','Vai trò khách hàng không được gán cho nhân viên.',400);
-      await this.db.query('INSERT INTO employee_roles(employee_id,role_id) VALUES($1,$2)',[employee.id,id]);
-    }
-    await this.db.query('UPDATE employees SET full_name=full_name WHERE id=$1',[employee.id]);
-    if(employee.accountId)await this.auth.revoke(employee.accountId);
-    await this.auth.ensureActiveAdministrator();
-    await this.db.audit(c.actor,'ASSIGN_ROLES',byAccount?'account':'employee',byAccount?account!.id:employee.id);
-    return this.db.one(`SELECT * FROM ${byAccount?'api_accounts':'api_employees'} WHERE id=$1`,[byAccount?account!.id:employee.id]);
-  }
   private async createAccount(c:Context):Promise<Row>{
     const body=c.body,staff=body.realm==='STAFF';
     if(staff)await this.auth.guardAdministrator(c.actor);
@@ -356,16 +337,13 @@ export class CatalogService {
     });
     routes.add('GET','/admin/roles',{permission:'roles.read'},async()=>({data:await this.db.query('SELECT * FROM api_roles ORDER BY code')}));
     routes.add('GET','/admin/permissions',{permission:'permissions.read'},async()=>({data:await this.db.query('SELECT * FROM permissions ORDER BY code')}));
-    routes.add('PUT','/admin/accounts/{id}/roles',{permission:'employees.assignRoles'},c=>this.assignRoles(c,true));
-    routes.add('PUT','/admin/employees/{id}/roles',{permission:'employees.assignRoles'},c=>this.assignRoles(c,false));
+    const access = new AccountAccess(this.db,this.auth);
+    routes.add('GET','/admin/accounts/{id}/access',{permission:'accounts.read'},async c=>{await this.auth.guardAdministrator(c.actor);return access.read(c.params.id);});
+    routes.add('PUT','/admin/accounts/{id}/access',{permission:'employees.assignRoles'},c=>access.save(c));
+    routes.add('PUT','/admin/accounts/{id}/roles',{permission:'employees.assignRoles'},c=>access.save(c,true,true));
+    routes.add('PUT','/admin/employees/{id}/roles',{permission:'employees.assignRoles'},c=>access.save(c,false,true));
     routes.add('POST','/admin/employees/{id}/account',{permission:'employees.createAccount'},async c=>{
-      await this.auth.guardAdministrator(c.actor);
-      const e=await this.db.one('SELECT * FROM employees WHERE id=$1 FOR UPDATE',[c.params.id]);
-      assert(!e.accountId&&e.status==='ACTIVE','INVALID_STATE','Nhân viên đã có tài khoản hoặc không hoạt động.');
-      const account=await this.db.insert('accounts',{realm:'STAFF',username:String(c.body.username).trim(),email:String(c.body.email).trim().toLowerCase(),passwordHash:await hashPassword(c.body.password)});
-      await this.db.update('employees',e.id,{accountId:account.id});
-      await this.db.audit(c.actor,'CREATE_ACCOUNT','employee',e.id);
-      return this.db.one('SELECT * FROM api_accounts WHERE id=$1',[account.id]);
+      return this.createAccount({...c,body:{...c.body,realm:'STAFF',employeeId:c.params.id}});
     });
   }
 }

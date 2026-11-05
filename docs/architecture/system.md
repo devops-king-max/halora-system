@@ -59,7 +59,7 @@ Auth tự quản lý một số ranh giới transaction để việc thu hồi p
 
 ## Frontend và phiên đăng nhập
 
-Tìm kiếm nâng cao quản trị dùng component chọn điều kiện chung và cây AND/OR/NOT. API client chia sẻ kiểu, danh mục trường và validator với backend; bộ đánh giá RAM phục vụ sản phẩm, compiler SQL phía server phục vụ các danh sách khác và endpoint sản phẩm khi có request trực tiếp. GET danh sách nhận query advancedFilter JSON tùy chọn; count và dữ liệu dùng cùng điều kiện trước phân trang. Điều kiện quyền và bộ lọc cũ luôn ghép AND ngoài cây. Backend dùng biểu thức SQL cho phép sẵn và tham số hóa giá trị, không nhận tên cột/SQL tùy ý. Không đổi schema; Docker API build và deploy thêm workspace API client. Phạm vi, ngữ nghĩa, giới hạn và kiểm chứng tại [tìm kiếm nâng cao](../handoff/advanced-search.md).
+Tìm kiếm nâng cao dành cho danh sách sản phẩm web khách hàng và Home app Expo. API công khai thêm filterVariants chỉ chứa giá sau ưu đãi và cờ còn mua được của từng SKU ACTIVE, không đổi schema. Package API client 1.0.3 dùng chung CustomerProductFilters/validator/URL/chip và đánh giá trên snapshot trước phân trang: nhiều lựa chọn cùng trường chấp nhận một giá trị, các trường cùng bắt buộc, loại trừ thắng bao gồm. Khoảng giá và còn hàng kiểm tra trên cùng SKU; tiền dùng BigInt. Snapshot công khai thiếu metadata báo lỗi cập nhật máy chủ. Web dùng dialog/panel và URL; app dùng Modal và state Home, đi qua domain/data/presentation. Không lưu snapshot bền vững. Admin đã gỡ component/hook/query tìm kiếm nâng cao trên 15 danh sách; API advancedFilter cũ và bộ kiểm thử SQL/quyền vẫn giữ để tương thích. Chi tiết tại [tìm kiếm nâng cao](../handoff/advanced-search.md).
 
 Danh sách hóa đơn dùng main–sub form: CSS Grid chia danh sách bên trái và phiếu chi tiết bên phải, giữ ID đang chọn trong state và đánh dấu dòng khi bấm bất kỳ ô nào hoặc dùng Enter/Space. Bảng gom thông tin thành ba cột, tự xuống dòng thay cuộn ngang; khung chi tiết sticky và cuộn dọc riêng khi dài. Container query ở chiều rộng vùng nội dung tối đa 760px chuyển giữa danh sách và chi tiết cùng nút quay lại, giữ bộ lọc/phân trang khi quay lại; đổi bộ lọc/trang hoặc xóa nháp bỏ lựa chọn. `InvoiceDetailContent` dùng chung query API client và các mutation được phân quyền cho khung nhúng/trang trực tiếp; `InvoiceReceipt` chỉ trình bày snapshot dưới dạng phiếu bán hàng, không tự tính lại giá/tổng tiền. Không đổi API, schema hoặc quy trình lập/ghi nhận hóa đơn.
 
@@ -70,6 +70,12 @@ Danh sách sản phẩm quản trị bổ sung số lượng tồn thực tế v
 Access token ở bộ nhớ; refresh token trong cookie HttpOnly riêng STAFF/CUSTOMER. CUSTOMER web gửi sessionTransport COOKIE. Storefront dùng Web Locks điều phối refresh nhiều tab. Không lưu dữ liệu nghiệp vụ hoặc refresh token trong localStorage; marker lần đặt chưa rõ kết quả không chứa payload/token.
 
 Giá trên thẻ sản phẩm storefront dùng `discountedPriceFrom` và `discountedPriceTo` từ API catalog. Backend tính hai đầu khoảng giá theo một đơn vị của toàn bộ SKU ACTIVE sau khuyến mãi PRODUCT, kể cả SKU hết hàng; không tính ưu đãi theo đơn/voucher. Cùng giá hiển thị một mức, không có SKU ACTIVE hiển thị chưa có giá bán. Chi tiết chưa chọn SKU dùng cùng khoảng giá; khi chọn thì hiển thị giá/tổng dòng của SKU với số lượng hiện tại.
+
+## Phân quyền theo tài khoản
+
+`auth/access-policy.ts` tính quyền cho mọi principal STAFF: quyền các vai trò cộng ALLOW trừ DENY, ADMIN nhận toàn bộ danh mục quyền. Các quyền có guard ADMIN không được cấp riêng. `AccountAccess` dùng chung cho endpoint access và hai endpoint role cũ; khóa advisory ADMIN → tài khoản → nhân viên, kiểm tra lại phiên người thao tác sau khi chờ khóa, kiểm tra version, cập nhật và thu hồi phiên/ghi audit trong một transaction. Không đổi cấu hình thì không ghi hoặc thu hồi phiên. GET cấu hình dùng snapshot đọc nhất quán.
+
+`account_permission_overrides` gắn tài khoản/quyền, PK kép và FK kép tài khoản/STAFF ngăn quyền riêng CUSTOMER. Giữ employee_roles và role_permissions hiện có. `/roles` là màn chính ADMIN với danh sách/chi tiết responsive, chọn dòng tài khoản bằng mọi ô hoặc Enter/Space, bản soạn ba trạng thái, xem trước quyền, chặn rời màn hình, đối chiếu 409 và đăng nhập lại khi tự đổi quyền. Hồ sơ nhân viên và Tài khoản chỉ dẫn tới màn này. Chi tiết hợp đồng/chuyển đổi tại [phân quyền tài khoản](../handoff/account-access.md).
 
 ## Dữ liệu và tích hợp
 
@@ -89,6 +95,10 @@ Development có thể chạy trên host hoặc bằng Compose override. pnpm dev
 
 Đợt cập nhật tài liệu ngày 21/10/2026 chỉ đối chiếu nguồn tĩnh và kiểm tra tài liệu; không chạy build/test nghiệp vụ, khởi động Docker hoặc kiểm tra runtime. Kết quả kiểm chứng cụ thể và lịch sử môi trường tại [verification.md](../handoff/verification.md).
 
+## Icon điều hướng mobile
+
+Home và layout Tabs của Expo dùng component trình bày AppIcon với `react-native-svg` 15.16.0 tương thích SDK 58. Nút Tìm/giỏ hàng trên Home dùng icon; bốn tab xếp icon trên nhãn tiếng Việt, giữ badge API, trạng thái chọn và điều hướng. Chi tiết tại [kiến trúc mobile](../../halora-mobile/docs/architecture.md).
+
 ## Danh sách sản phẩm dùng lại trong RAM
 
 Admin, storefront và app dùng snapshot danh sách riêng trong TanStack Query, tải đủ các trang qua API client. Chỉ mục tìm kiếm và phép lọc/sắp xếp/phân trang dùng lại dữ liệu đã tải; từ khóa không nằm trong query key tải snapshot. SKU/tổng hợp biến thể được API trả theo trang, không truy vấn biến thể theo từng hàng quản trị. Chi tiết, vòng đời 5/30 phút, đồng bộ cache và giới hạn tại [tài liệu tìm kiếm sản phẩm](../handoff/product-memory-search.md).
@@ -96,3 +106,12 @@ Admin, storefront và app dùng snapshot danh sách riêng trong TanStack Query,
 ## Lệnh rebuild cố định trên Windows
 
 `pnpm docker:rebuild` là entrypoint cho toàn hệ thống, gọi wrapper Node `infra/scripts/rebuild-docker.mjs` rồi script PowerShell với `-Build`. Script tự chọn IPv4 Wi-Fi/Ethernet có gateway, kiểm tra Docker Linux/phiên Expo, cập nhật cấu hình cục bộ, dùng Compose gốc + overlay mobile và profile mobile để build/chạy API, admin, storefront, mobile; chờ healthcheck/readiness. Giữ named volume database/uploads và baseline an toàn; không bootstrap quản trị. Không phải chỉnh IP hoặc đổi lệnh khi chuyển mạng. Lệnh yêu cầu Docker Desktop và phiên Expo CLI đã được chuẩn bị.
+
+## Toán tử giá công khai — 05/11/2026
+
+API client 1.0.4 bổ sung priceOperator/priceValue cho state/URL khách hàng, validator và BigInt evaluator sáu phép gt/lt/gte/lte/eq/ne. LocalProductQuery nhận cùng kiểu; bộ chọn và gợi ý giá dùng matchingPublicFilterVariants trên cùng SKU với cờ còn mua được trước phân trang. Range minPrice/maxPrice cũ vẫn hoạt động; không trộn hai dạng điều kiện. Web select và app radio dùng customerPriceOptions/withCustomerPriceMode chung; chip xóa cả cặp điều kiện. Không chuyển các trường UI này sang query API hay thay dữ liệu/SQL. Mobile cập nhật vendor/lockfile trong repository riêng.
+
+## Đồng bộ thanh trượt giá — 05/11/2026
+
+API client 1.0.5 có catalogPriceCeiling/priceSliderState/priceAtSliderPosition dùng chung web/app. Parent memo hóa max từ snapshot đầy đủ; component slider nhận giá bản soạn và trả Money string. Giới hạn mở rộng được giữ bằng state UI trong sự kiện kéo, không dùng effect ghi state và không ghi DB/storage. Mốc kéo <=1000 chuyển qua BigInt, không đổi số tiền lớn sang Number; ô nhập giữ nguyên độ chính xác. Web range và native community slider cập nhật priceValue liên tục và khi kết thúc thao tác, kể cả chọn lại 0. Giao diện khoảng hai đầu và hợp đồng HTTP giữ nguyên.
+Thanh trượt giá được hiển thị cho cả phép so sánh đơn và hai đầu khoảng giá mặc định; từng thanh chỉ cập nhật trường draft tương ứng, dùng chung bộ ánh xạ BigInt và không gọi HTTP khi kéo.

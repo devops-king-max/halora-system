@@ -24,7 +24,8 @@
     "db:restore-check:docker": "pnpm --filter @halora/api db:restore-check:docker",
     "test": "pnpm --filter @halora/api-client run test && pnpm --filter @halora/api run test",
     "dev:storefront": "pnpm --filter @halora/storefront dev",
-    "db:init": "pnpm --filter @halora/api db:init"
+    "db:init": "pnpm --filter @halora/api db:init",
+    "db:upgrade-account-access": "pnpm --filter @halora/api db:upgrade-account-access"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

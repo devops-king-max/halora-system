@@ -20,11 +20,13 @@
     "db:upgrade-voucher-codes": "tsx scripts/upgrade-voucher-codes.ts",
     "db:backup:docker": "tsx scripts/backup-docker.ts",
     "db:restore-check:docker": "tsx scripts/restore-check-docker.ts",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand && pnpm run test:reports",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand && pnpm run test:reports && pnpm run test:access",
     "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPattern=integration",
     "db:init": "tsx scripts/migrate.ts",
-    "test:advanced-filter": "tsx --test test/advanced-filter.integration.mts",
-    "test:reports": "tsx --test test/reports.integration.mts"
+    "test:advanced-filter": "tsx --test test/advanced-filter.integration.mts test/customer-product-search.integration.mts",
+    "test:reports": "tsx --test test/reports.integration.mts",
+    "db:upgrade-account-access": "tsx scripts/upgrade-account-access.ts",
+    "test:access": "tsx --test test/account-access.integration.mts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

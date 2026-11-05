@@ -72,7 +72,7 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 - Lưu snapshot tên hàng, biến thể, giá, ưu đãi và địa chỉ trên giao dịch; sửa hồ sơ hay sản phẩm không được làm đổi lịch sử.
 - Không sửa/xóa trực tiếp chứng từ đã ghi nhận. Dữ liệu đã được tham chiếu cần ngừng hoạt động, hủy hoặc điều chỉnh theo quy trình.
 - Vai trò mặc định: quản trị viên, bán hàng, kho, kế toán và khách hàng. Backend kiểm tra cả quyền thao tác và quyền sở hữu.
-- Mỗi vai trò có bộ quyền cố định trong schema.sql. Phân quyền là gán vai trò cho tài khoản; dùng `PUT /admin/accounts/{id}/roles` với version tài khoản. Không có API/giao diện sửa quyền vai trò. CUSTOMER luôn là khách hàng, không chuyển sang vai trò nhân viên. Chỉ ADMIN gán vai trò, thu hồi phiên tài khoản được đổi và giữ ít nhất một ADMIN hoạt động.
+- Theo yêu cầu ngày 05/11/2026, phân quyền tập trung tại `/roles`: tài khoản STAFF nhận nhiều vai trò cố định cùng quyền riêng Kế thừa/Cho phép/Chặn. Quyền hiệu lực là hợp quyền vai trò và ALLOW, trừ DENY; ADMIN luôn toàn quyền và không lưu quyền riêng. Chỉ ADMIN chỉnh phân quyền bằng `PUT /admin/accounts/{id}/access` với version tài khoản. Hai endpoint gán vai trò cũ giữ tương thích, không xóa quyền riêng trừ khi cấp ADMIN. Không có API/giao diện sửa bộ quyền vai trò. CUSTOMER luôn là khách hàng. Đổi cấu hình thực sự phải thu hồi phiên, ghi audit và giữ ít nhất một ADMIN hoạt động; lưu không đổi không tăng version hay thu hồi phiên. Thêm bảng account_permission_overrides trong schema.sql; chuyển đổi database hiện hữu bằng lệnh riêng db:upgrade-account-access, không chạy khi khởi động.
 
 ## Database và bảo mật
 

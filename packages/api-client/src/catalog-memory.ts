@@ -1,4 +1,5 @@
-import type { Brand, Category, ListQuery, PaginatedResponse } from './types.js';
+import type { Brand, Category, ListQuery, PaginatedResponse, PublicProductFilterVariant } from './types.js';
+import { assertPublicFilterVariants, hasCustomerPriceFilter, matchingPublicFilterVariants, validateCustomerProductFilters, type CustomerProductFilters } from './customer-product-search.js';
 
 // These options are scoped to catalog snapshots, never to transactions/auth queries.
 export const catalogMemoryOptions = {
@@ -46,6 +47,7 @@ export interface SearchableProduct {
   id: string; code: string; name: string; categoryId: string; brandId: string;
   searchSkus: string[]; brandName?: string; status?: string; isFeatured: boolean;
   priceFrom?: string | null;
+  filterVariants?: PublicProductFilterVariant[];
 }
 export interface CatalogSnapshot<P extends SearchableProduct> {
   products: P[]; categories: Category[]; brands: Brand[];
@@ -54,13 +56,14 @@ export interface CatalogSnapshot<P extends SearchableProduct> {
 
 export async function loadCatalogSnapshot<P extends SearchableProduct>(readers: {
   products: ReadPage<P>; categories: ReadPage<Category>; brands: ReadPage<Brand>;
-}): Promise<CatalogSnapshot<P>> {
+}, options: { requirePublicFilters?: boolean } = {}): Promise<CatalogSnapshot<P>> {
   const [products, categories, brands] = await Promise.all([
     loadAllPages(readers.products), loadAllPages(readers.categories), loadAllPages(readers.brands),
   ]);
   const brandNames = new Map(brands.map(b => [b.id, b.name]));
   const index = new Map<string, string[]>();
   for (const product of products) {
+    if (options.requirePublicFilters) assertPublicFilterVariants(product.filterVariants);
     if (!Array.isArray(product.searchSkus) || !product.searchSkus.every(sku => typeof sku === 'string')) {
       throw new Error('Dữ liệu tìm kiếm SKU chưa đầy đủ. Vui lòng cập nhật máy chủ và thử lại.');
     }
@@ -70,7 +73,7 @@ export async function loadCatalogSnapshot<P extends SearchableProduct>(readers: 
   return { products, categories, brands, index };
 }
 
-export interface LocalProductQuery {
+export interface LocalProductQuery extends Partial<CustomerProductFilters> {
   search?: string; categoryId?: string; brandId?: string; status?: string; isFeatured?: boolean;
   sortBy?: string; sortOrder?: 'asc' | 'desc';
 }
@@ -80,10 +83,16 @@ const codes = new Intl.Collator('en', { numeric: true });
 /** Filtering/sorting only allocates arrays of references, leaving the snapshot untouched. */
 export function selectCatalogProducts<P extends SearchableProduct>(catalog: CatalogSnapshot<P>, query: LocalProductQuery): P[] {
   const term = normalizeProductSearch(query.search ?? '');
+  const filters = validateCustomerProductFilters(query);
   const rows = catalog.products.filter(p =>
     (!term || catalog.index.get(p.id)!.some(value => value.includes(term))) &&
     (!query.categoryId || p.categoryId === query.categoryId) &&
     (!query.brandId || p.brandId === query.brandId) &&
+    (!filters.categoryIds.length || filters.categoryIds.includes(p.categoryId)) &&
+    (!filters.brandIds.length || filters.brandIds.includes(p.brandId)) &&
+    !filters.excludedCategoryIds.includes(p.categoryId) && !filters.excludedBrandIds.includes(p.brandId) &&
+    (!(filters.inStock || hasCustomerPriceFilter(filters))
+      || matchingPublicFilterVariants(p.filterVariants, filters).length > 0) &&
     (!query.status || p.status === query.status) &&
     (query.isFeatured === undefined || p.isFeatured === query.isFeatured));
   const direction = query.sortOrder === 'desc' ? -1 : 1;

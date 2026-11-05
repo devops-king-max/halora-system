@@ -279,3 +279,7 @@ pnpm db:verify-schema
 ```
 
 Chrome cần cài trên máy; Linux CI dùng Playwright Chromium. Kiểm thử bao gồm bootstrap, cookie refresh/replay, quyền và sở hữu, SMTP reset một lần, tính tiền, voucher/SKU cuối đồng thời, snapshot lịch sử, nhập/xuất/hủy lặp, thanh toán/hoàn tiền, hóa đơn, báo cáo, PDF/XLSX, upload và web gọi API thật. Kết quả thực tế ghi tại [verification.md](../../docs/handoff/verification.md).
+
+## Phân quyền tài khoản — chuyển đổi riêng
+
+Bản ngày 05/11/2026 thêm account_permission_overrides. Trước khi chạy API mới trên database hiện hữu, sao lưu và chạy `pnpm db:upgrade-account-access` trên kết nối đã kiểm tra; không dùng db:init để áp lại schema. Quy trình Compose, kiểm tra baseline và giới hạn rollback tại [account-access.md](account-access.md#chuyển-đổi-database-hiện-hữu). Vai trò/quyền đã gán và mọi dữ liệu hiện hữu được giữ; bảng mới ban đầu rỗng.

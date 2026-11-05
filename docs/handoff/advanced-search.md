@@ -1,64 +1,56 @@
-# Tìm kiếm nâng cao quản trị
+# Tìm kiếm nâng cao sản phẩm cho khách hàng
 
-## Phạm vi và thao tác
+## Phạm vi
 
-Áp dụng trên 15 danh sách: tài khoản (dùng lại trong phân quyền), khách hàng, nhân viên, loại sản phẩm, thương hiệu, sản phẩm, nhà cung cấp, đơn hàng, hóa đơn, phiếu nhập, phiếu điều chỉnh, khuyến mãi/voucher, banner, tồn kho và lịch sử kho. Không thêm vào bảng con, bảng vai trò cố định, dashboard, báo cáo, storefront hoặc mobile.
+Có tại `/products` trên web khách hàng và Home của app Expo trong repository riêng `halora-mobile`. Khách vãng lai và khách đăng nhập dùng cùng dữ liệu công khai. Không thêm vào lịch sử đơn, giỏ hàng hoặc hóa đơn. Đã gỡ giao diện/hook/query tìm kiếm nâng cao trên toàn bộ 15 danh sách admin; tìm nhanh, lọc thường, sắp xếp và phân trang quản trị tiếp tục hoạt động.
 
-Chọn **Tìm kiếm nâng cao**, thêm điều kiện/nhóm, chọn trường–toán tử–giá trị rồi **Áp dụng**. Nhóm dùng AND/OR; NOT phủ định một điều kiện hoặc cả nhóm. Nhóm lồng thể hiện bằng khung và thụt lề. Khung có thể thu gọn; sửa bản đang soạn không tự đổi kết quả và có nhãn chưa áp dụng. Dòng diễn giải cùng số điều kiện phản ánh bộ lọc đã áp dụng.
+## Cách dùng và ý nghĩa
 
-Kết quả = tìm nhanh AND bộ lọc hiện tại AND nhóm nâng cao. Áp dụng/xóa lọc về trang đầu; hóa đơn bỏ lựa chọn để không giữ chi tiết ngoài kết quả. Xóa điều kiện nâng cao giữ lọc cũ; Xóa toàn bộ bộ lọc xóa cả tìm nhanh/lọc cũ. State chỉ trong RAM của trang, không lưu localStorage hoặc thành bộ lọc cá nhân. Mỗi tab kho có state độc lập.
+- Bấm **Tìm kiếm nâng cao**. Web mở panel bên phải, dưới 768px toàn màn hình; app mở biểu mẫu toàn màn hình, có vùng an toàn và hỗ trợ bàn phím.
+- Chọn nhiều loại sản phẩm/thương hiệu từ danh sách API. Một sản phẩm phải thuộc một trong các loại đã chọn và một trong các thương hiệu đã chọn; bỏ trống một mục nghĩa là không giới hạn mục đó.
+- Điều kiện giá gồm >, <, >=, <=, =, ≠ và Trong khoảng, dùng giá một đơn vị sau khuyến mãi sản phẩm. Phép so sánh có một ô giá bắt buộc; khoảng có hai đầu bao gồm và hỗ trợ chỉ nhập một đầu. Không áp ưu đãi đơn hàng/voucher vào giá lọc.
+- Phải có ít nhất một biến thể đang bán có giá thực sự thỏa điều kiện. Với ≠, sản phẩm vẫn được hiển thị nếu có một SKU khác mức giá, kể cả khi SKU còn lại bằng mức giá đó. Hai biến thể 100.000 và 900.000 đồng không khớp khoảng 400.000–600.000 đồng.
+- Bật **Chỉ sản phẩm còn hàng** yêu cầu chính biến thể khớp giá còn mua được: tồn lớn hơn ngưỡng giữ lại của SKU. Không ghép giá của biến thể này với tồn của biến thể khác. Không có biến thể đang bán thì không khớp lọc giá/còn hàng.
+- **Loại trừ** thu gọn, cho bỏ loại sản phẩm và thương hiệu. Loại trừ thắng lựa chọn bao gồm; bộ lọc mâu thuẫn trả kết quả rỗng, không tự nới điều kiện.
+- Giữ chọn sản phẩm nổi bật; kết hợp với từ khóa tìm tên/mã/SKU/thương hiệu hiện có. Các thẻ tiêu chí thể hiện bản đã áp dụng, bỏ từng thẻ chỉ xóa tiêu chí tương ứng. UUID không hiển thị cho người dùng.
+- Khi lọc giá, thẻ sản phẩm có thêm **Biến thể phù hợp** với khoảng giá của những biến thể khớp. Khoảng giá chung trên sản phẩm và giá giao dịch vẫn do backend quyết định.
+- Không hiện thuật ngữ logic kỹ thuật, biểu thức hoặc chức năng tự tạo nhóm.
 
-## Trường và ngữ nghĩa
+## Bản soạn và lưu trạng thái
 
-Danh mục trường/nhãn/kiểu/toán tử cho mỗi tài nguyên nằm tại `packages/api-client/src/advanced-filter.ts` (`advancedFilterFields`). Đây là cấu hình tĩnh; không chứa dữ liệu nghiệp vụ. Trường tương ứng các giá trị hiển thị; không tìm theo UUID, mật khẩu, token, ảnh hoặc nút thao tác.
+Đóng biểu mẫu giữ bản soạn. Áp dụng kiểm tra số tiền nguyên không âm tối đa 18 chữ số và khoảng đúng thứ tự, rồi đưa về trang đầu. Lỗi ở trường giá được focus để sửa, không thay kết quả hiện tại. Khôi phục bản đang áp dụng chỉ khôi phục biểu mẫu. Xóa lọc nâng cao giữ từ khóa/sắp xếp; Xóa tất cả xóa thêm từ khóa, về trang đầu và giữ sắp xếp.
 
-- Số, tiền, ngày và mã nghiệp vụ: `>`, `<`, `>=`, `<=`, `=`, `≠`. Cách viết `=<` của yêu cầu được thể hiện là `<=`; wire dùng `lte`. Tiền/số nguyên đi dưới dạng chuỗi, tối đa 18 chữ số; tiền không âm, số lượng biến động được âm. RAM dùng BigInt, SQL dùng numeric.
-- Văn bản: bằng/khác/chứa/không chứa, Unicode NFC, không phân biệt hoa/thường và vẫn phân biệt dấu. `%`, `_`, dấu gạch chéo ngược là ký tự thường khi tìm chứa. Bộ lọc nhanh sản phẩm giữ cơ chế bỏ dấu hiện có; phép so sánh nâng cao phân biệt dấu.
-- Mã/SKU chuẩn so sánh tiền tố, phần số cuối và toàn mã làm khóa phụ; HD99 trước HD100. Mã voucher tự đặt là văn bản; bảng voucher con nằm ngoài phạm vi. Trường SKU sản phẩm là tập SKU: bằng/chứa nghĩa là có ít nhất một SKU khớp; khác/không chứa nghĩa là không SKU nào khớp.
-- Trạng thái/loại dùng enum nhưng nhãn trên giao diện bằng tiếng Việt. Vai trò bằng nghĩa là tài khoản có vai trò đó; khác nghĩa là không có, kể cả chưa gán vai trò. Backend xác định từ vai trò thực tế của tài khoản.
-- Ngày là ngày lịch tại Asia/Ho_Chi_Minh, wire `YYYY-MM-DD`. Bằng nghĩa là trọn ngày; lớn hơn nghĩa là từ ngày kế tiếp. SQL chuyển timestamptz sang ngày Việt Nam; không đổi nghĩa bộ lọc from/to cũ.
-- Trường nullable có Có giá trị/Chưa có giá trị; null khác chuỗi rỗng. Các phép so sánh thông thường với null là false trước khi áp dụng NOT. Tập rỗng khớp Chưa có giá trị; phép khác của tập vẫn có nghĩa là không chứa thành viên được chọn.
-- Sản phẩm tách Giá thấp nhất/Giá cao nhất và Tổng tồn; dùng cùng tổng hợp tất cả SKU như bảng đang hiển thị. Loại sản phẩm/thương hiệu lọc theo tên từ snapshot đầy đủ. Nhân viên dùng Đã có tài khoản thay UUID. Hiệu lực khuyến mãi dùng trạng thái/thời gian với một mốc hiện tại chung cho truy vấn đếm và lấy trang.
+Web lưu tiêu chí đã áp dụng trong URL: categoryId/brandId có thể lặp, excludeCategoryId/excludeBrandId là phần loại trừ, minPrice/maxPrice/inStock/isFeatured là lựa chọn khác. Sáu phép so sánh dùng priceOperator (gt/lt/gte/lte/eq/ne) và priceValue; hai trường phải đi cùng nhau và không trộn với minPrice/maxPrice. URL sai/lặp toán tử hoặc thiếu giá báo lỗi, không bỏ qua để trả danh sách rộng hơn. Bỏ chip giá so sánh xóa cả toán tử lẫn giá. Đổi về Trong khoảng gỡ điều kiện đơn; chuyển sang phép so sánh gỡ hai đầu khoảng khỏi bản soạn. Các link một categoryId/brandId cũ vẫn hoạt động. Tải lại, Back/Forward khôi phục từ URL; URL sai hiển thị lỗi và cho sửa/xóa, không hiển thị kết quả rộng hơn. App giữ state trong phiên Home khi mở sản phẩm rồi quay lại; các chip loại sản phẩm và biểu mẫu dùng cùng state.
 
-Giới hạn 20 điều kiện, 3 tầng nhóm (tính cả nhóm gốc), 4 KiB giá trị JSON sau percent-encoding. Nhóm rỗng, trường/toán tử sai kiểu hoặc giá trị thiếu bị báo tại điều kiện; bộ lọc cũ vẫn giữ đến khi áp dụng hợp lệ. Request không hợp lệ trả 400 VALIDATION_ERROR với fieldErrors; không tự bỏ điều kiện.
+Không ghi snapshot vào localStorage/AsyncStorage hoặc file JSON. Không có kết quả chỉ sau tải thành công; lỗi tải có thông báo/thử lại. Làm mới thất bại giữ snapshot hoàn chỉnh cũ kèm thông báo chưa cập nhật.
 
-## API và luồng dữ liệu
+## API, package và triển khai
 
-Các GET `/api/v1/admin/` sau nhận query `advancedFilter` tùy chọn: `accounts`, `customers`, `employees`, `categories`, `brands`, `products`, `suppliers`, `orders`, `invoices`, `goods-receipts`, `inventory-adjustments`, `promotions`, `banners`, `inventory/balances`, `inventory/movements`. Public, `/me`, bảng con và API báo cáo không nhận tham số này.
+GET `/api/v1/products` giữ endpoint/query cũ; không nhận `advancedFilter` quản trị. PublicProductListItem thêm `filterVariants: { discountedPrice: Money; inStock: boolean }[]` bắt buộc, chỉ chứa biến thể ACTIVE. Backend tính giá bằng cùng quy tắc giá ưu đãi hiện có; inStock dùng stock_quantity > low_stock_threshold. Không trả giá vốn, nhà cung cấp hoặc số lượng kho trong trường mới; không thay schema.sql. PublicProductSummary/chi tiết không bắt buộc thêm trường này.
 
-Wire là chuỗi JSON; API client nhận `AdminAdvancedQuery.advancedFilter` kiểu `AdvancedFilter` và tự JSON.stringify trước khi URLSearchParams mã hóa. Không đổi response hoặc các tham số cũ.
+Package API client 1.0.5 chứa CustomerProductFilters, validator, chuyển đổi URL, thẻ tiêu chí và bộ đánh giá chung. LocalProductQuery hỗ trợ categoryIds/brandIds/excludedCategoryIds/excludedBrandIds/minPrice/maxPrice/priceOperator/priceValue/inStock; lựa chọn mới áp dụng trên snapshot trước sắp xếp/phân trang, không truyền lọc UI vào request tải snapshot. Bộ nạp công khai bật requirePublicFilters; thiếu/sai metadata phải báo cập nhật máy chủ. Quản trị giữ bộ nạp cũ và không yêu cầu metadata công khai.
 
-```json
-{
-  "kind": "group",
-  "logic": "AND",
-  "children": [
-    { "kind": "condition", "field": "totalAmount", "operator": "gte", "value": "500000" },
-    {
-      "kind": "group", "logic": "OR",
-      "children": [
-        { "kind": "condition", "field": "status", "operator": "eq", "value": "POSTED" },
-        { "kind": "condition", "field": "issuedAt", "operator": "isNull", "not": true }
-      ]
-    }
-  ]
-}
-```
+Mobile dùng vendor/halora-api-client-1.0.5.tgz cùng package-lock.json. Domain re-export quy tắc/type, data gọi API client, presentation dùng domain; không gọi HTTP từ component. Cập nhật API trước hai client mới. Mobile là repository riêng bị Git repo hệ thống bỏ qua, phải bàn giao thay đổi ở cả hai repository.
 
-Node nhóm: kind, logic, children, not tùy chọn. Node điều kiện: kind, field, operator, value tùy chọn, not tùy chọn. Operator wire: eq/ne/gt/gte/lt/lte/contains/notContains/isNull/notNull. isNull/notNull không nhận value; boolean nhận boolean, các giá trị khác nhận string. Không nhận thuộc tính lạ.
-
-`CatalogService.list` ghép bộ lọc sau điều kiện hiện hữu rồi dùng chung WHERE cho count và lấy trang. `core/advanced-filter.ts` chỉ dùng danh sách trường đã xác thực và biểu thức do server định nghĩa; mọi giá trị dùng tham số SQL. Quyền truy cập không nằm trong nhóm người dùng. Cột chỉ có ở kết quả trình bày (vai trò, tổng hợp sản phẩm, hiệu lực) có biểu thức SQL riêng. PostgreSQL 18 dùng collation builtin pg_unicode_fast cho lowercase Unicode và C cho thứ tự so sánh, không phụ thuộc locale database, không cần extension/migration.
-
-Sản phẩm quản trị vẫn tải snapshot qua API client như trước, đánh giá cây trên toàn snapshot trong RAM trước phân trang. Thêm/sửa/áp dụng điều kiện không tải lại danh sách. Lỗi tải snapshot giữ quy trình lỗi/thử lại hiện có. Không có dữ liệu giả hoặc fallback thành công.
-
-API nay phụ thuộc workspace API client để dùng cùng validator/vocabulary; build API client trước khi chạy API độc lập. `pnpm build` theo dependency và Dockerfile API đã thực hiện bước này. Docker build triển khai cả package phụ thuộc; không thay database.
+API advancedFilter của 15 danh sách quản trị cùng types/validator/compiler SQL vẫn giữ để tương thích máy khách cũ, không còn giao diện sử dụng. Các kiểm thử SQL/quyền/giới hạn cho API cũ được giữ.
 
 ## Kiểm chứng
 
-- `pnpm --filter @halora/api-client test`: kiểm tra so sánh chính xác, nhóm/NOT, null, Unicode, ngày Việt Nam, giới hạn và tuần tự hóa.
-- `pnpm --filter @halora/api run test:advanced-filter`: Node test/tsx, cần TEST_DATABASE_URL trên PostgreSQL 18 có quyền tạo database. Không cấu hình thì bỏ qua; không kết nối database ứng dụng để ghi dữ liệu thử.
-- Suite tạo database `halora_test_<UUID>` ngẫu nhiên, cài schema snapshot hiện có vào database trống, bootstrap tài khoản ngẫu nhiên chỉ trong database thử, thêm bản ghi kiểm thử và xóa cả database trong finally. Không đổi schema.sql hoặc database nguồn.
-- Đối chiếu từng trường/toán tử giữa SQL và RAM, tổng/phân trang, AND/OR/NOT, ký tự literal, quyền, request sai, API client thật và biên số/ngày/mã.
-- Bật HALORA_BROWSER_TEST=true để kiểm tra Chrome thật: các danh sách, validation, áp dụng/xóa, nhóm OR/NOT, hai tab kho, sản phẩm không tăng request và hóa đơn main–sub. Ảnh QA trong `.local/advanced-search-*.png` được Git bỏ qua.
+- pnpm --filter @halora/api-client test: so sánh giá/còn hàng trên cùng biến thể, giá lớn, khoảng một/hai đầu, chọn nhiều/loại trừ, URL, chip, metadata thiếu và cache.
+- pnpm --filter @halora/api run test:advanced-filter: API cũ tương thích và suite customer-product-search.integration.mts. TEST_DATABASE_URL phải trỏ PostgreSQL 18 cho phép tạo database riêng ngẫu nhiên; suite xóa database trong finally.
+- HALORA_BROWSER_TEST=true kiểm tra web khách hàng và admin; HALORA_MOBILE_BROWSER_TEST=true kiểm tra app thực qua Expo Web/Metro. Không coi kiểm tra Expo Web là nghiệm thu Android/iPhone.
+- Mobile chạy typecheck, lint, check:layers và test thuần; bundle Android/iOS để kiểm tra tương thích đóng gói. Ảnh QA thuộc .local/customer-search-* được Git bỏ qua.
 
-Kết quả thực tế và giới hạn môi trường ghi tại [verification.md](verification.md). Build không xác nhận Docker hoặc nghiệm thu trình duyệt.
+Kết quả thực tế, Docker và giới hạn thiết bị ghi tại verification.md và tài liệu kiểm chứng của mobile.
+
+## Bổ sung toán tử giá — 05/11/2026
+
+Web chọn phép so sánh bằng select; app dùng nhóm radio bảy lựa chọn, không thêm native dependency. Nhãn tiếng Việt và chip có ký hiệu so sánh. Validator/evaluator/helper đổi chế độ dùng chung; tiền so sánh BigInt, không đổi > thành >= bằng cộng 1. Giá và còn hàng luôn kiểm tra trên cùng SKU ACTIVE trước phân trang. Chỉ đổi client và biểu mẫu; không thêm trường kho hay giá vốn công khai, không đổi schema hoặc payload API. Các tham số priceOperator/priceValue thuộc URL web/state app, không gửi vào GET /products. Khi triển khai build lại storefront/mobile để nhận client vendor 1.0.4.
+
+## Thanh trượt Giá cần so sánh — 05/11/2026
+
+Các phép đơn có thanh trượt và ô nhập cùng dùng draft.priceValue. Chế độ mặc định Trong khoảng có hai thanh trượt ngay dưới Giá thấp nhất và Giá cao nhất, mỗi thanh đồng bộ với ô nhập tương ứng. Kéo cập nhật ô nhập ngay trong khi kéo; nhập tay di chuyển núm tương ứng. Chọn 0, kể cả khi ô đang trống, ghi đúng 0; xóa ô không tự thay bằng 0.
+
+Giới hạn ban đầu từ 0 đến giá sau ưu đãi lớn nhất trong toàn bộ SKU ACTIVE của snapshot, gồm SKU hết hàng. Không lấy max từ trang kết quả đang lọc. Nhập giá lớn hơn làm mở rộng giới hạn; khoảng được giữ trong lúc kéo để núm không nhảy ngược. Bản ghi nhớ chỉ là state UI và được đặt lại khi áp dụng bộ lọc, không lưu lâu dài. Khi chưa có snapshot thanh trượt bị khóa, không giả lập khoảng giá; snapshot rỗng/toàn giá 0 khóa thanh trượt cho tới khi nhập một mức dương. Ô nhập vẫn giữ đầy đủ 18 chữ số, không ép về bước kéo.
+
+Client 1.0.5 ánh xạ vị trí nguyên tối đa 1000 mốc sang giá nguyên VND bằng BigInt, làm tròn tới đồng gần nhất. Chỉ vị trí núm dùng Number; tiền không đi qua Number. Web dùng input range có bàn phím; mobile dùng @react-native-community/slider 5.2.1 cài bằng Expo install cho SDK 58, có trong Expo Go. Kéo/nhập không gọi API, không đổi kết quả trước khi Áp dụng. Giữ nguyên sáu toán tử, URL và quy tắc cùng SKU còn hàng.

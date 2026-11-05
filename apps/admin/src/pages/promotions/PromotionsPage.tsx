@@ -1,4 +1,3 @@
-import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import './PromotionEditor.css';
 import { VoucherProgramFields, emptyVoucherFields, voucherFormFields, voucherPayload } from './VoucherProgramFields';
 import { PromotionConditionFields, loadPromotionConditions, savePromotionCondition, unchangedCondition, emptyCondition, type Values } from './PromotionConditions';
@@ -56,7 +55,6 @@ export const PromotionsPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const advanced = useAdvancedSearch('promotions', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<PromotionStatus | undefined>(undefined);
   const [typeFilter, setTypeFilter] = useState<PromotionType | undefined>();
@@ -81,10 +79,9 @@ export const PromotionsPage: React.FC = () => {
 
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "promotions", advanced.applied, page, limit, search, statusFilter, typeFilter, dateFilter, productFilter],
+    queryKey: ["admin", "promotions", page, limit, search, statusFilter, typeFilter, dateFilter, productFilter],
     queryFn: () =>
       apiClient.promotions.listAdmin({
-        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -403,7 +400,6 @@ export const PromotionsPage: React.FC = () => {
         </Space>
       </Card>
 
-      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); setTypeFilter(undefined); setDateFilter(undefined); setProductFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

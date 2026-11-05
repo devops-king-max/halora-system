@@ -464,6 +464,7 @@ paths:
     get:
       tags: [Storefront]
       summary: List public products
+      description: Customer price comparisons (gt/lt/gte/lte/eq/ne) use filterVariants in the client snapshot before pagination. priceOperator/priceValue are client URL/state fields, not HTTP query parameters for this endpoint.
       parameters:
         - name: categoryId
           in: query
@@ -2005,6 +2006,11 @@ paths:
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
+        - name: roleId
+          in: query
+          description: Filter assigned role before pagination
+          schema:
+            $ref: '#/components/schemas/UUID'
         - name: realm
           in: query
           schema:
@@ -2073,11 +2079,68 @@ paths:
         '409':
           $ref: '#/components/responses/ErrorResponse'
 
+  /admin/accounts/{id}/access:
+    get:
+      tags: [Admin Accounts]
+      summary: Read staff account access configuration (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Account, employee and effective access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAccessResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      tags: [Admin Accounts]
+      summary: Replace staff account roles and permission overrides (ADMIN only)
+      description: Effective permissions are role grants plus ALLOW minus DENY. ADMIN is always unrestricted and clears overrides. Unchanged configurations do not revoke sessions. Changes revoke sessions and must preserve one active ADMIN.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountAccessInput'
+      responses:
+        '200':
+          description: Saved configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
   /admin/accounts/{id}/roles:
     put:
       tags: [Admin Accounts]
       summary: Assign fixed roles to a staff account
-      description: Only ADMIN may assign roles. CUSTOMER roles are fixed. Changes revoke the target account sessions; at least one active admin must remain.
+      description: Only ADMIN may assign roles. CUSTOMER roles are fixed. Role-only compatibility endpoint; preserves permission overrides, or clears them on ADMIN assignment. Changed configurations revoke target sessions; at least one active admin must remain.
       security:
         - bearerAuth: []
       parameters:
@@ -4998,8 +5061,20 @@ components:
       allOf:
         - $ref: '#/components/schemas/PublicProductSummary'
         - type: object
-          required: [searchSkus]
+          required: [searchSkus, filterVariants]
           properties:
+            filterVariants:
+              type: array
+              description: Active variants only. Single-unit price after product promotions and purchasability of that same variant. No inventory counts, costs or supplier data. Empty when no active variants exist.
+              items:
+                type: object
+                required: [discountedPrice, inStock]
+                properties:
+                  discountedPrice:
+                    $ref: '#/components/schemas/Money'
+                  inStock:
+                    type: boolean
+                    description: True when stock exceeds the SKU low-stock threshold, matching availableQuantity greater than zero.
             searchSkus:
               type: array
               description: All variant SKUs, including inactive variants, matching existing server SKU search. No internal prices or inventory are exposed.
@@ -5229,6 +5304,12 @@ components:
           maxLength: 128
           type: string
 
+        roleIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/UUID'
+
     EmployeeRoleAssignInput:
       type: object
       required: [roleIds, version]
@@ -5269,6 +5350,73 @@ components:
               type: string
               format: uuid
               nullable: true
+
+    AccountPermissionOverride:
+      type: object
+      required: [permissionId, effect]
+      properties:
+        permissionId:
+          $ref: '#/components/schemas/UUID'
+        effect:
+          type: string
+          enum: [ALLOW, DENY]
+
+    AccountAccessInput:
+      type: object
+      required: [roleIds, permissionOverrides, version]
+      properties:
+        roleIds:
+          type: array
+          uniqueItems: true
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/UUID'
+        permissionOverrides:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/AccountPermissionOverride'
+        version:
+          type: integer
+          minimum: 1
+
+    AccountAccess:
+      type: object
+      required: [account, employee, roles, permissionOverrides, inheritedPermissionIds, effectivePermissionIds, restrictedPermissionIds, version]
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        employee:
+          $ref: '#/components/schemas/Employee'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        permissionOverrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountPermissionOverride'
+        inheritedPermissionIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+        effectivePermissionIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+        restrictedPermissionIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+        version:
+          type: integer
+
+    AccountAccessResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountAccess'
 
     AccountRoleAssignInput:
       type: object

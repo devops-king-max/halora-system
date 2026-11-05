@@ -3848,6 +3848,20 @@ ALTER TABLE ONLY public.vouchers
 
 
 
+-- BEGIN account permission overrides
+CREATE TABLE public.account_permission_overrides (
+    account_id uuid NOT NULL,
+    account_realm text DEFAULT 'STAFF'::text NOT NULL,
+    permission_id uuid NOT NULL,
+    effect text NOT NULL,
+    CONSTRAINT account_permission_overrides_pkey PRIMARY KEY (account_id, permission_id),
+    CONSTRAINT account_permission_overrides_staff_check CHECK (account_realm = 'STAFF'),
+    CONSTRAINT account_permission_overrides_effect_check CHECK (effect IN ('ALLOW', 'DENY')),
+    CONSTRAINT account_permission_overrides_account_fk FOREIGN KEY (account_id, account_realm) REFERENCES public.accounts(id, realm) ON DELETE CASCADE,
+    CONSTRAINT account_permission_overrides_permission_fk FOREIGN KEY (permission_id) REFERENCES public.permissions(id) ON DELETE RESTRICT
+);
+-- END account permission overrides
+
 -- Adoptable baseline for this complete snapshot; do not retain the source database checksum.
 INSERT INTO public.pgmigrations (id, name, run_on) VALUES (1, 'schema.sql', CURRENT_TIMESTAMP);
 SELECT pg_catalog.setval('public.pgmigrations_id_seq', 1, true);

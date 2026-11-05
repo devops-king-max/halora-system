@@ -10,16 +10,17 @@ export function usePublicCatalog() {
       products: q => api.products.listPublic(q),
       categories: q => api.categories.listPublic(q),
       brands: q => api.brands.listPublic(q),
-    }),
+    }, { requirePublicFilters: true }),
     ...catalogMemoryOptions,
   });
 }
 
 export function usePublicProducts(query: LocalProductQuery & { page?: number; limit?: number }) {
   const catalog = usePublicCatalog();
-  const { search, categoryId, brandId, isFeatured, sortBy, sortOrder, page = 1, limit = 16 } = query;
+  const { page = 1, limit = 16, ...filters } = query;
+  const key = JSON.stringify(filters);
   const data = useMemo(() => catalog.data && paginateProducts(selectCatalogProducts(catalog.data,
-    { search, categoryId, brandId, isFeatured, sortBy, sortOrder }), page, limit),
-  [catalog.data, search, categoryId, brandId, isFeatured, sortBy, sortOrder, page, limit]);
+    filters), page, limit),
+  [catalog.data, key, page, limit]);
   return { ...catalog, data };
 }

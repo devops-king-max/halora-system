@@ -10,6 +10,8 @@ import type {
   AccountRealm,
   AccountStatusUpdateInput,
   AccountRoleAssignInput,
+  AccountAccess,
+  AccountAccessInput,
   ActionInput,
   ApiError,
   ApiErrorResponse,
@@ -1271,7 +1273,7 @@ export class HaloraApiClient {
     /** Any active staff may create CUSTOMER accounts; STAFF accounts require ADMIN. */
     createAdmin: (input: CreateAccountInput) =>
       this.request<ApiResponse<Account>>("/admin/accounts", { method: "POST", body: input }).then(r => r.data),
-    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { realm?: string; status?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { realm?: string; status?: string; roleId?: UUID }) =>
       this.request<PaginatedResponse<Account>>("/admin/accounts", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -1282,6 +1284,12 @@ export class HaloraApiClient {
 
     assignRoles: (id: UUID, input: AccountRoleAssignInput) =>
       this.request<ApiResponse<Account>>(`/admin/accounts/${id}/roles`, { method: "PUT", body: input }).then(r => r.data),
+
+    getAccess: (id: UUID) =>
+      this.request<ApiResponse<AccountAccess>>(`/admin/accounts/${id}/access`, { method: "GET" }).then(r => r.data),
+
+    updateAccess: (id: UUID, input: AccountAccessInput) =>
+      this.request<ApiResponse<AccountAccess>>(`/admin/accounts/${id}/access`, { method: "PUT", body: input }).then(r => r.data),
 
     updateStatus: (id: UUID, input: AccountStatusUpdateInput) =>
       this.request<ApiResponse<Account>>(`/admin/accounts/${id}`, {

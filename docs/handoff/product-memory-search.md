@@ -27,7 +27,7 @@ Mỗi ứng dụng/phiên chạy có RAM riêng. TanStack Query chia sẻ dữ l
 - `packages/api-client/src/catalog-memory.ts`: `loadAllPages`, `loadCatalogSnapshot`, `normalizeProductSearch`, `selectCatalogProducts`, `paginateProducts` và cấu hình vòng đời cache.
 - `apps/admin/src/pages/products/catalog-memory.ts`: snapshot quản trị; `ProductsPage.tsx` lọc/sắp xếp/phân trang bằng `useMemo`, không còn gọi biến thể theo từng dòng.
 - `apps/storefront/src/catalog-memory.ts`: snapshot công khai dùng chung cho đầu trang, trang chủ và danh sách; `search.tsx` dựng gợi ý từ snapshot.
-- App: `src/data/repositories/halora.ts` tải snapshot qua API client; `src/presentation/hooks/catalog-memory.ts` quản lý cache; `src/presentation/screens/home.tsx` hiển thị kết quả cục bộ. Mobile là repository riêng trong `halora-mobile`, dùng gói `vendor/halora-api-client-1.0.2-memory.tgz` và lockfile đã đối chiếu SHA-512.
+- App: `src/data/repositories/halora.ts` tải snapshot qua API client; `src/presentation/hooks/catalog-memory.ts` quản lý cache; `src/presentation/screens/home.tsx` hiển thị kết quả cục bộ. Mobile là repository riêng trong `halora-mobile`, dùng gói `vendor/halora-api-client-1.0.3.tgz` và lockfile đã đối chiếu SHA-512.
 - Hai endpoint danh sách giữ URL/tham số cũ. `PublicProductListItem` thêm `searchSkus`; `AdminProductListItem` thêm `searchSkus` và `variantSummary` (số SKU, tổng tồn, giá thấp/cao). Mảng SKU và số liệu quản trị gồm SKU ngừng hoạt động, khớp tìm SKU hiện hành. Không đổi response chi tiết/CRUD.
 - Backend `apps/api/src/catalog/catalog.service.ts`: `list()` tạo điều kiện `ILIKE`, chạy `SELECT count(*)` và `SELECT ... LIMIT ... OFFSET`; `productListData()` lấy SKU/tổng hợp bằng một truy vấn gộp theo trang. Endpoint công khai còn chạy tính giá khuyến mãi. `apps/api/src/core/db.ts`, phương thức `Database.query()`, là nơi gọi `.query(sql, params)` xuống PostgreSQL.
 
@@ -41,3 +41,7 @@ Không cần thay schema, dữ liệu nghiệp vụ hoặc endpoint mới. Máy 
 - Các bài tích hợp dùng `TEST_DATABASE_URL` có quyền tạo database riêng. Không chạy thao tác tạo/xóa dữ liệu kiểm thử trên database nghiệp vụ nguồn.
 
 Giới hạn: tải đủ danh sách tốn RAM và thời gian ban đầu tỷ lệ với số sản phẩm/SKU. Cách này phục vụ quy mô vừa phải của đồ án; khi dữ liệu lớn cần đánh giá lại tìm kiếm phía server. Việc gõ từ khóa không truy vấn database; tải ban đầu/làm mới vẫn truy vấn database.
+
+## Tìm kiếm nâng cao phía khách hàng (05/11/2026)
+
+Xem [hướng dẫn tìm kiếm nâng cao](advanced-search.md). PublicProductListItem thêm filterVariants cho từng SKU đang bán, gồm discountedPrice và inStock. Bộ nạp web/app bật requirePublicFilters; thiếu metadata hiển thị lỗi cập nhật máy chủ. LocalProductQuery hỗ trợ nhiều loại/thương hiệu, loại trừ và khoảng giá/còn hàng trên cùng SKU. Không thêm request khi lọc, không thay vòng đời cache. Admin chỉ giữ tìm nhanh/bộ lọc thường; API advancedFilter quản trị vẫn tương thích.

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Layout,
+  Grid,
   Menu,
   Avatar,
   Dropdown,
@@ -40,6 +41,8 @@ const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
 
 export const AdminLayout: React.FC = () => {
+  const screens = Grid.useBreakpoint();
+  const smallScreen = screens.md === false;
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -179,7 +182,7 @@ export const AdminLayout: React.FC = () => {
           icon: <IdcardOutlined />,
           label: <Link to="/accounts">Tài khoản</Link>,
         },
-        hasPermission("roles.read") && {
+        principal?.roles.includes("ADMIN") && {
           key: "/roles",
           icon: <SafetyCertificateOutlined />,
           label: <Link to="/roles">Phân quyền</Link>,
@@ -230,13 +233,16 @@ export const AdminLayout: React.FC = () => {
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
         collapsible
+        breakpoint="lg"
+        collapsedWidth={smallScreen ? 0 : 80}
         collapsed={collapsed}
         onCollapse={(value) => setCollapsed(value)}
         theme="dark"
         width={260}
         style={{
+          ...(smallScreen ? { position: 'fixed', left: 0, top: 0, bottom: 0, zIndex: 100, overflowY: 'auto' } as const : {}),
           background: "#0c0a09",
-          borderRight: "1px solid #262322",
+          borderRight: smallScreen && collapsed ? 0 : "1px solid #262322",
           boxShadow: "2px 0 16px rgba(0, 0, 0, 0.15)",
         }}
       >
@@ -281,6 +287,7 @@ export const AdminLayout: React.FC = () => {
         </div>
 
         <Menu
+          onClick={() => { if (smallScreen) setCollapsed(true); }}
           theme="dark"
           mode="inline"
           selectedKeys={[selectedKey === "/" ? "/" : selectedKey]}
@@ -298,7 +305,7 @@ export const AdminLayout: React.FC = () => {
         <Header
           style={{
             background: "#fff",
-            padding: "0 24px",
+            padding: smallScreen ? "0 12px" : "0 24px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -310,11 +317,12 @@ export const AdminLayout: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
             <Button
               type="text"
+              aria-label={collapsed ? 'Mở menu quản trị' : 'Thu gọn menu quản trị'}
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsed(!collapsed)}
               style={{ fontSize: "16px", width: 40, height: 40, flexShrink: 0 }}
             />
-            <Breadcrumb items={breadcrumbItems} style={{ fontSize: 13 }} />
+            <Breadcrumb items={breadcrumbItems} style={{ display: smallScreen ? 'none' : undefined, fontSize: 13 }} />
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
@@ -323,7 +331,7 @@ export const AdminLayout: React.FC = () => {
               icon={<GlobalOutlined />}
               href="http://localhost:8082"
               target="_blank"
-              style={{ fontSize: 13, borderColor: "#e096a7", color: "#c05c74", borderRadius: 8 }}
+              style={{ display: smallScreen ? 'none' : undefined, fontSize: 13, borderColor: "#e096a7", color: "#c05c74", borderRadius: 8 }}
             >
               Xem Web Khách hàng
             </Button>
@@ -372,10 +380,10 @@ export const AdminLayout: React.FC = () => {
           </div>
         </Header>
 
-        <Content style={{ margin: "24px 24px 0", overflow: "initial" }}>
+        <Content style={{ margin: smallScreen ? "12px 12px 0" : "24px 24px 0", overflow: "initial" }}>
           <div
             style={{
-              padding: 24,
+              padding: smallScreen ? 12 : 24,
               background: "#fff",
               minHeight: "calc(100vh - 150px)",
               borderRadius: 14,

@@ -51,8 +51,52 @@ $localIps = $networkInterfaces |
     ForEach-Object { $_.Address.ToString() }
 if ($LanIp -notin $localIps) { throw 'LanIp không thuộc card mạng đang hoạt động trên máy này. Kiểm tra lại bằng ipconfig.' }
 
-$engine = & docker info --format '{{.OSType}}' 2>$null
-if ($LASTEXITCODE -ne 0 -or $engine -ne 'linux') {
+function Get-DockerEngineType {
+    # Windows PowerShell 5.1 biến stderr của lệnh native thành lỗi chặn khi
+    # ErrorActionPreference = Stop; tạm hạ mức để chỉ dựa vào mã thoát.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & docker info --format '{{.OSType}}' 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return ($output | Select-Object -First 1)
+    } catch {
+        return $null
+    } finally {
+        $ErrorActionPreference = $previousPreference
+    }
+}
+
+$engine = Get-DockerEngineType
+if (-not $engine) {
+    # Docker Desktop có thể cài cho toàn máy hoặc riêng người dùng.
+    $desktopCandidates = @(
+        (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Docker\Docker Desktop.exe')
+    )
+    $dockerCli = Get-Command docker -ErrorAction SilentlyContinue
+    if ($dockerCli) {
+        # ...\resources\bin\docker.exe -> ...\Docker Desktop.exe
+        $desktopCandidates += Join-Path (Split-Path (Split-Path (Split-Path $dockerCli.Source))) 'Docker Desktop.exe'
+    }
+    $dockerDesktop = $desktopCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue)) {
+        if (-not $dockerDesktop) {
+            throw 'Không tìm thấy Docker Desktop. Mở Docker Desktop và chờ Linux Engine sẵn sàng, rồi chạy lại cùng lệnh.'
+        }
+        Write-Host 'Docker Desktop chưa chạy, đang khởi động...'
+        Start-Process -FilePath $dockerDesktop | Out-Null
+    } else {
+        Write-Host 'Đang chờ Docker Engine sẵn sàng...'
+    }
+    $deadline = (Get-Date).AddSeconds(180)
+    while (-not $engine -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 3
+        $engine = Get-DockerEngineType
+    }
+}
+if ($engine -ne 'linux') {
     throw 'Mở Docker Desktop và chờ Linux Engine sẵn sàng, rồi chạy lại cùng lệnh.'
 }
 

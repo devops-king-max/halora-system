@@ -1,4 +1,3 @@
-import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
@@ -41,7 +40,6 @@ export const EmployeesPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const advanced = useAdvancedSearch('employees', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
 
@@ -50,10 +48,9 @@ export const EmployeesPage: React.FC = () => {
   const [form] = Form.useForm();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "employees", advanced.applied, page, limit, search, statusFilter],
+    queryKey: ["admin", "employees", page, limit, search, statusFilter],
     queryFn: () =>
       apiClient.employees.listAdmin({
-        advancedFilter: advanced.applied,
         page,
         limit,
         search: search || undefined,
@@ -206,7 +203,7 @@ export const EmployeesPage: React.FC = () => {
       width: 130,
       render: (_: unknown, record: Employee) => (
         <Space size="small">
-          <Tooltip title="Xem chi tiết & gán vai trò">
+          <Tooltip title="Xem hồ sơ nhân viên">
             <Button
               type="text"
               size="small"
@@ -251,7 +248,7 @@ export const EmployeesPage: React.FC = () => {
           <Title level={4} style={{ margin: 0 }}>
             Quản lý nhân viên
           </Title>
-          <Text type="secondary">Danh sách nhân sự, phân quyền và cấp tài khoản người dùng</Text>
+          <Text type="secondary">Quản lý hồ sơ nhân sự và cấp tài khoản; phân quyền tập trung tại mục Phân quyền</Text>
         </div>
 
         <PermissionGuard permission="employees.create">
@@ -293,7 +290,6 @@ export const EmployeesPage: React.FC = () => {
         </Space>
       </Card>
 
-      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setStatusFilter(undefined); }} />
 
       <ApiStateWrapper
         isLoading={isLoading}

@@ -7,6 +7,7 @@ import { Actor, Database, Row, ident } from '../core/db';
 import { assert, fail, version } from '../core/errors';
 import { secret, settings } from '../core/config';
 import { Context, Routes } from '../core/registry';
+import { effectivePermissions } from './access-policy';
 
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 export async function hashPassword(value: unknown): Promise<string> {
@@ -23,7 +24,7 @@ export class AuthService {
     const a = await this.db.one(`SELECT a.*,c.id AS customer_id,c.full_name AS customer_name,c.status AS customer_status,e.id AS employee_id,e.full_name AS employee_name,e.status AS employee_status FROM accounts a LEFT JOIN customers c ON c.account_id=a.id LEFT JOIN employees e ON e.account_id=a.id WHERE a.id=$1`, [accountId]);
     assert(a.status === 'ACTIVE' && (a.realm === 'CUSTOMER' ? a.customerStatus === 'ACTIVE' : a.employeeStatus === 'ACTIVE'), 'UNAUTHENTICATED', 'Tài khoản không hoạt động.', 401);
     const roles = a.realm === 'STAFF' ? await this.db.query('SELECT r.code FROM roles r JOIN employee_roles er ON er.role_id=r.id WHERE er.employee_id=$1 ORDER BY r.code',[a.employeeId]) : [{code:'CUSTOMER'}];
-    const permissions = a.realm === 'STAFF' ? await this.db.query('SELECT DISTINCT p.code FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN employee_roles er ON er.role_id=rp.role_id WHERE er.employee_id=$1 ORDER BY p.code',[a.employeeId]) : [];
+    const permissions = a.realm === 'STAFF' ? await effectivePermissions(this.db,a.id,a.employeeId,roles.some(r=>r.code==='ADMIN')) : [];
     return { accountId:String(a.id),accountCode:String(a.code),realm:a.realm as Actor['realm'],username:String(a.username),email:String(a.email),displayName:String(a.customerName || a.employeeName),customerId:a.customerId ? String(a.customerId):null,employeeId:a.employeeId ? String(a.employeeId):null,roles:roles.map(r=>String(r.code)),permissions:permissions.map(p=>String(p.code)),authVersion:Number(a.authVersion),sessionId:'' };
   }
   publicPrincipal(actor: Actor): Row {

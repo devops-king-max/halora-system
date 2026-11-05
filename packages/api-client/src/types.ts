@@ -322,6 +322,12 @@ export interface PublicProductDetail extends PublicProductSummary {
 
 export interface PublicProductListItem extends PublicProductSummary {
   searchSkus: string[];
+  filterVariants: PublicProductFilterVariant[];
+}
+
+export interface PublicProductFilterVariant {
+  discountedPrice: Money;
+  inStock: boolean;
 }
 
 export interface ProductFilterQuery extends ListQuery {
@@ -398,6 +404,7 @@ export interface EmployeeAccountInput {
   username: string;
   email: string;
   password: string;
+  roleIds?: UUID[];
 }
 
 export interface EmployeeRoleAssignInput {
@@ -441,6 +448,28 @@ export interface Role extends EntityMetadata {
 
 export interface AccountRoleAssignInput {
   roleIds: UUID[];
+  version: number;
+}
+
+export interface AccountPermissionOverride {
+  permissionId: UUID;
+  effect: 'ALLOW' | 'DENY';
+}
+
+export interface AccountAccessInput {
+  roleIds: UUID[];
+  permissionOverrides: AccountPermissionOverride[];
+  version: number;
+}
+
+export interface AccountAccess {
+  account: Account;
+  employee: Employee;
+  roles: Role[];
+  permissionOverrides: AccountPermissionOverride[];
+  inheritedPermissionIds: UUID[];
+  effectivePermissionIds: UUID[];
+  restrictedPermissionIds: UUID[];
   version: number;
 }
 

@@ -1,5 +1,3 @@
-import { matchesAdvancedFilter } from "@halora/api-client";
-import { AdvancedSearch, useAdvancedSearch } from "../../components/common/AdvancedSearch";
 import { ThumbnailModal, ThumbnailUpload } from "../../components/common/ThumbnailUpload";
 import React, { useMemo, useState } from "react";
 import {
@@ -54,7 +52,6 @@ export const ProductsPage: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const advanced = useAdvancedSearch('products', () => { setPage(1); });
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
   const [brandId, setBrandId] = useState<string | undefined>(undefined);
@@ -73,8 +70,8 @@ export const ProductsPage: React.FC = () => {
   const categoriesData = catalog.data && { data: catalog.data.categories };
   const brandsData = catalog.data && { data: catalog.data.brands };
   const data = useMemo(() => catalog.data && paginateProducts(selectCatalogProducts(catalog.data,
-    { search, categoryId, brandId, status: statusFilter, sortBy: "code", sortOrder: "asc" }).filter(product => !advanced.applied || matchesAdvancedFilter("products", advanced.applied, { ...product, ...product.variantSummary, sku: product.searchSkus, categoryName: catalog.data!.categories.find(item => item.id === product.categoryId)?.name, brandName: catalog.data!.brands.find(item => item.id === product.brandId)?.name })), page, limit),
-  [catalog.data, advanced.applied, search, categoryId, brandId, statusFilter, page, limit]);
+    { search, categoryId, brandId, status: statusFilter, sortBy: "code", sortOrder: "asc" }), page, limit),
+  [catalog.data, search, categoryId, brandId, statusFilter, page, limit]);
 
   const renderVariantSummary = (product: AdminProductListItem, field: "quantity" | "price") => {
     const summary = product.variantSummary;
@@ -402,7 +399,7 @@ export const ProductsPage: React.FC = () => {
       </Card>
 
       {catalog.error && catalog.data && <Alert type="warning" showIcon message="Chưa cập nhật được danh sách. Đang hiển thị dữ liệu đã tải." action={<Button onClick={() => void refetch()}>Thử lại</Button>} style={{ marginBottom: 16 }} />}
-      <AdvancedSearch filter={advanced} onResetAll={() => { setSearch(""); setCategoryId(undefined); setBrandId(undefined); setStatusFilter(undefined); }} />
+
 
       <ApiStateWrapper
         isLoading={isLoading}

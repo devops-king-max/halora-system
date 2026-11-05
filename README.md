@@ -47,7 +47,7 @@ Ngoài phạm vi: app native, nhiều kho, cổng thanh toán tự động, tíc
 |---|---|
 | SKU | Mã nghiệp vụ của biến thể; đơn vị quản lý giá và tồn kho |
 | STAFF / CUSTOMER | Hai miền xác thực nhân viên và khách hàng |
-| RBAC | Kiểm soát truy cập theo vai trò với bộ quyền cố định |
+| RBAC | Kiểm soát truy cập theo vai trò cố định và quyền riêng theo tài khoản STAFF |
 | Snapshot | Bản chụp thông tin giao dịch, được bảo toàn theo quy tắc chứng từ |
 | Quote | Báo giá backend tính; báo giá thanh toán có token và thời hạn |
 | Idempotency-Key | Khóa nhận diện một lần thao tác để gửi lại an toàn, chống ghi nhận lặp |
@@ -164,7 +164,7 @@ Nginx phục vụ SPA và proxy API/media. Compose gồm db, migrate, api, admin
 | UI-03 | Phân biệt loading, lỗi/thử lại, rỗng thành công và có dữ liệu; chỉ báo thành công sau API thành công. |
 | UI-04 | Responsive điện thoại/tablet/desktop; nhãn form, bàn phím và focus rõ ràng. |
 | UI-05 | Hiển thị lỗi trường API, xử lý validation/version và giữ nội dung cần sửa khi phù hợp. |
-| UI-06 | Các danh sách quản trị chính có tìm kiếm nâng cao theo trường/toán tử/giá trị, nhóm AND/OR/NOT; kết hợp AND với lọc cũ và lọc trước phân trang. Sản phẩm tiếp tục lọc trong RAM. Chi tiết tại [tìm kiếm nâng cao](docs/handoff/advanced-search.md). |
+| UI-06 | Web khách hàng và app có tìm kiếm nâng cao sản phẩm: nhiều loại/thương hiệu, khoảng giá sau ưu đãi, còn hàng trên cùng biến thể và loại trừ. Không hiện thuật ngữ logic kỹ thuật. Admin giữ tìm nhanh/lọc thường, đã gỡ tìm kiếm nâng cao. Chi tiết tại [tìm kiếm nâng cao](docs/handoff/advanced-search.md). |
 
 ### 4.2. API và tích hợp ngoài
 
@@ -189,7 +189,7 @@ Backend đối chiếu đủ handler khi khởi động. Component không tự g
 | FR-01 | Hệ thống phải cho khách hàng đăng ký, đăng nhập, đăng xuất và khôi phục phiên CUSTOMER; cung cấp luồng đăng nhập STAFF riêng cho nhân viên. |
 | FR-02 | Người dùng được khôi phục mật khẩu qua email, đổi mật khẩu và cập nhật họ tên, email, điện thoại của chính mình. Form hồ sơ không cho sửa tên đăng nhập, vai trò hoặc trạng thái tài khoản. |
 | FR-03 | STAFF đang hoạt động được cấp tài khoản CUSTOMER; chỉ ADMIN được cấp STAFF. Form tạo hồ sơ mới cùng tài khoản trong một transaction; mật khẩu khởi tạo dài 10–128 ký tự. |
-| FR-04 | Hệ thống phải hỗ trợ xem, đổi trạng thái tài khoản theo quyền. Chỉ ADMIN gán vai trò với version tài khoản; thay đổi quyền phải thu hồi phiên và bảo vệ ADMIN hoạt động cuối cùng. |
+| FR-04 | Hệ thống phải hỗ trợ xem, đổi trạng thái tài khoản theo quyền. Chỉ ADMIN chỉnh vai trò và quyền riêng với version tài khoản; thay đổi thực sự thu hồi phiên và bảo vệ ADMIN hoạt động cuối cùng. |
 
 ### 5.2. Khách hàng
 
@@ -258,7 +258,7 @@ API có cập nhật đơn chờ của khách; giao diện sửa đơn chờ tr�
 
 | Mã | Yêu cầu bắt buộc |
 |---|---|
-| FR-31 | Người có quyền được tra cứu, xem, cập nhật hồ sơ và trạng thái nhân viên; phân quyền thông qua vai trò tài khoản. |
+| FR-31 | Người có quyền được tra cứu, xem, cập nhật hồ sơ và trạng thái nhân viên; phân quyền tập trung theo vai trò và quyền riêng của tài khoản. |
 | FR-32 | Form cấp STAFF phải nhập hồ sơ mới và cho chọn vai trò ngay hoặc gán sau; không dùng trường chức vụ tự do để quyết định quyền. |
 
 ### 5.10. Nhập hàng và kho
@@ -303,7 +303,7 @@ API có cập nhật đơn chờ của khách; giao diện sửa đơn chờ tr�
 | BR-12 | totalAmount = subtotalAmount - productDiscountAmount - orderDiscountAmount - voucherDiscountAmount + shippingFee; trần/giới hạn 0 khác null. |
 | BR-13 | Không thu vượt còn phải trả, hoàn vượt đã thu hoặc ghi nhận lặp; hoàn tất chỉ khi đang giao/thu đủ. |
 | BR-14 | Snapshot tên hàng/biến thể/giá/ưu đãi/địa chỉ/người liên quan giữ lịch sử khi đổi dữ liệu gốc. |
-| BR-15 | Quyền cố định trong schema; ADMIN gán vai trò; CUSTOMER không thành STAFF; đổi quyền thu hồi phiên, giữ ADMIN cuối. |
+| BR-15 | Vai trò cố định và quyền riêng ALLOW/DENY; ADMIN toàn quyền, chỉ ADMIN chỉnh; CUSTOMER cố định; đổi quyền thực sự thu hồi phiên, giữ ADMIN cuối. |
 | BR-16 | Bảng quản trị sắp mã/SKU tại API trước phân trang, so số để SP99 trước SP100; lịch sử kho theo thời gian, banner theo cấu hình. |
 | BR-17 | Lỗi API báo lỗi/thử lại; không thay bằng rỗng, 0, ảnh/biểu đồ giả. |
 | BR-18 | Không tự sinh dữ liệu giả/tài khoản/mật khẩu mặc định. Ngoại lệ được yêu cầu ngày 22/10/2026: schema.sql chứa bản chụp dữ liệu thật và tài khoản hiện có để phục hồi vào database trống; không nạp lại trên database đã có baseline. |
@@ -502,6 +502,22 @@ Thay yêu cầu phải cập nhật mã yêu cầu và AC liên quan. Đổi h�
 | 1.0 | 21/10/2026 | Viết README thành SRS, thêm kiến trúc theo code, mã yêu cầu và ma trận nghiệm thu; tách vận hành. |
 | 1.1 | 22/10/2026 | Theo yêu cầu đã làm rõ, xuất cấu trúc và dữ liệu thực tế từ PostgreSQL Docker vào database/schema.sql; kiểm tra phục hồi, đối chiếu 340 bản ghi trên 41 bảng và chạy lại bộ cài an toàn trên database thử riêng. |
 
+### Icon điều hướng mobile
+
+Home mobile dùng nút kính lúp và giỏ hàng bằng icon. Thanh dưới có bốn tab icon phía trên, tên tiếng Việt phía dưới; giữ badge số lượng và trạng thái đang chọn. Xem [README mobile](halora-mobile/README.md) và [kiến trúc mobile](halora-mobile/docs/architecture.md).
+
 ### Tìm kiếm sản phẩm trong bộ nhớ
 
 Hai web và app tải đủ danh sách sản phẩm qua API rồi dùng lại trong RAM để tìm theo tên, mã, SKU và thương hiệu. Gõ từ khóa, bấm Tìm, lọc và chuyển trang không gọi lại API danh sách. Cache mới 5 phút, giữ 30 phút sau khi không sử dụng; có Làm mới và xử lý lỗi tải đầy đủ. API vẫn kiểm tra giá/tồn khi thực hiện nghiệp vụ. Xem [hướng dẫn và vị trí truy vấn SQL](docs/handoff/product-memory-search.md).
+
+### Phân quyền tài khoản — 05/11/2026
+
+Màn `/roles` dùng danh sách và chi tiết; bấm bất kỳ ô nào trên dòng tài khoản hoặc dùng Enter/Space để mở chi tiết, gán nhiều vai trò cùng quyền riêng Kế thừa/Cho phép/Chặn; ADMIN luôn toàn quyền. Nhân viên và Tài khoản mở cùng màn chỉnh. API tính quyền có hiệu lực, lưu có version và thu hồi phiên khi cấu hình thực sự thay đổi. Xem [hướng dẫn phân quyền và chuyển đổi database](docs/handoff/account-access.md). Lệnh chuyển đổi riêng: `pnpm db:upgrade-account-access`; không chạy tự động trong khởi động.
+
+### Toán tử giá web khách hàng và app — 05/11/2026
+
+Tìm kiếm nâng cao hỗ trợ >, <, >=, <=, =, ≠ và Trong khoảng. Dùng chung API client 1.0.4, so sánh giá sau ưu đãi bằng BigInt trên cùng SKU với điều kiện còn hàng. URL minPrice/maxPrice cũ giữ tương thích; phép đơn dùng priceOperator/priceValue ở client. Không đổi database hay thêm request danh sách khi chọn bộ lọc. Xem [hướng dẫn](docs/handoff/advanced-search.md).
+
+### Thanh trượt giá so sánh — 05/11/2026
+
+Web khách hàng và app có thanh trượt bên dưới ô Giá cần so sánh, đồng bộ hai chiều và vẫn nhập tay được. Chế độ mặc định Trong khoảng cũng có thanh trượt riêng cho Giá thấp nhất và Giá cao nhất. Giới hạn ban đầu lấy từ giá SKU trong snapshot; nhập cao hơn sẽ mở rộng khoảng kéo, giữ chính xác số tiền. Kéo chỉ đổi bản soạn; bấm Áp dụng mới lọc danh sách. API client 1.0.5 dùng BigInt cho số tiền; không đổi API/database.
