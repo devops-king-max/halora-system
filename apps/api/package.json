@@ -17,11 +17,16 @@
     "db:bootstrap:docker": "tsx scripts/bootstrap-docker.ts",
     "db:export-schema": "tsx scripts/export-schema.ts",
     "db:verify-schema": "tsx scripts/verify-schema.ts",
+    "db:upgrade-voucher-codes": "tsx scripts/upgrade-voucher-codes.ts",
     "db:backup:docker": "tsx scripts/backup-docker.ts",
-    "db:seed:demo:docker": "tsx scripts/seed-demo-docker.ts",
     "db:restore-check:docker": "tsx scripts/restore-check-docker.ts",
-    "test": "jest --runInBand",
-    "test:integration": "jest --runInBand --testPathPattern=integration"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand && pnpm run test:reports && pnpm run test:access",
+    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPattern=integration",
+    "db:init": "tsx scripts/migrate.ts",
+    "test:advanced-filter": "tsx --test test/advanced-filter.integration.mts test/customer-product-search.integration.mts",
+    "test:reports": "tsx --test test/reports.integration.mts",
+    "db:upgrade-account-access": "tsx scripts/upgrade-account-access.ts",
+    "test:access": "tsx --test test/account-access.integration.mts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
@@ -34,17 +39,18 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.0",
     "exceljs": "^4.4.0",
+    "express": "^5.2.1",
     "express-rate-limit": "^8.0.0",
     "helmet": "^8.1.0",
     "js-yaml": "^4.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
-    "node-pg-migrate": "^8.0.3",
     "nodemailer": "^7.0.0",
     "pdfkit": "^0.17.2",
     "pg": "^8.16.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "@halora/api-client": "workspace:*"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.9",

@@ -15,8 +15,8 @@ try {
   docker('exec','-T','db','sh','-c',`createdb --username="$POSTGRES_USER" ${name}`);created=true;
   docker('exec','-T','db','sh','-c',`pg_restore --exit-on-error --no-owner --username="$POSTGRES_USER" --dbname=${name} ${temp}`);
   const output=docker('exec','-T','db','sh','-c',`psql --username="$POSTGRES_USER" --dbname=${name} --tuples-only --no-align --command='SELECT count(*) FROM pgmigrations'`).toString().trim();
-  if(!/^\d+$/.test(output)||Number(output)<2)throw new Error('Missing migration baseline.');
-  console.log('Backup restored successfully into a separate scratch database; migration baseline is present.');
+  if(!/^\d+$/.test(output)||Number(output)<1)throw new Error('Missing schema baseline.');
+  console.log('Backup restored successfully into a separate scratch database; schema baseline is present.');
 } catch { console.error('Restore verification failed. The application database was not replaced.');process.exitCode=1; }
 finally {
   if(created)docker('exec','-T','db','sh','-c',`dropdb --username="$POSTGRES_USER" ${name}`);

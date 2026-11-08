@@ -1,3 +1,4 @@
+import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
   Typography,
@@ -54,8 +55,8 @@ export const EmployeesPage: React.FC = () => {
         limit,
         search: search || undefined,
         status: statusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -69,6 +70,7 @@ export const EmployeesPage: React.FC = () => {
       navigate(`/employees/${emp.id}`);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -88,6 +90,7 @@ export const EmployeesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "employees"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu nhân viên đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -128,7 +131,6 @@ export const EmployeesPage: React.FC = () => {
       fullName: emp.fullName,
       phone: emp.phone,
       email: emp.email,
-      position: emp.position,
       status: emp.status,
     });
     setModalOpen(true);
@@ -163,11 +165,6 @@ export const EmployeesPage: React.FC = () => {
           {name}
         </a>
       ),
-    },
-    {
-      title: "Chức vụ / Vị trí",
-      dataIndex: "position",
-      key: "position",
     },
     {
       title: "Số điện thoại",
@@ -206,7 +203,7 @@ export const EmployeesPage: React.FC = () => {
       width: 130,
       render: (_: unknown, record: Employee) => (
         <Space size="small">
-          <Tooltip title="Xem chi tiết & gán vai trò">
+          <Tooltip title="Xem hồ sơ nhân viên">
             <Button
               type="text"
               size="small"
@@ -220,6 +217,7 @@ export const EmployeesPage: React.FC = () => {
                 type="text"
                 size="small"
                 icon={<EditOutlined />}
+                aria-label={`Chỉnh sửa ${record.code}`}
                 onClick={() => openEditModal(record)}
               />
             </Tooltip>
@@ -250,7 +248,7 @@ export const EmployeesPage: React.FC = () => {
           <Title level={4} style={{ margin: 0 }}>
             Quản lý nhân viên
           </Title>
-          <Text type="secondary">Danh sách nhân sự, phân quyền và cấp tài khoản người dùng</Text>
+          <Text type="secondary">Quản lý hồ sơ nhân sự và cấp tài khoản; phân quyền tập trung tại mục Phân quyền</Text>
         </div>
 
         <PermissionGuard permission="employees.create">
@@ -291,6 +289,7 @@ export const EmployeesPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
 
       <ApiStateWrapper
         isLoading={isLoading}
@@ -358,14 +357,6 @@ export const EmployeesPage: React.FC = () => {
             ]}
           >
             <Input placeholder="nhanvien@halora.vn" />
-          </Form.Item>
-
-          <Form.Item
-            name="position"
-            label="Vị trí / Chức vụ"
-            rules={[{ required: true, message: "Vui lòng nhập chức vụ" }]}
-          >
-            <Input placeholder="Nhân viên bán hàng, Thủ kho, Kế toán..." />
           </Form.Item>
 
           <Form.Item

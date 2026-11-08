@@ -1,6 +1,7 @@
 {
   "name": "@halora/api-client",
-  "version": "1.0.0",
+  "version": "1.0.5",
+  "files": ["dist"],
   "type": "module",
   "description": "Shared API client and TypeScript definitions for Halora system",
   "main": "./dist/index.js",
@@ -15,6 +16,7 @@
     }
   },
   "scripts": {
+    "test": "pnpm run build && node --test test/*.test.mjs",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit"

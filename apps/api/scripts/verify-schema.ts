@@ -2,7 +2,7 @@ import { config } from 'dotenv';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 import { root } from '../src/core/config';
 config({path:resolve(root,'.env.test.local'),quiet:true});
@@ -15,13 +15,12 @@ async function main(){
   try{
     await admin.query(`CREATE DATABASE "${first}"`);await admin.query(`CREATE DATABASE "${second}"`);
     base.pathname=`/${first}`;run('migrate',base.toString());
-    if(process.env.UPDATE_SCHEMA==='true')run('export-schema',base.toString());
     base.pathname=`/${second}`;
     const imported=new Client({connectionString:base.toString()});await imported.connect();
     try{
       await imported.query(readFileSync(resolve(root,'database/schema.sql'),'utf8'));
       const before=await imported.query('SELECT count(*)::integer AS count FROM pgmigrations');
-      const expected=readdirSync(resolve(root,'database/migrations')).filter(f=>f.endsWith('.sql')).length;
+      const expected=1;
       if(before.rows[0].count!==expected)throw new Error('Schema baseline is missing migration history.');
       run('migrate',base.toString());
       const duplicate=await imported.query('SELECT count(*)::integer AS count FROM pgmigrations');
@@ -42,13 +41,13 @@ async function main(){
           ['system roles',"SELECT code,name,description FROM roles ORDER BY code"],
           ['system permissions',"SELECT code,name,description FROM permissions ORDER BY code"],
           ['system grants',"SELECT r.code AS role,p.code AS permission FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id ORDER BY 1,2"],
-          ['migration names',"SELECT name FROM pgmigrations ORDER BY id"],
+          ['schema baseline',"SELECT split_part(name, ':', 1) AS name FROM pgmigrations ORDER BY id"],
         ];
         // pg_dump on Windows uses CRLF inside function bodies; line endings do not alter SQL semantics.
         const canonical=(rows:unknown)=>JSON.stringify(rows,(_key,value)=>typeof value==='string'?value.replaceAll('\r\n','\n'):value);
         for(const [kind,query] of structures)if(canonical((await left.query(query)).rows)!==canonical((await imported.query(query)).rows))throw new Error(`Schema ${kind} differ.`);
       }finally{await left.end();}
-      console.log('schema.sql verified: objects, columns, indexes, constraints, views, triggers, functions and migration replay are consistent.');
+      console.log('schema.sql verified: direct import, installer, objects, constraints, system configuration and repeated startup are consistent.');
     }finally{await imported.end();}
   }finally{
     for(const name of [first,second]){await admin.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1',[name]);await admin.query(`DROP DATABASE IF EXISTS "${name}"`);}

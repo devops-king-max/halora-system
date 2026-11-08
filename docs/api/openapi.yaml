@@ -36,6 +36,8 @@ paths:
                 $ref: '#/components/schemas/StaffAuthResultResponse'
         '401':
           $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
 
   /auth/customer/login:
     post:
@@ -49,6 +51,11 @@ paths:
               type: object
               required: [identifier, password]
               properties:
+                sessionTransport:
+                  type: string
+                  enum: [TOKEN, COOKIE]
+                  default: TOKEN
+                  description: COOKIE uses a dedicated HttpOnly customer cookie; TOKEN supports native clients.
                 identifier:
                   type: string
                   description: Username or email
@@ -64,6 +71,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CustomerAuthResultResponse'
         '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
           $ref: '#/components/responses/ErrorResponse'
 
   /auth/customer/register:
@@ -130,15 +139,28 @@ paths:
   /auth/customer/refresh:
     post:
       tags: [Auth]
-      summary: Refresh customer access token using refresh token
+      summary: Refresh customer access token using token body or HttpOnly cookie
+      security:
+        - customerCookieAuth: []
+        - {}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [refreshToken]
+              anyOf:
+                - required: [refreshToken]
+                - required: [sessionTransport]
+                  properties:
+                    sessionTransport:
+                      enum: [COOKIE]
               properties:
+                sessionTransport:
+                  type: string
+                  enum: [TOKEN, COOKIE]
+                  default: TOKEN
+                  description: COOKIE uses a dedicated HttpOnly customer cookie; TOKEN supports native clients.
                 refreshToken:
                   type: string
       responses:
@@ -149,6 +171,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CustomerAuthResultResponse'
         '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
           $ref: '#/components/responses/ErrorResponse'
 
   /auth/staff/logout:
@@ -172,14 +196,25 @@ paths:
       summary: Customer logout
       security:
         - bearerAuth: []
+        - customerCookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [refreshToken]
+              anyOf:
+                - required: [refreshToken]
+                - required: [sessionTransport]
+                  properties:
+                    sessionTransport:
+                      enum: [COOKIE]
               properties:
+                sessionTransport:
+                  type: string
+                  enum: [TOKEN, COOKIE]
+                  default: TOKEN
+                  description: COOKIE uses a dedicated HttpOnly customer cookie; TOKEN supports native clients.
                 refreshToken:
                   type: string
       responses:
@@ -189,6 +224,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
 
   /auth/me:
     get:
@@ -427,6 +464,7 @@ paths:
     get:
       tags: [Storefront]
       summary: List public products
+      description: Customer price comparisons (gt/lt/gte/lte/eq/ne) use filterVariants in the client snapshot before pagination. priceOperator/priceValue are client URL/state fields, not HTTP query parameters for this endpoint.
       parameters:
         - name: categoryId
           in: query
@@ -444,8 +482,6 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Money'
-        - $ref: '#/components/parameters/PriceOperatorQuery'
-        - $ref: '#/components/parameters/PriceValueQuery'
         - name: isFeatured
           in: query
           schema:
@@ -471,24 +507,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/PublicProductSummaryPaginatedResponse'
 
-  /products/price-range:
-    get:
-      tags: [Storefront]
-      summary: Get the storefront product price bounds
-      description: Returns the lowest and highest product price shown on the storefront (lowest ACTIVE variant sale price per active product). Null bounds mean no products are available.
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductPriceRangeResponse'
-
   /products/{id}:
     get:
       tags: [Storefront]
       summary: Get public product details by ID
       parameters:
+        - name: quantity
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
         - name: id
           in: path
           required: true
@@ -694,6 +724,7 @@ paths:
     post:
       tags: [Cart]
       summary: Add item to cart
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       requestBody:
@@ -716,6 +747,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CartResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+
     delete:
       tags: [Cart]
       summary: Clear entire cart
@@ -735,6 +770,7 @@ paths:
     patch:
       tags: [Cart]
       summary: Update cart item quantity
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -785,10 +821,37 @@ paths:
         '204':
           description: Cart item removed
 
+  /me/cart/quote:
+    post:
+      tags: [Checkout]
+      summary: Calculate cart pricing without reserving uses or requiring an address
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartQuoteInput'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartQuoteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+
   /me/checkout/quote:
     post:
       tags: [Checkout]
       summary: Generate checkout pricing quote
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       requestBody:
@@ -806,11 +869,15 @@ paths:
                 $ref: '#/components/schemas/CheckoutQuoteResponse'
         '400':
           $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
 
   /me/orders:
     post:
       tags: [Orders]
       summary: Place order with checkout quote
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -883,6 +950,7 @@ paths:
     patch:
       tags: [Orders]
       summary: Update pending order (while PENDING_CONFIRMATION)
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -973,6 +1041,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1091,6 +1160,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1242,6 +1312,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1261,8 +1332,6 @@ paths:
           in: query
           schema:
             type: boolean
-        - $ref: '#/components/parameters/PriceOperatorQuery'
-        - $ref: '#/components/parameters/PriceValueQuery'
         - name: sortBy
           in: query
           schema:
@@ -1279,6 +1348,10 @@ paths:
     post:
       tags: [Admin Products]
       summary: Admin create product
+      description: >-
+        Supply initialVariant for a product without variant choices. Creates one SKU named
+        after the product, its price and zero inventory balance in the same transaction.
+        Omit initialVariant to configure multiple variants later. No stock is added by this operation.
       security:
         - bearerAuth: []
       requestBody:
@@ -1286,7 +1359,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ProductInput'
+              $ref: '#/components/schemas/ProductCreateInput'
       responses:
         '201':
           description: Operation result
@@ -1294,23 +1367,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductResponse'
-
-  /admin/products/price-range:
-    get:
-      tags: [Admin Products]
-      summary: Get the admin product price bounds
-      description: Returns the lowest and highest product price used by the admin price filter (lowest variant sale price per product, every variant status). Null bounds mean no products are available.
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductPriceRangeResponse'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
 
   /admin/products/{id}/thumbnail:
     put:
@@ -1431,6 +1487,12 @@ paths:
             $ref: '#/components/schemas/UUID'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [sku, name, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -1662,6 +1724,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1793,6 +1856,12 @@ paths:
             $ref: '#/components/schemas/UUID'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [orderCode, totalAmount, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -1808,6 +1877,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -1968,15 +2038,62 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
 
   /admin/accounts:
+    post:
+      tags: [Admin Accounts]
+      summary: Staff provisions customer accounts and administrators provision staff accounts
+      description: >-
+        Any authenticated active STAFF employee may provision CUSTOMER accounts, including
+        staff without assigned roles. Only ADMIN may provision STAFF accounts (new profiles
+        or existing employees). This operation does not grant account-list, employee-list,
+        account-status or role-management access. Creates an ACTIVE account and profile
+        atomically. CUSTOMER requires fullName and phone, creates a cart,
+        and rejects employeeId, position and roleIds. STAFF either supplies employeeId for an
+        active employee without an account, or fullName and phone for a new employee.
+        Employee roles come from roleIds. Optional deprecated position is accepted only for
+        legacy clients; omission stores an empty legacy field and never infers or grants roles.
+        Existing employee profiles are preserved; profile fields must be omitted in that mode.
+        Optional roleIds contains only staff roles. When supplied it sets the employee roles;
+        omission preserves existing employee roles or leaves a new employee without roles.
+        Existing accounts and passwords are never replaced. Duplicate usernames/emails within
+        a realm or simultaneous provisioning of the same employee are rejected.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountInput'
+      responses:
+        '201':
+          description: Created account without passwords or password hashes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
     get:
       tags: [Admin Accounts]
       summary: Admin list accounts
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
+        - name: roleId
+          in: query
+          description: Filter assigned role before pagination
+          schema:
+            $ref: '#/components/schemas/UUID'
         - name: realm
           in: query
           schema:
@@ -1989,7 +2106,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [username, email, createdAt]
+            enum: [username, email, code, createdAt]
         - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
@@ -2045,11 +2162,68 @@ paths:
         '409':
           $ref: '#/components/responses/ErrorResponse'
 
+  /admin/accounts/{id}/access:
+    get:
+      tags: [Admin Accounts]
+      summary: Read staff account access configuration (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Account, employee and effective access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAccessResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      tags: [Admin Accounts]
+      summary: Replace staff account roles and permission overrides (ADMIN only)
+      description: Effective permissions are role grants plus ALLOW minus DENY. ADMIN is always unrestricted and clears overrides. Unchanged configurations do not revoke sessions. Changes revoke sessions and must preserve one active ADMIN.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountAccessInput'
+      responses:
+        '200':
+          description: Saved configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAccessResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
   /admin/accounts/{id}/roles:
     put:
       tags: [Admin Accounts]
       summary: Assign fixed roles to a staff account
-      description: Only ADMIN may assign roles. CUSTOMER roles are fixed. Changes revoke the target account sessions; at least one active admin must remain.
+      description: Only ADMIN may assign roles. CUSTOMER roles are fixed. Role-only compatibility endpoint; preserves permission overrides, or clears them on ADMIN assignment. Changed configurations revoke target sessions; at least one active admin must remain.
       security:
         - bearerAuth: []
       parameters:
@@ -2111,6 +2285,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2230,6 +2405,12 @@ paths:
             $ref: '#/components/schemas/UUID'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [sku, productName, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -2329,6 +2510,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2364,7 +2546,11 @@ paths:
     post:
       tags: [Admin Goods Receipts]
       summary: Create goods receipt draft
-      description: 'Each line carries an editable quoted cost (`unitCost`). Clients prefill it from the supplier variant quote when available; the draft does not change any cost price until it is posted.'
+      description: >-
+        Supplier must be active and each SKU must have an active supply link to that supplier.
+        Invalid supplier or missing/disabled supply links return 400 VALIDATION_ERROR with
+        fieldErrors on supplierId or items.{index}.variantId. No document or stock is changed on failure.
+        Each line may carry an editable quoted cost (`unitCost`, integer VND). When omitted it defaults to the active supplier variant quote. Posting overwrites the supplier quote and the variant official cost with the posted unit cost.
       security:
         - bearerAuth: []
       requestBody:
@@ -2380,6 +2566,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GoodsReceiptDetailResponse'
+
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
 
   /admin/goods-receipts/{id}:
     get:
@@ -2403,6 +2592,7 @@ paths:
     patch:
       tags: [Admin Goods Receipts]
       summary: Update draft goods receipt
+      description: Validates active supplier and supply links as on create; invalid input returns 400 with fieldErrors and preserves the draft.
       security:
         - bearerAuth: []
       parameters:
@@ -2511,6 +2701,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -2543,6 +2734,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - name: variantId
@@ -2582,6 +2774,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - name: status
@@ -2596,6 +2789,12 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/ISODateTime'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [adjustmentCode, createdAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
       responses:
         '200':
           description: Operation result
@@ -2717,6 +2916,92 @@ paths:
         '409':
           $ref: '#/components/responses/ErrorResponse'
 
+  /admin/promotions/voucher-code:
+    post:
+      tags: [Admin Promotions]
+      summary: Allocate a voucher business code before saving
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Allocates a unique sequence number; no voucher is created and gaps are allowed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+  /admin/promotions/voucher-programs:
+    post:
+      tags: [Admin Promotions]
+      summary: Create a single-code voucher program atomically
+      description: One program state, one voucher usage limit, one discount value. Program description defaults to null; no duplicate program usage cap is stored. Code is required and normalized to uppercase. Product/order promotion APIs are unchanged.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoucherProgramInput'
+      responses:
+        '201':
+          description: Both program and voucher saved in one transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoucherProgramResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /admin/promotions/{id}/voucher-program:
+    put:
+      tags: [Admin Promotions]
+      summary: Update a single-code voucher program atomically
+      description: Checks program and voucher versions. Preserves existing description and order snapshots, removes the redundant program cap, and uses the requested voucher cap. Legacy inactive codes are represented by program PAUSED. Multiple-code programs must use the existing APIs. An ENDED program cannot be edited here.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VoucherProgramInput'
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      minimum: 1
+                    voucherVersion:
+                      type: integer
+                      minimum: 1
+      responses:
+        '200':
+          description: Both versions, configuration and metadata updated atomically.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoucherProgramResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
   /admin/promotions:
     get:
       tags: [Admin Promotions]
@@ -2724,6 +3009,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -3169,6 +3455,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -3228,6 +3515,7 @@ paths:
     post:
       tags: [Admin Orders]
       summary: Confirm order and deduct stock
+      description: Purchases cannot reduce physical SKU stock below lowStockThreshold. Returns 409 INSUFFICIENT_STOCK when quantity exceeds max(0, stockQuantity - lowStockThreshold). Cart additions check the cumulative quantity; pending orders do not reserve stock and confirmation rechecks under locks.
       security:
         - bearerAuth: []
       parameters:
@@ -3514,6 +3802,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/LimitQuery'
         - $ref: '#/components/parameters/SearchQuery'
@@ -3721,7 +4010,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/DashboardDataResponse'
 
   /admin/insights/restock:
     get:
@@ -3755,122 +4044,74 @@ paths:
         '403':
           $ref: '#/components/responses/ErrorResponse'
 
-  /admin/reports/sales:
+  /admin/reports/summary:
     get:
       tags: [Admin Reports]
-      summary: Sales report
+      summary: summary document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
-  /admin/reports/payments:
+  /admin/reports/employees:
     get:
       tags: [Admin Reports]
-      summary: Payments and reconciliations report
+      summary: employees document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
-  /admin/reports/inventory:
+  /admin/reports/customers:
     get:
       tags: [Admin Reports]
-      summary: Inventory and stock valuation report
+      summary: customers document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
-
-  /admin/reports/purchases:
-    get:
-      tags: [Admin Reports]
-      summary: Purchases and goods receipts report
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
   /admin/reports/products:
     get:
       tags: [Admin Reports]
-      summary: Product and variant sales statistics by quantity and snapshot unit price
+      summary: products document matrix report
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Operation result
+          description: Posted document matrix, global totals before pagination
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportDataResponse'
-
-  /admin/reports/promotions:
-    get:
-      tags: [Admin Reports]
-      summary: Promotions and voucher usage report
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDataResponse'
-
-  /admin/reports/activity:
-    get:
-      tags: [Admin Reports]
-      summary: System and staff activity audit report
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
-      responses:
-        '200':
-          description: Operation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDataResponse'
+                $ref: '#/components/schemas/ReportMatrixResponse'
 
   /admin/reports/{reportType}/export:
     get:
       tags: [Admin Reports]
-      summary: Export report data
+      summary: Export a complete document matrix
       security:
         - bearerAuth: []
       parameters:
@@ -3879,22 +4120,168 @@ paths:
           required: true
           schema:
             type: string
-            enum: [sales, payments, inventory, purchases, products, promotions, activity]
+            enum: [summary, employees, customers, products]
         - name: format
           in: query
           required: true
           schema:
             type: string
             enum: [xlsx, pdf]
-        - $ref: '#/components/parameters/ReportCommonQueryParams'
+        - $ref: '#/components/parameters/ReportMatrixQuery'
       responses:
         '200':
-          description: Exported report file
+          description: All matching rows, up to 10000; same aggregation as JSON
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
+
+  /admin/reports/excel/read:
+    post:
+      tags: [Admin Reports]
+      summary: Read a Halora matrix workbook without writing business data
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Validated report snapshot from an XLSX workbook, maximum 10 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportMatrixResponse'
+
+  /banners:
+    get:
+      tags: [Storefront]
+      summary: List active banners for customer storefront
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: List of active banners
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicBannerListResponse'
+
+  /admin/banners:
+    get:
+      tags: [Admin Banners]
+      summary: Admin list banners
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AdvancedFilterQuery'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ActiveStatus'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [code, sortOrder, createdAt, updatedAt]
+        - $ref: '#/components/parameters/SortOrderQuery'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerPaginatedResponse'
+    post:
+      tags: [Admin Banners]
+      summary: Admin create banner
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BannerInput'
+      responses:
+        '201':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerResponse'
+
+  /admin/banners/{id}:
+    get:
+      tags: [Admin Banners]
+      summary: Admin get banner detail
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerResponse'
+    patch:
+      tags: [Admin Banners]
+      summary: Admin update banner
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BannerUpdateInput'
+      responses:
+        '200':
+          description: Operation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerResponse'
+    delete:
+      tags: [Admin Banners]
+      summary: Admin delete banner
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        '204':
+          description: Banner deleted
+
 
 components:
   securitySchemes:
@@ -3906,8 +4293,31 @@ components:
       type: apiKey
       in: cookie
       name: refreshToken
+    customerCookieAuth:
+      type: apiKey
+      in: cookie
+      name: haloraCustomerRefresh
 
   parameters:
+    AdvancedFilterQuery:
+      name: advancedFilter
+      in: query
+      description: >-
+        Optional JSON condition tree for this administrator list. A group has
+        kind=group, logic=AND|OR, children and optional boolean not; a condition has
+        kind=condition, field, operator, optional value and optional boolean not.
+        Operators: eq, ne, gt, gte, lt, lte, contains, notContains, isNull, notNull.
+        Only fields/operators allowed for this resource are accepted. Maximum 20
+        conditions, 3 group levels and 4096 bytes after percent encoding. Dates
+        use YYYY-MM-DD calendar days in Asia/Ho_Chi_Minh; integer VND values are
+        strings. Null comparisons are false before NOT. Existing filters and
+        authorization are always combined with the entire tree using AND.
+        Filtering precedes counting and pagination. See docs/handoff/advanced-search.md.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 4096
+      example: '{"kind":"group","logic":"AND","children":[{"kind":"condition","field":"status","operator":"eq","value":"ACTIVE"}]}'
     PageQuery:
       name: page
       in: query
@@ -3930,24 +4340,12 @@ components:
         type: string
     SortOrderQuery:
       name: sortOrder
+      description: Business code and SKU fields sort by prefix and numeric sequence before pagination (SP99 precedes SP100 in ascending order).
       in: query
       schema:
         type: string
         enum: [asc, desc]
         default: desc
-    PriceOperatorQuery:
-      name: priceOperator
-      in: query
-      description: 'Comparison operator applied to the product price. Storefront and admin both compare the lowest variant sale price: storefront uses ACTIVE variants only, admin includes every variant. Requires priceValue.'
-      schema:
-        type: string
-        enum: [GT, LT, GTE, LTE, EQ, NE]
-    PriceValueQuery:
-      name: priceValue
-      in: query
-      description: 'Integer VND amount compared with the product price using priceOperator. Requires priceOperator.'
-      schema:
-        $ref: '#/components/schemas/Money'
     IdempotencyKeyHeader:
       name: Idempotency-Key
       in: header
@@ -3956,50 +4354,52 @@ components:
         type: string
         format: uuid
         description: Unique key preventing duplicated mutations
-    ReportCommonQueryParams:
-      name: reportFilter
+    ReportMatrixQuery:
+      name: reportQuery
       in: query
+      description: >-
+        Calendar periods in Asia/Ho_Chi_Minh. Summary supports RANGE/MONTH/QUARTER/YEAR,
+        products QUARTER/YEAR, employees/customers YEAR. RANGE requires inclusive from/to
+        dates, MONTH/QUARTER accept year, YEAR accepts fromYear/toYear (at most 10 years).
+        Only employees/products can select INVOICE or GOODS_RECEIPT; customers use INVOICE,
+        summary combines both. Only POSTED documents qualify. Global totals precede pagination.
       schema:
         type: object
         properties:
+          grain:
+            type: string
+            enum: [RANGE, MONTH, QUARTER, YEAR]
+          source:
+            type: string
+            enum: [INVOICE, GOODS_RECEIPT]
           from:
-            $ref: '#/components/schemas/ISODateTime'
+            type: string
+            format: date
           to:
-            $ref: '#/components/schemas/ISODateTime'
+            type: string
+            format: date
           year:
             type: integer
-            minimum: 2000
-            maximum: 2100
-            description: Reporting year in Asia/Ho_Chi_Minh. Defaults to the current year when from/to are omitted.
-          quarter:
+            minimum: 1
+            maximum: 9999
+          fromYear:
             type: integer
             minimum: 1
-            maximum: 4
-            description: Optional quarter inside the reporting year.
-          compareFrom:
-            $ref: '#/components/schemas/ISODateTime'
-          compareTo:
-            $ref: '#/components/schemas/ISODateTime'
-          productId:
-            $ref: '#/components/schemas/UUID'
-          variantId:
-            $ref: '#/components/schemas/UUID'
-          categoryId:
-            $ref: '#/components/schemas/UUID'
-          employeeId:
-            $ref: '#/components/schemas/UUID'
-          supplierId:
-            $ref: '#/components/schemas/UUID'
-          orderStatus:
-            $ref: '#/components/schemas/OrderStatus'
-          paymentStatus:
-            $ref: '#/components/schemas/PaymentStatus'
+            maximum: 9999
+          toYear:
+            type: integer
+            minimum: 1
+            maximum: 9999
           page:
             type: integer
+            minimum: 1
             default: 1
           limit:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 20
+
 
   responses:
     ErrorResponse:
@@ -4065,13 +4465,13 @@ components:
     DiscountScope:
       type: string
       enum: [PRODUCT, ORDER, VOUCHER]
-    ReportMetricUnit:
+    DashboardMetricUnit:
       type: string
       enum: [VND, COUNT, QUANTITY]
-    ReportColumnType:
+    DashboardColumnType:
       type: string
       enum: [TEXT, MONEY, NUMBER, DATETIME, STATUS]
-    ReportSourceType:
+    DashboardSourceType:
       type: string
       enum: [ORDER, INVOICE, GOODS_RECEIPT]
 
@@ -4260,10 +4660,10 @@ components:
           $ref: '#/components/schemas/StaffAuthResult'
 
     CustomerAuthResult:
+      description: COOKIE transport omits refreshToken; TOKEN transport returns it for native secure storage.
       allOf:
         - $ref: '#/components/schemas/StaffAuthResult'
         - type: object
-          required: [refreshToken]
           properties:
             refreshToken:
               type: string
@@ -4450,12 +4850,67 @@ components:
         status:
           $ref: '#/components/schemas/ActiveStatus'
 
+    ProductCreateInput:
+      allOf:
+        - $ref: '#/components/schemas/ProductInput'
+        - type: object
+          properties:
+            initialVariant:
+              type: object
+              required: [salePrice]
+              properties:
+                salePrice:
+                  $ref: '#/components/schemas/Money'
+                referenceCostPrice:
+                  type: string
+                  pattern: '^[0-9]+$'
+                  maxLength: 18
+                  nullable: true
+                lowStockThreshold:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: Defaults to 5 when omitted.
+
     ProductResponse:
       type: object
       required: [data]
       properties:
         data:
           $ref: '#/components/schemas/Product'
+
+    ProductVariantSummary:
+      type: object
+      required: [variantCount, stockQuantity, minPrice, maxPrice]
+      properties:
+        variantCount:
+          type: integer
+          minimum: 0
+        stockQuantity:
+          type: string
+          pattern: '^[0-9]+$'
+        minPrice:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+        maxPrice:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+
+    AdminProductListItem:
+      allOf:
+        - $ref: '#/components/schemas/Product'
+        - type: object
+          required: [searchSkus, variantSummary]
+          properties:
+            searchSkus:
+              type: array
+              description: All variant SKUs, including inactive variants, matching existing server SKU search.
+              items:
+                type: string
+            variantSummary:
+              $ref: '#/components/schemas/ProductVariantSummary'
 
     ProductPaginatedResponse:
       type: object
@@ -4464,7 +4919,7 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Product'
+            $ref: '#/components/schemas/AdminProductListItem'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
@@ -4642,8 +5097,20 @@ components:
     # Public Storefront Models
     PublicProductVariant:
       type: object
-      required: [id, productId, sku, name, color, volumeMl, weightGrams, salePrice, stockQuantity, status]
+      required: [id, productId, sku, name, color, volumeMl, weightGrams, salePrice, stockQuantity, availableQuantity, status]
       properties:
+        discountedPrice:
+          $ref: '#/components/schemas/Money'
+        productDiscountAmount:
+          $ref: '#/components/schemas/Money'
+        lineTotal:
+          $ref: '#/components/schemas/Money'
+        discountPercent:
+          type: string
+          description: Effective discount percentage rounded down to two decimal places.
+        promotionName:
+          type: string
+          nullable: true
         id:
           $ref: '#/components/schemas/UUID'
         productId:
@@ -4663,6 +5130,10 @@ components:
           nullable: true
         salePrice:
           $ref: '#/components/schemas/Money'
+        availableQuantity:
+          type: integer
+          minimum: 0
+          description: Maximum purchasable quantity, max(0, stockQuantity minus the SKU lowStockThreshold).
         stockQuantity:
           type: integer
         status:
@@ -4670,8 +5141,26 @@ components:
 
     PublicProductSummary:
       type: object
-      required: [id, code, name, slug, categoryId, categoryName, brandId, brandName, thumbnailUrl, priceFrom, isFeatured]
+      required: [id, code, name, slug, categoryId, categoryName, brandId, brandName, thumbnailUrl, priceFrom, isFeatured, discountedPriceFrom, discountedPriceTo]
       properties:
+        discountPercent:
+          type: string
+          description: Effective discount of the lowest discounted-price variant, truncated to two decimals.
+        originalPriceFrom:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+          description: Original unit price of the variant with the lowest discounted unit price.
+        discountedPriceFrom:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+          description: Lowest single-unit price after product promotions across ACTIVE variants; null when none exist.
+        discountedPriceTo:
+          type: string
+          pattern: '^[0-9]+$'
+          nullable: true
+          description: Highest single-unit price after product promotions across ACTIVE variants; null when none exist. Equal to discountedPriceFrom when all prices match. Summary bounds always use quantity 1, including on detail requests with another quantity.
         id:
           $ref: '#/components/schemas/UUID'
         code:
@@ -4698,6 +5187,30 @@ components:
         isFeatured:
           type: boolean
 
+    PublicProductListItem:
+      allOf:
+        - $ref: '#/components/schemas/PublicProductSummary'
+        - type: object
+          required: [searchSkus, filterVariants]
+          properties:
+            filterVariants:
+              type: array
+              description: Active variants only. Single-unit price after product promotions and purchasability of that same variant. No inventory counts, costs or supplier data. Empty when no active variants exist.
+              items:
+                type: object
+                required: [discountedPrice, inStock]
+                properties:
+                  discountedPrice:
+                    $ref: '#/components/schemas/Money'
+                  inStock:
+                    type: boolean
+                    description: True when stock exceeds the SKU low-stock threshold, matching availableQuantity greater than zero.
+            searchSkus:
+              type: array
+              description: All variant SKUs, including inactive variants, matching existing server SKU search. No internal prices or inventory are exposed.
+              items:
+                type: string
+
     PublicProductSummaryPaginatedResponse:
       type: object
       required: [data, meta]
@@ -4705,29 +5218,9 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/PublicProductSummary'
+            $ref: '#/components/schemas/PublicProductListItem'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
-
-    ProductPriceRange:
-      type: object
-      required: [minPrice, maxPrice]
-      properties:
-        minPrice:
-          type: string
-          pattern: '^[0-9]+$'
-          nullable: true
-        maxPrice:
-          type: string
-          pattern: '^[0-9]+$'
-          nullable: true
-
-    ProductPriceRangeResponse:
-      type: object
-      required: [data]
-      properties:
-        data:
-          $ref: '#/components/schemas/ProductPriceRange'
 
     PublicProductDetail:
       allOf:
@@ -4972,12 +5465,13 @@ components:
               $ref: '#/components/schemas/ActiveStatus'
             roleIds:
               type: array
+              maxItems: 1
               items:
                 $ref: '#/components/schemas/UUID'
 
     EmployeeInput:
       type: object
-      required: [fullName, phone, email, position, status]
+      required: [fullName, phone, email, status]
       properties:
         fullName:
           type: string
@@ -4988,6 +5482,8 @@ components:
           format: email
         position:
           type: string
+          deprecated: true
+          description: Legacy metadata only. Omit in new clients; assigned employee roles are maintained separately.
         status:
           $ref: '#/components/schemas/ActiveStatus'
 
@@ -5023,6 +5519,13 @@ components:
           maxLength: 128
           type: string
 
+        roleIds:
+          type: array
+          maxItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/UUID'
+
     EmployeeRoleAssignInput:
       type: object
       required: [roleIds, version]
@@ -5046,6 +5549,7 @@ components:
               pattern: '^TK[0-9]{2,}$'
             roleIds:
               type: array
+              maxItems: 1
               items:
                 $ref: '#/components/schemas/UUID'
             realm:
@@ -5065,6 +5569,74 @@ components:
               format: uuid
               nullable: true
 
+    AccountPermissionOverride:
+      type: object
+      required: [permissionId, effect]
+      properties:
+        permissionId:
+          $ref: '#/components/schemas/UUID'
+        effect:
+          type: string
+          enum: [ALLOW, DENY]
+
+    AccountAccessInput:
+      type: object
+      required: [roleIds, permissionOverrides, version]
+      properties:
+        roleIds:
+          type: array
+          uniqueItems: true
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/UUID'
+        permissionOverrides:
+          type: array
+          maxItems: 0
+          description: Per-account exceptions are no longer supported; permissions come only from the single fixed role. Send an empty array.
+          items:
+            $ref: '#/components/schemas/AccountPermissionOverride'
+        version:
+          type: integer
+          minimum: 1
+
+    AccountAccess:
+      type: object
+      required: [account, employee, roles, permissionOverrides, inheritedPermissionIds, effectivePermissionIds, restrictedPermissionIds, version]
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        employee:
+          $ref: '#/components/schemas/Employee'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        permissionOverrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountPermissionOverride'
+        inheritedPermissionIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+        effectivePermissionIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+        restrictedPermissionIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/UUID'
+        version:
+          type: integer
+
+    AccountAccessResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountAccess'
+
     AccountRoleAssignInput:
       type: object
       required: [roleIds, version]
@@ -5077,6 +5649,40 @@ components:
             $ref: '#/components/schemas/UUID'
         version:
           type: integer
+
+    CreateAccountInput:
+      type: object
+      description: Conditional profile requirements are described on POST /admin/accounts. CUSTOMER never accepts staff fields; STAFF links employeeId or creates a new profile.
+      required: [realm, username, email, password]
+      properties:
+        realm:
+          $ref: '#/components/schemas/AccountRealm'
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+        fullName:
+          type: string
+        phone:
+          type: string
+        position:
+          type: string
+          deprecated: true
+          description: Legacy staff metadata only. Omit in new clients; use roleIds for employee roles.
+        employeeId:
+          $ref: '#/components/schemas/UUID'
+        roleIds:
+          type: array
+          uniqueItems: true
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/UUID'
 
     AccountStatusUpdateInput:
       type: object
@@ -5163,7 +5769,7 @@ components:
     # Cart
     CartItem:
       type: object
-      required: [id, productId, variantId, productName, variantName, sku, thumbnailUrl, quantity, unitPrice, lineSubtotal, stockQuantity, isAvailable]
+      required: [id, productId, variantId, productName, variantName, sku, thumbnailUrl, quantity, unitPrice, lineSubtotal, stockQuantity, availableQuantity, isAvailable]
       properties:
         id:
           $ref: '#/components/schemas/UUID'
@@ -5186,6 +5792,10 @@ components:
           $ref: '#/components/schemas/Money'
         lineSubtotal:
           $ref: '#/components/schemas/Money'
+        availableQuantity:
+          type: integer
+          minimum: 0
+          description: Maximum purchasable quantity, max(0, stockQuantity minus the SKU lowStockThreshold).
         stockQuantity:
           type: integer
         isAvailable:
@@ -5242,6 +5852,39 @@ components:
           type: string
         note:
           type: string
+
+    CartQuoteInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutItemInput'
+        voucherCode:
+          type: string
+
+    CartQuote:
+      type: object
+      required: [items, amounts, discounts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuotedOrderItem'
+        amounts:
+          $ref: '#/components/schemas/OrderAmounts'
+        discounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppliedDiscount'
+
+    CartQuoteResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CartQuote'
 
     CheckoutQuoteInput:
       allOf:
@@ -5898,7 +6541,9 @@ components:
 
     GoodsReceiptItemInput:
       type: object
-      required: [variantId, quantity, unitCost]
+      description: unitCost is an editable quoted cost (integer VND). When omitted the server uses the active supplier/SKU quotedCostPrice. Posting writes the saved unit cost to supplier_variants.quoted_cost_price and product_variants.reference_cost_price.
+      additionalProperties: false
+      required: [variantId, quantity]
       properties:
         variantId:
           $ref: '#/components/schemas/UUID'
@@ -6094,6 +6739,15 @@ components:
         - type: object
           required: [code, name, description, startsAt, endsAt, status, hasUsage, type, hasConditions]
           properties:
+            committedUses:
+              type: integer
+              description: Pending holds and consumed orders, excluding cancelled orders.
+            maxUses:
+              type: integer
+              nullable: true
+              minimum: 0
+              maximum: 2147483647
+              description: Total distinct non-cancelled orders; null unlimited, zero disabled.
             type:
               $ref: '#/components/schemas/PromotionType'
             hasConditions:
@@ -6118,6 +6772,12 @@ components:
       type: object
       required: [name, description, startsAt, endsAt, status, type]
       properties:
+        maxUses:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 2147483647
+          description: Total distinct non-cancelled orders; null unlimited, zero disabled.
         type:
           $ref: '#/components/schemas/PromotionType'
         name:
@@ -6156,6 +6816,15 @@ components:
         - type: object
           required: [code, hasUsage, promotionId, productId, variantId, discountPercent, minQuantity, maxDiscountAmount]
           properties:
+            discountType:
+              type: string
+              enum: [PERCENT, FIXED]
+              description: Defaults to PERCENT for existing clients.
+            discountAmount:
+              type: string
+              pattern: '^[0-9]{1,18}$'
+              nullable: true
+              description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
             code:
               type: string
             hasUsage:
@@ -6186,6 +6855,15 @@ components:
         - minQuantity
         - maxDiscountAmount
       properties:
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          description: Defaults to PERCENT for existing clients.
+        discountAmount:
+          type: string
+          pattern: '^[0-9]{1,18}$'
+          nullable: true
+          description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
         productId:
           $ref: '#/components/schemas/UUID'
         variantId:
@@ -6227,6 +6905,15 @@ components:
         - type: object
           required: [code, hasUsage, promotionId, minOrderAmount, discountPercent, maxDiscountAmount]
           properties:
+            discountType:
+              type: string
+              enum: [PERCENT, FIXED]
+              description: Defaults to PERCENT for existing clients.
+            discountAmount:
+              type: string
+              pattern: '^[0-9]{1,18}$'
+              nullable: true
+              description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
             code:
               type: string
             hasUsage:
@@ -6249,6 +6936,15 @@ components:
         - discountPercent
         - maxDiscountAmount
       properties:
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          description: Defaults to PERCENT for existing clients.
+        discountAmount:
+          type: string
+          pattern: '^[0-9]{1,18}$'
+          nullable: true
+          description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
         minOrderAmount:
           $ref: '#/components/schemas/Money'
         discountPercent:
@@ -6282,6 +6978,15 @@ components:
         - type: object
           required: [hasUsage, promotionId, code, discountPercent, minOrderAmount, maxDiscountAmount, maxUses, usedCount, reservedCount, perCustomerLimit, status]
           properties:
+            discountType:
+              type: string
+              enum: [PERCENT, FIXED]
+              description: Defaults to PERCENT for existing clients.
+            discountAmount:
+              type: string
+              pattern: '^[0-9]{1,18}$'
+              nullable: true
+              description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
             hasUsage:
               type: boolean
             promotionId:
@@ -6308,8 +7013,62 @@ components:
             status:
               $ref: '#/components/schemas/ActiveStatus'
 
+    VoucherProgramInput:
+      type: object
+      required: [name, code, discountType, discountValue, startsAt, endsAt, status]
+      properties:
+        name:
+          type: string
+        code:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Custom code such as BEAUTY01, SALE10 or WELCOME, or an automatically allocated VC code. Trimmed, normalized to uppercase and unique without case sensitivity. Existing codes cannot be changed.
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+        discountValue:
+          type: string
+          description: One positive value. PERCENT is at most 100 with two decimal places; FIXED is integer VND with at most 18 digits.
+        maxDiscountAmount:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+        minOrderAmount:
+          $ref: '#/components/schemas/Money'
+        maxUses:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 2147483647
+          description: Null or omitted means unlimited; zero allows no usage. This is the sole cap for a single-code program.
+        perCustomerLimit:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Defaults to 1.
+        startsAt:
+          $ref: '#/components/schemas/ISODateTime'
+        endsAt:
+          $ref: '#/components/schemas/ISODateTime'
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, PAUSED]
+    VoucherProgramResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [promotion, voucher]
+          properties:
+            promotion:
+              $ref: '#/components/schemas/Promotion'
+            voucher:
+              $ref: '#/components/schemas/Voucher'
+
     VoucherInput:
-      description: Code is generated when omitted. Existing codes cannot be changed. Null maxUses is unlimited; zero limits allow no use.
+      description: Custom code is trimmed and normalized to uppercase; no prefix or numeric suffix is required. Code is generated as VC01, VC02 etc. when omitted. Existing codes cannot be changed. Null maxUses is unlimited; zero limits allow no use.
       type: object
       required:
         - discountPercent
@@ -6319,9 +7078,19 @@ components:
         - perCustomerLimit
         - status
       properties:
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          description: Defaults to PERCENT for existing clients.
+        discountAmount:
+          type: string
+          pattern: '^[0-9]{1,18}$'
+          nullable: true
+          description: Fixed VND discount per qualifying line or order; requires discountPercent zero.
         code:
           type: string
-          pattern: ^VC[0-9]{2,}$
+          minLength: 1
+          maxLength: 255
         discountPercent:
           $ref: '#/components/schemas/Percentage'
         minOrderAmount:
@@ -6361,7 +7130,7 @@ components:
           $ref: '#/components/schemas/PaginationMeta'
 
     # Reports & Dashboard
-    ReportMetric:
+    DashboardMetric:
       type: object
       required: [key, label, value, unit]
       properties:
@@ -6372,9 +7141,9 @@ components:
         value:
           type: string
         unit:
-          $ref: '#/components/schemas/ReportMetricUnit'
+          $ref: '#/components/schemas/DashboardMetricUnit'
 
-    ReportSeriesPoint:
+    DashboardSeriesPoint:
       type: object
       required: [period, value]
       properties:
@@ -6383,7 +7152,7 @@ components:
         value:
           type: string
 
-    ReportSeries:
+    DashboardSeries:
       type: object
       required: [key, name, unit, points]
       properties:
@@ -6392,13 +7161,13 @@ components:
         name:
           type: string
         unit:
-          $ref: '#/components/schemas/ReportMetricUnit'
+          $ref: '#/components/schemas/DashboardMetricUnit'
         points:
           type: array
           items:
-            $ref: '#/components/schemas/ReportSeriesPoint'
+            $ref: '#/components/schemas/DashboardSeriesPoint'
 
-    ReportColumn:
+    DashboardColumn:
       type: object
       required: [key, label, type]
       properties:
@@ -6407,9 +7176,9 @@ components:
         label:
           type: string
         type:
-          $ref: '#/components/schemas/ReportColumnType'
+          $ref: '#/components/schemas/DashboardColumnType'
 
-    ReportRow:
+    DashboardRow:
       type: object
       required: [key, values, sourceType, sourceId]
       properties:
@@ -6424,42 +7193,262 @@ components:
               - type: 'null'
         sourceType:
           allOf:
-            - $ref: '#/components/schemas/ReportSourceType'
+            - $ref: '#/components/schemas/DashboardSourceType'
           nullable: true
         sourceId:
           type: string
           format: uuid
           nullable: true
 
-    ReportData:
+    DashboardData:
       type: object
       required: [metrics, series, columns, rows, meta]
       properties:
         metrics:
           type: array
           items:
-            $ref: '#/components/schemas/ReportMetric'
+            $ref: '#/components/schemas/DashboardMetric'
         series:
           type: array
           items:
-            $ref: '#/components/schemas/ReportSeries'
+            $ref: '#/components/schemas/DashboardSeries'
         columns:
           type: array
           items:
-            $ref: '#/components/schemas/ReportColumn'
+            $ref: '#/components/schemas/DashboardColumn'
         rows:
           type: array
           items:
-            $ref: '#/components/schemas/ReportRow'
+            $ref: '#/components/schemas/DashboardRow'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
-    ReportDataResponse:
+    DashboardDataResponse:
       type: object
       required: [data]
       properties:
         data:
-          $ref: '#/components/schemas/ReportData'
+          $ref: '#/components/schemas/DashboardData'
+
+    ReportAmount:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]*)$'
+      description: Exact integer VND aggregate, signed and not restricted to one document amount
+    ReportPeriod:
+      type: object
+      required: [key, label, from, to]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+    ReportCell:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          $ref: '#/components/schemas/ReportAmount'
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    ReportMatrixRow:
+      type: object
+      required: [key, id, code, name, values, total]
+      properties:
+        key:
+          type: string
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        code:
+          type: string
+          nullable: true
+        name:
+          type: string
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCell'
+        total:
+          $ref: '#/components/schemas/ReportCell'
+    ReportMatrixTotals:
+      type: object
+      required: [values, total]
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCell'
+        total:
+          $ref: '#/components/schemas/ReportCell'
+    ReportMatrix:
+      type: object
+      required: [type, title, source, grain, from, to, generatedAt, periods, rows, totals, meta]
+      properties:
+        type:
+          type: string
+          enum: [summary, employees, customers, products]
+        title:
+          type: string
+        source:
+          type: string
+          enum: [INVOICE, GOODS_RECEIPT, BOTH]
+        grain:
+          type: string
+          enum: [RANGE, MONTH, QUARTER, YEAR]
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        generatedAt:
+          $ref: '#/components/schemas/ISODateTime'
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportPeriod'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportMatrixRow'
+        totals:
+          allOf:
+            - $ref: '#/components/schemas/ReportMatrixTotals'
+          nullable: true
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    ReportMatrixResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ReportMatrix'
+
+    Banner:
+      allOf:
+        - $ref: '#/components/schemas/EntityMetadata'
+        - type: object
+          required: [code, title, mediaId, status, sortOrder]
+          properties:
+            code:
+              type: string
+            title:
+              type: string
+            subtitle:
+              type: string
+              nullable: true
+            mediaId:
+              $ref: '#/components/schemas/UUID'
+            imageUrl:
+              type: string
+              nullable: true
+            linkUrl:
+              type: string
+              nullable: true
+            sortOrder:
+              type: integer
+            status:
+              $ref: '#/components/schemas/ActiveStatus'
+
+    PublicBanner:
+      type: object
+      required: [id, code, title, imageUrl, sortOrder, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        code:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        imageUrl:
+          type: string
+        linkUrl:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+
+    BannerInput:
+      type: object
+      required: [title, mediaId, status]
+      properties:
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        mediaId:
+          $ref: '#/components/schemas/UUID'
+        linkUrl:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+
+    BannerUpdateInput:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        mediaId:
+          $ref: '#/components/schemas/UUID'
+        linkUrl:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ActiveStatus'
+
+    BannerResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/Banner'
+
+    BannerPaginatedResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Banner'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PublicBannerListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicBanner'
 
     RestockInsight:
       type: object

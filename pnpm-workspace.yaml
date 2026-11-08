@@ -1,8 +1,10 @@
 packages:
-  - 'packages/*'
-  - 'apps/*'
+  - 'packages/api-client'
+  - 'apps/api'
+  - 'apps/admin'
+  - 'apps/storefront'
 
-nodeLinker: hoisted
+nodeLinker: isolated
 
 allowBuilds:
   '@scarf/scarf': false

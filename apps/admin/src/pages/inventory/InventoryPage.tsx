@@ -42,6 +42,7 @@ export const InventoryPage: React.FC = () => {
   const [movementType, setMovementType] = useState<StockMovementType | undefined>(undefined);
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null]>([null, null]);
 
+
   // Query Balances
   const {
     data: balancesData,
@@ -58,6 +59,8 @@ export const InventoryPage: React.FC = () => {
         limit: balanceLimit,
         search: balanceSearch || undefined,
         lowStockOnly: lowStockOnly || undefined,
+        sortBy: "sku",
+        sortOrder: "asc",
       }),
   });
 

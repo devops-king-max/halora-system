@@ -46,25 +46,27 @@ export const LoginPage: React.FC = () => {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #fceef1 0%, #f7f8fa 100%)",
-        padding: "20px",
+        background: "radial-gradient(circle at 50% 30%, #fdf2f4 0%, #faf6f5 60%, #f4ecee 100%)",
+        padding: "24px",
       }}
     >
       <Card
         style={{
-          width: 420,
-          boxShadow: "0 8px 24px rgba(192, 92, 116, 0.12)",
-          borderRadius: 12,
-          border: "1px solid #f3d2db",
+          width: 440,
+          boxShadow: "0 16px 40px rgba(192, 92, 116, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04)",
+          borderRadius: 20,
+          border: "1px solid #efe3e6",
+          padding: "12px",
         }}
       >
         <div style={{ textAlign: "center", marginBottom: 24 }}>
           <div
             style={{
-              width: 52,
-              height: 52,
-              borderRadius: "50%",
-              background: "#c05c74",
+              width: 56,
+              height: 56,
+              borderRadius: "16px",
+              background: "linear-gradient(135deg, #c05c74 0%, #e07a8f 100%)",
+              boxShadow: "0 4px 14px rgba(192, 92, 116, 0.35)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",

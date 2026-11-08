@@ -12,6 +12,7 @@ import { OrdersService } from './commerce/orders.service';
 import { DocumentsService } from './inventory/documents.service';
 import { ReportsService } from './reports/reports.service';
 import { InsightsService } from './insights/insights.service';
+import { DashboardService } from './reports/dashboard.service';
 import { FilesService, Download } from './files/files.service';
 import { AssistantService } from './assistant/assistant.service';
 
@@ -19,8 +20,8 @@ import { AssistantService } from './assistant/assistant.service';
 export class ApiController {
   readonly contract=new Contract();
   private readonly routes=new Routes();
-  constructor(@Inject(Database)private readonly db:Database,@Inject(AuthService)private readonly auth:AuthService,@Inject(CatalogService)catalog:CatalogService,@Inject(CustomerService)customers:CustomerService,@Inject(OrdersService)orders:OrdersService,@Inject(DocumentsService)documents:DocumentsService,@Inject(ReportsService)reports:ReportsService,@Inject(InsightsService)insights:InsightsService,@Inject(FilesService)files:FilesService,@Inject(AssistantService)assistant:AssistantService){
-    for(const service of [auth,catalog,customers,orders,documents,reports,insights,files,assistant])service.registerRoutes(this.routes);
+  constructor(@Inject(Database)private readonly db:Database,@Inject(AuthService)private readonly auth:AuthService,@Inject(CatalogService)catalog:CatalogService,@Inject(CustomerService)customers:CustomerService,@Inject(OrdersService)orders:OrdersService,@Inject(DocumentsService)documents:DocumentsService,@Inject(ReportsService)reports:ReportsService,@Inject(DashboardService)dashboard:DashboardService,@Inject(InsightsService)insights:InsightsService,@Inject(FilesService)files:FilesService,@Inject(AssistantService)assistant:AssistantService){
+    for(const service of [auth,catalog,customers,orders,documents,reports,dashboard,insights,files,assistant])service.registerRoutes(this.routes);
     const implemented=new Set(this.routes.entries.keys());
     for(const route of this.contract.routes){const key=`${route.method} ${route.path}`;assert(implemented.delete(key),'INTERNAL_ERROR',`Missing handler: ${key}`,500);}
     assert(!implemented.size,'INTERNAL_ERROR',`Undocumented endpoints: ${[...implemented].join(', ')}`,500);
@@ -50,7 +51,7 @@ export class ApiController {
     const mutating=req.method!=='GET'&&req.method!=='HEAD';
     const execute=async():Promise<unknown>=>{
       const key=req.get('Idempotency-Key');
-      if(key&&actor&&mutating&&!route.path.startsWith('/auth/')){
+      if(key&&actor&&mutating&&!route.path.startsWith('/auth/')&&route.path!=='/admin/reports/excel/read'){
         assert(/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key),'VALIDATION_ERROR','Idempotency-Key phải là UUID hợp lệ.',400);
         const canonical=(v:unknown):unknown=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b)).map(([k,x])=>[k,canonical(x)])):v;
         const fingerprint=createHash('sha256').update(JSON.stringify(canonical({method:req.method,path,body}))).digest('hex');

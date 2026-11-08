@@ -1,7 +1,8 @@
 import { ThumbnailModal, ThumbnailUpload } from "../../components/common/ThumbnailUpload";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Typography,
+  Alert,
   Image,
   Table,
   Button,
@@ -16,8 +17,8 @@ import {
   Tooltip,
   Switch,
   Tag,
-  Slider,
-  Segmented,
+  Radio,
+  InputNumber,
 } from "antd";
 import {
   PlusOutlined,
@@ -30,24 +31,18 @@ import {
   StarOutlined,
   StarFilled,
 } from "@ant-design/icons";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "../../api";
+import { nullableText, vndRule, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
-import { formatDateTime, formatVnd } from "../../utils/format";
+import { formatVnd, formatDateTime } from "../../utils/format";
+import { useAdminProductCatalog } from "./catalog-memory";
+import { paginateProducts, selectCatalogProducts, type AdminProductListItem } from "@halora/api-client";
 import { ApiClientError } from "@halora/api-client";
-import type { PriceOperator, Product, ProductInput } from "@halora/api-client";
-
-const PRICE_OPERATOR_OPTIONS: { value: PriceOperator; label: string }[] = [
-  { value: "GTE", label: "≥" },
-  { value: "GT", label: ">" },
-  { value: "EQ", label: "=" },
-  { value: "LTE", label: "≤" },
-  { value: "LT", label: "<" },
-  { value: "NE", label: "≠" },
-];
+import type { Product, ProductInput, ProductCreateInput } from "@halora/api-client";
 
 const { Title, Text } = Typography;
 
@@ -61,63 +56,34 @@ export const ProductsPage: React.FC = () => {
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
   const [brandId, setBrandId] = useState<string | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
-  const [priceOperator, setPriceOperator] = useState<PriceOperator>("GTE");
-  const [priceValue, setPriceValue] = useState<number | undefined>(undefined);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form] = Form.useForm();
+  const productMode = Form.useWatch('productMode', form);
   const [imageUploading, setImageUploading] = useState(false);
   const [thumbnailTarget, setThumbnailTarget] = useState<Product | null>(null);
 
-  // Fetch active categories for dropdown
-  const { data: categoriesData } = useQuery({
-    queryKey: ["admin", "categories-select"],
-    queryFn: () => apiClient.categories.listAdmin({ limit: 100 }),
-  });
+  const catalog = useAdminProductCatalog();
+  const { isLoading, error, refetch, isFetching } = catalog;
+  const isError = catalog.isError && !catalog.data;
+  const categoriesData = catalog.data && { data: catalog.data.categories };
+  const brandsData = catalog.data && { data: catalog.data.brands };
+  const data = useMemo(() => catalog.data && paginateProducts(selectCatalogProducts(catalog.data,
+    { search, categoryId, brandId, status: statusFilter, sortBy: "code", sortOrder: "asc" }), page, limit),
+  [catalog.data, search, categoryId, brandId, statusFilter, page, limit]);
 
-  // Fetch active brands for dropdown
-  const { data: brandsData } = useQuery({
-    queryKey: ["admin", "brands-select"],
-    queryFn: () => apiClient.brands.listAdmin({ limit: 100 }),
-  });
-
-  // Real price bounds for the advanced price slider, never hardcoded.
-  const { data: priceRange } = useQuery({
-    queryKey: ["admin", "products-price-range"],
-    queryFn: () => apiClient.products.priceRangeAdmin(),
-  });
-  const rangeMin = priceRange ? Number(priceRange.minPrice) : 0;
-  const rangeMax = priceRange ? Number(priceRange.maxPrice) : 0;
-  const priceBoundsAvailable =
-    priceRange !== undefined &&
-    priceRange.minPrice !== null &&
-    priceRange.maxPrice !== null &&
-    Number.isFinite(rangeMin) &&
-    Number.isFinite(rangeMax);
-  const priceStep = rangeMax > rangeMin ? Math.max(1, Math.round((rangeMax - rangeMin) / 100)) : 1;
-  const activePriceOperator = priceValue === undefined ? undefined : priceOperator;
-
-  // Fetch products
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["admin", "products", page, limit, search, categoryId, brandId, statusFilter, activePriceOperator, priceValue],
-    queryFn: () =>
-      apiClient.products.listAdmin({
-        page,
-        limit,
-        search: search || undefined,
-        categoryId,
-        brandId,
-        status: statusFilter,
-        priceOperator: activePriceOperator,
-        priceValue: priceValue === undefined ? undefined : String(Math.round(priceValue)),
-        sortBy: "createdAt",
-        sortOrder: "desc",
-      }),
-  });
+  const renderVariantSummary = (product: AdminProductListItem, field: "quantity" | "price") => {
+    const summary = product.variantSummary;
+    if (summary.variantCount === 0) return <Text type="secondary">Chưa có SKU</Text>;
+    if (field === "quantity") return <Text strong>{new Intl.NumberFormat("vi-VN").format(BigInt(summary.stockQuantity))}</Text>;
+    return <Text strong style={{ color: "#c05c74" }}>
+      {summary.minPrice === summary.maxPrice ? formatVnd(summary.minPrice!) : `${formatVnd(summary.minPrice!)} – ${formatVnd(summary.maxPrice!)}`}
+    </Text>;
+  };
 
   const createMutation = useMutation({
-    mutationFn: (input: ProductInput) => apiClient.products.createAdmin(input),
+    mutationFn: (input: ProductCreateInput) => apiClient.products.createAdmin(input),
     onSuccess: (created) => {
       message.success("Thêm sản phẩm thành công!");
       setModalOpen(false);
@@ -126,6 +92,7 @@ export const ProductsPage: React.FC = () => {
       navigate(`/products/${created.id}`);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -145,6 +112,7 @@ export const ProductsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -179,12 +147,13 @@ export const ProductsPage: React.FC = () => {
   const openCreateModal = () => {
     setEditingProduct(null);
     form.resetFields();
-    form.setFieldsValue({ status: "ACTIVE", isFeatured: false });
+    form.setFieldsValue({ status: "ACTIVE", isFeatured: false, productMode: 'SINGLE', initialVariant: { lowStockThreshold: 5 } });
     setModalOpen(true);
   };
 
   const openEditModal = (prod: Product) => {
     setEditingProduct(prod);
+    form.resetFields();
     form.setFieldsValue({
       thumbnailMediaId: prod.thumbnailMediaId,
       name: prod.name,
@@ -200,15 +169,26 @@ export const ProductsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleFormSubmit = (values: ProductInput) => {
+  const handleFormSubmit = (values: ProductCreateInput & { productMode?: 'SINGLE' | 'MULTIPLE' }) => {
+    const { productMode: mode, initialVariant, ...productValues } = values;
+    const input: ProductInput = {
+      ...productValues,
+      description: nullableText(values.description),
+      ingredients: nullableText(values.ingredients),
+      benefits: nullableText(values.benefits),
+    };
     if (editingProduct) {
       updateMutation.mutate({
         id: editingProduct.id,
-        input: values,
+        input,
         version: editingProduct.version,
       });
     } else {
-      createMutation.mutate(values);
+      createMutation.mutate({ ...input, ...(mode === 'SINGLE' ? { initialVariant: {
+        salePrice: String(initialVariant!.salePrice),
+        referenceCostPrice: nullableText(initialVariant?.referenceCostPrice),
+        lowStockThreshold: initialVariant?.lowStockThreshold ?? 5,
+      } } : {}) });
     }
   };
 
@@ -263,6 +243,18 @@ export const ProductsPage: React.FC = () => {
       ),
     },
     {
+      title: <Tooltip title="Tổng tồn kho thực tế của tất cả SKU, gồm cả SKU ngừng hoạt động.">Số lượng</Tooltip>,
+      key: "stockQuantity",
+      width: 150,
+      render: (_: unknown, record: AdminProductListItem) => renderVariantSummary(record, "quantity"),
+    },
+    {
+      title: <Tooltip title="Giá bán cấu hình của các SKU; hiển thị khoảng giá khi có nhiều mức giá khác nhau.">Đơn giá</Tooltip>,
+      key: "salePrice",
+      width: 230,
+      render: (_: unknown, record: AdminProductListItem) => renderVariantSummary(record, "price"),
+    },
+    {
       title: "Loại sản phẩm",
       dataIndex: "categoryId",
       key: "categoryId",
@@ -308,6 +300,7 @@ export const ProductsPage: React.FC = () => {
                 type="text"
                 size="small"
                 icon={<EditOutlined />}
+                aria-label={`Chỉnh sửa ${record.code}`}
                 onClick={() => openEditModal(record)}
               />
             </Tooltip>
@@ -359,22 +352,26 @@ export const ProductsPage: React.FC = () => {
             placeholder="Tìm theo tên, mã sản phẩm..."
             prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             style={{ width: 260 }}
             allowClear
           />
           <Select
             placeholder="Loại sản phẩm"
+            loading={isLoading}
+            disabled={!catalog.data}
             value={categoryId}
-            onChange={setCategoryId}
+            onChange={(value) => { setCategoryId(value); setPage(1); }}
             style={{ width: 180 }}
             allowClear
             options={categoriesData?.data.map((c) => ({ value: c.id, label: c.name })) || []}
           />
           <Select
             placeholder="Thương hiệu"
+            loading={isLoading}
+            disabled={!catalog.data}
             value={brandId}
-            onChange={setBrandId}
+            onChange={(value) => { setBrandId(value); setPage(1); }}
             style={{ width: 180 }}
             allowClear
             options={brandsData?.data.map((b) => ({ value: b.id, label: b.name })) || []}
@@ -382,7 +379,7 @@ export const ProductsPage: React.FC = () => {
           <Select
             placeholder="Trạng thái"
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(value) => { setStatusFilter(value); setPage(1); }}
             style={{ width: 160 }}
             allowClear
             options={[
@@ -390,44 +387,19 @@ export const ProductsPage: React.FC = () => {
               { value: "INACTIVE", label: "Ngừng hoạt động" },
             ]}
           />
-          {priceBoundsAvailable && (
-            <div style={{ minWidth: 300, flex: "1 1 320px", maxWidth: 420 }}>
-              <Space size={6} style={{ marginBottom: 2 }}>
-                <Text type="secondary">Lọc theo giá</Text>
-                <Segmented
-                  size="small"
-                  value={priceOperator}
-                  onChange={(value) => setPriceOperator(value as PriceOperator)}
-                  options={PRICE_OPERATOR_OPTIONS}
-                />
-                {priceValue !== undefined && (
-                  <Button type="link" size="small" onClick={() => setPriceValue(undefined)}>
-                    Bỏ lọc
-                  </Button>
-                )}
-              </Space>
-              <Slider
-                min={rangeMin}
-                max={rangeMax}
-                step={priceStep}
-                value={priceValue ?? rangeMin}
-                onChange={(value) => setPriceValue(value)}
-                tooltip={{
-                  open: true,
-                  formatter: (value) => formatVnd(String(Math.round(Number(value ?? 0)))),
-                }}
-                marks={{
-                  [rangeMin]: formatVnd(String(rangeMin)),
-                  [rangeMax]: formatVnd(String(rangeMax)),
-                }}
-              />
-            </div>
-          )}
-          <Button icon={<ReloadOutlined spin={isFetching} />} onClick={() => refetch()}>
+          <Button
+            aria-label="Làm mới"
+            disabled={isFetching}
+            icon={<ReloadOutlined spin={isFetching} />}
+            onClick={() => queryClient.invalidateQueries({ queryKey: ["admin", "products"] })}
+          >
             Làm mới
           </Button>
         </Space>
       </Card>
+
+      {catalog.error && catalog.data && <Alert type="warning" showIcon message="Chưa cập nhật được danh sách. Đang hiển thị dữ liệu đã tải." action={<Button onClick={() => void refetch()}>Thử lại</Button>} style={{ marginBottom: 16 }} />}
+
 
       <ApiStateWrapper
         isLoading={isLoading}
@@ -442,14 +414,14 @@ export const ProductsPage: React.FC = () => {
             dataSource={data.data}
             columns={columns}
             rowKey="id"
-            scroll={{ x: 1300 }}
+            scroll={{ x: 1680 }}
             pagination={{
               current: data.meta.page,
               pageSize: data.meta.limit,
               total: data.meta.total,
               showSizeChanger: true,
               onChange: (p, l) => {
-                setPage(p);
+                setPage(l === limit ? p : 1);
                 setLimit(l);
               },
             }}
@@ -528,6 +500,23 @@ export const ProductsPage: React.FC = () => {
               />
             </Form.Item>
           </Space>
+
+          {!editingProduct && <>
+            <Form.Item name="productMode" label="Hình thức sản phẩm" rules={[{ required: true }]}>
+              <Radio.Group options={[{ value: 'SINGLE', label: 'Không có biến thể' }, { value: 'MULTIPLE', label: 'Có nhiều biến thể' }]} />
+            </Form.Item>
+            {productMode === 'SINGLE' ? <>
+              <Form.Item name={['initialVariant', 'salePrice']} label="Giá bán (VND)" rules={[{ required: true, message: 'Vui lòng nhập giá bán' }, vndRule]}>
+                <Input placeholder="Ví dụ: 287100" addonAfter="₫" />
+              </Form.Item>
+              <Form.Item name={['initialVariant', 'referenceCostPrice']} label="Giá vốn tham khảo (VND)" rules={[vndRule]}>
+                <Input placeholder="Ví dụ: 220000" addonAfter="₫" />
+              </Form.Item>
+              <Form.Item name={['initialVariant', 'lowStockThreshold']} label="Ngưỡng cảnh báo sắp hết hàng" rules={[{ required: true, message: 'Vui lòng nhập ngưỡng tồn' }]}>
+                <InputNumber min={0} max={2147483647} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            </> : <Text type="secondary">Nhập giá riêng cho từng biến thể tại trang chi tiết sau khi tạo sản phẩm.</Text>}
+          </>}
 
           <Form.Item name="description" label="Mô tả sản phẩm">
             <Input.TextArea rows={3} placeholder="Mô tả chi tiết về công dụng và đặc điểm sản phẩm..." />

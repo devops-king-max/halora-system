@@ -19,16 +19,55 @@ export const App: React.FC = () => {
               colorPrimary: "#c05c74",
               colorLink: "#c05c74",
               colorLinkHover: "#a8455c",
-              borderRadius: 6,
+              colorSuccess: "#16a34a",
+              colorWarning: "#d97706",
+              colorError: "#dc2626",
+              colorInfo: "#2563eb",
+              colorBgLayout: "#faf7f5",
+              colorBgContainer: "#ffffff",
+              borderRadius: 10,
               fontFamily:
-                '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
             },
             components: {
+              Menu: {
+                darkItemBg: "#0c0a09",
+                darkSubMenuItemBg: "#141211",
+                darkItemSelectedBg: "#c05c74",
+                darkItemSelectedColor: "#ffffff",
+                darkItemColor: "#d6d3d1",
+                darkItemHoverColor: "#ffffff",
+                darkItemHoverBg: "#1c1917",
+                itemBorderRadius: 8,
+                itemMarginInline: 8,
+              },
               Button: {
-                controlHeight: 36,
+                controlHeight: 38,
+                borderRadius: 8,
               },
               Table: {
-                headerBg: "#fafafa",
+                headerBg: "#faf6f7",
+                headerColor: "#1c1517",
+                rowHoverBg: "#fdf8f9",
+                borderRadius: 10,
+              },
+              Card: {
+                borderRadiusLG: 12,
+              },
+              Tag: {
+                borderRadiusSM: 999,
+              },
+              Input: {
+                controlHeight: 38,
+                borderRadius: 8,
+              },
+              Select: {
+                controlHeight: 38,
+                borderRadius: 8,
+              },
+              DatePicker: {
+                controlHeight: 38,
+                borderRadius: 8,
               },
             },
           }}

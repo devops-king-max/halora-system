@@ -1,10 +1,20 @@
 # Halora — Bản đồ Ánh xạ Màn hình và API (Screen to API Mapping)
 
-Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`apps/admin`)** và **App Khách hàng (`apps/mobile`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
+Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`apps/admin`)** và **Web Khách hàng (`apps/storefront`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
+
+Phần bổ sung mobile hiện tại: banner đầu Home trong `halora-mobile/src/presentation/components/home-banners.tsx` gọi `services.catalog.banners()` → CatalogRepository → `client.banners.listPublic()` → `GET /api/v1/banners` (public, không cần đăng nhập). Response `{ data: PublicBanner[] }` cung cấp `imageUrl`, `title`, `subtitle`, ID và thứ tự API. Ảnh media nội bộ được phân giải qua origin API hiện tại. Đang tải có spinner, lỗi API/ảnh có thông báo và thử lại, thành công rỗng thì ẩn khối. Có trước/sau khi nhiều banner; refetch khi Home được focus. Không đổi hợp đồng API hoặc dữ liệu banner; `linkUrl` chưa được gắn điều hướng native trong phạm vi này.
 
 ---
 
+Quy tắc tồn có thể bán: `availableQuantity = max(0, stockQuantity - lowStockThreshold)` theo SKU. GET /products/:id (variants) và GET /me/cart (items) trả trường mới; stockQuantity vẫn là tồn thực tế. Web khách hàng hiển thị/giới hạn mua theo availableQuantity, báo hết hàng khi bằng 0, chặn giỏ/báo giá/thanh toán vượt mức. Nút giảm số lượng trong giỏ đưa lượng đang vượt mức về giới hạn hiện tại. POST/PATCH giỏ, POST báo giá giỏ/thanh toán, POST/PATCH đơn khách và xác nhận đơn quản trị kiểm tra tại server; quá mức trả 409 INSUFFICIENT_STOCK kèm thông báo lượng tối đa. Cộng thêm giỏ kiểm tra lượng cộng dồn. Đơn chờ không giữ kho, xác nhận kiểm tra lại trước xuất kho. Ví dụ tồn 50/ngưỡng 10: 40 hợp lệ, 41–50 bị từ chối; quản trị vẫn thấy tồn 50.
+
 ## 1. Web Quản trị (`apps/admin`)
+
+Tìm kiếm nâng cao đã chuyển sang `/products` của web khách hàng và Home mobile: chọn nhiều loại sản phẩm/thương hiệu, khoảng giá sau ưu đãi, chỉ còn hàng, nổi bật và loại trừ. GET /api/v1/products thêm filterVariants (giá sau ưu đãi/còn mua được theo từng SKU ACTIVE); không thêm query advancedFilter công khai. Hai client dùng CustomerProductFilters trong API client 1.0.3 để lọc snapshot trước phân trang, giá và còn hàng phải khớp cùng SKU. Admin đã gỡ giao diện và tham số advancedFilter trên toàn bộ 15 danh sách, giữ tìm nhanh/lọc thường; API quản trị cũ tiếp tục tương thích. URL web giữ lọc qua tải lại/Back/Forward, app giữ state Home. Chi tiết: [advanced-search.md](advanced-search.md).
+
+Các bảng danh sách gửi `sortOrder=asc`: tài khoản, khách hàng, nhân viên, loại sản phẩm, thương hiệu, sản phẩm, nhà cung cấp, khuyến mãi và banner dùng `sortBy=code`; đơn hàng (kể cả trong chi tiết khách hàng) dùng `orderCode`; hóa đơn dùng `invoiceCode`; phiếu nhập dùng `receiptCode`; phiếu điều chỉnh dùng `adjustmentCode`; tồn kho, biến thể sản phẩm và biến thể cung ứng dùng `sku`. API so sánh tiền tố/phần số trước phân trang, bảo đảm mã 99 đứng trước 100 và khóa phụ UUID ổn định. `ListQuery` trong API client hỗ trợ toàn bộ các request này. Lịch sử biến động kho và các báo cáo giữ cách sắp xếp theo nghiệp vụ hiện hành.
+
+Trường tùy chọn: các trường nullable bắt buộc hiện diện trong request được gửi rõ `null` khi bỏ trống (mô tả loại sản phẩm/thương hiệu; mô tả/thành phần/công dụng sản phẩm; quy cách/giá vốn biến thể). Trường không nullable nhưng tùy chọn như ghi chú phiếu nhập, mã đối soát và ghi chú thanh toán được bỏ khỏi request khi trống. Form sửa gửi giá trị trống tương ứng để xóa thông tin; giữ phân biệt `0`, `false` và `null`. Đối chiếu tất cả form và các ngoại lệ: [admin-form-validation.md](admin-form-validation.md).
 
 Ảnh đại diện trên bảng Sản phẩm/Thương hiệu: `POST /api/v1/admin/media` (multipart `file`) trả MediaAsset; lưu bằng `PUT /api/v1/admin/products/:id/thumbnail` hoặc `PUT /api/v1/admin/brands/:id/thumbnail` với `{ mediaId, version }`. Response là Product/Brand, gồm `thumbnailMediaId`, `thumbnailUrl`; version thuộc bản ghi đích. Form tạo/sửa gửi `thumbnailMediaId` tùy chọn trong input hiện có. Không gửi URL tự nhập. Cột ảnh có preview và nút tải/thay; lưu thành công mới cập nhật danh sách, lỗi 409 yêu cầu đóng/mở để lấy version mới. Upload/lưu lỗi giữ thông báo và không báo thành công giả.
 
@@ -28,7 +38,7 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Bảng điều khiển** (`/dashboard`) | Tải dữ liệu tổng quan kinh doanh | `GET /api/v1/admin/dashboard`<br/>`GET /api/v1/admin/reports/inventory`<br/>`GET /api/v1/admin/orders?limit=5` | Tham số lọc thời gian (`year`, mặc định năm hiện tại theo Asia/Ho_Chi_Minh; `from`, `to` nếu cần) | Báo cáo doanh thu, số đơn, tồn kho cảnh báo, danh sách đơn mới, chuỗi biểu đồ theo tháng | Hiển thị `ApiStateWrapper`: khi đang tải hiển thị Skeleton; lỗi kết nối hiển thị nút thử lại; **tuyệt đối không hiển thị 0 giả khi chưa gọi được API**. |
+| **Bảng điều khiển** (`/`) | Tải dữ liệu tổng quan kinh doanh | `GET /api/v1/admin/dashboard` | Tham số thời gian ISO `from, to` | `DashboardData`: metrics, series, columns, rows, meta | DashboardService độc lập, giữ hành vi hiện tại. Có tải/lỗi/thử lại; không thay dữ liệu chưa tải bằng 0. Không gọi báo cáo tồn đã gỡ. |
 
 ---
 
@@ -58,11 +68,18 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 ### 1.5. Quản lý Sản phẩm & Biến thể (`/products`, `/products/:id`)
 
+Danh sách sản phẩm có cột **Số lượng** và **Đơn giá**. Với các sản phẩm trên trang hiện tại, web dùng API client gọi `GET /admin/products/:id/variants` và tải đủ các trang SKU (`limit=100` mỗi trang). Số lượng là tổng `stockQuantity` thực tế của tất cả SKU, kể cả ngừng hoạt động; đơn giá lấy `salePrice`, hiển thị một giá nếu giống nhau hoặc khoảng thấp nhất–cao nhất nếu khác nhau, định dạng VND bằng BigInt. Đây là giá bán cấu hình, không phải giá sau khuyến mãi. Khi API thành công mà chưa có SKU, hiển thị “Chưa có SKU”; khi chờ/lỗi hiển thị trạng thái và thử lại, không thay bằng 0. Nút Làm mới tải lại danh sách và các dữ liệu tổng hợp; thay đổi SKU tại trang chi tiết làm mất hiệu lực cache tổng hợp tương ứng. Không thay hợp đồng API hoặc cấu trúc database.
+
+`BusinessCodeSelect` ở chế độ biến thể dùng nhãn `SKU · tên biến thể`, tooltip chứa đủ SKU/biến thể/sản phẩm. Dropdown ghi tên sản phẩm riêng bên dưới, không cắt tên biến thể và tìm theo cả ba thông tin qua `GET /admin/inventory/balances`. Phiếu nhập ghi rõ cột Biến thể / SKU, Số lượng nhập và Giá vốn báo giá (VND) chỉ đọc; nhập nhiều biến thể của cùng sản phẩm bằng nhiều dòng có `variantId` riêng. Không dùng productId làm dòng nhập kho. Dòng request phiếu nhập chỉ gửi variantId/quantity; đơn giá được API lấy từ liên kết nhà cung cấp–SKU.
+
+Form tạo mặc định **Không có biến thể**, hiển thị giá bán bắt buộc, giá vốn tham khảo tùy chọn và ngưỡng cảnh báo. Gửi `ProductCreateInput` với `initialVariant: { salePrice, referenceCostPrice, lowStockThreshold }`; API tạo sản phẩm + một SKU tên/trạng thái theo sản phẩm + số dư 0 trong cùng transaction. Chọn **Có nhiều biến thể** sẽ bỏ `initialVariant` và nhập giá từng biến thể ở trang chi tiết sau. Form sửa thông tin sản phẩm không gửi trường này. Trang chi tiết khi danh sách SKU tải thành công và tổng bằng 0 có **Thiết lập giá bán**; tổng bằng 1 có **Chỉnh sửa giá bán**. Hai thao tác dùng POST/PATCH biến thể, form ẩn tên/quy cách, giữ tên/quy cách của SKU đã có và version khi sửa. Không chỉnh tồn kho. Lỗi tải SKU có thông báo và thử lại, không coi là sản phẩm chưa có giá.
+
+Form tạo/sửa biến thể cho phép bỏ trống màu sắc, dung tích, khối lượng và giá vốn tham khảo; gửi các trường này bằng `null`. SKU trống được bỏ khỏi request để cấp tự động. Tiền nhập bằng chữ số liền (ví dụ `287100`); lỗi định dạng và `fieldErrors` từ API hiển thị tại ô nhập. Giá vốn `0` được giữ nguyên, không chuyển thành `null`.
+
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Danh sách sản phẩm** (`/products`) | Xem danh sách, lọc theo loại SP, thương hiệu, trạng thái, giá | `GET /api/v1/admin/products` | Params: `page, limit, search, categoryId, brandId, status, priceOperator, priceValue` (gửi cả hai hoặc không gửi) | `{ data: Product[], meta: PaginationMeta }` | Bảng dữ liệu; liên kết trực tiếp sang trang chi tiết. Lọc giá dùng thanh trượt với toán tử `GT/LT/GTE/LTE/EQ/NE` chọn ngay trên thanh; giá trị hiển thị tại núm, không có ô nhập số. |
-| **Khoảng giá cho thanh trượt** (`/products`) | Xác định hai đầu thanh trượt | `GET /api/v1/admin/products/price-range` | Không có params | `{ data: { minPrice, maxPrice } }` (nullable khi chưa có sản phẩm) | Chỉ hiển thị thanh trượt khi API trả khoảng giá thật; không hardcode giá. |
-| **Tạo mới sản phẩm** (`/products`) | Nhập form thông tin cơ bản SP | `POST /api/v1/admin/products` | `{ name, slug, categoryId, brandId, description, ingredients, benefits, isFeatured, status }` | `{ data: Product }` | Điều hướng sang `/products/:id` để tiếp tục quản lý biến thể và hình ảnh. |
+| **Danh sách sản phẩm** (`/products`) | Xem danh sách, số lượng, đơn giá; lọc theo loại SP, thương hiệu, trạng thái | `GET /api/v1/admin/products` và `GET /api/v1/admin/products/:id/variants` cho từng sản phẩm trên trang | Danh sách: `page, limit, search, categoryId, brandId, status`; SKU: `page, limit=100` đến hết | `Product[]` và `ProductVariant[]` có phân trang | Tổng tồn thực tế; giá bán hoặc khoảng giá theo SKU; đang tải/lỗi/thử lại riêng; liên kết sang chi tiết. |
+| **Tạo mới sản phẩm** (`/products`) | Nhập thông tin SP và giá khi không có biến thể | `POST /api/v1/admin/products` | `ProductCreateInput`: `{ name, slug, categoryId, brandId, description, ingredients, benefits, isFeatured, status, thumbnailMediaId?, initialVariant? }` | `{ data: Product }` | Tạo kèm SKU khi có initialVariant; điều hướng sang `/products/:id` khi toàn bộ giao dịch thành công. |
 | **Chi tiết sản phẩm** (`/products/:id`) | Xem toàn diện SP, danh sách SKU/biến thể và thư viện ảnh | `GET /api/v1/admin/products/:id`<br/>`GET /api/v1/admin/products/:id/variants`<br/>`GET /api/v1/admin/products/:id/images` | ID sản phẩm trên URL | Thông tin SP, danh sách biến thể với số lượng tồn kho, giá bán, SKU | Tabs chi tiết; không cho phép chỉnh sửa tồn kho trực tiếp trên form này. |
 | **Cập nhật sản phẩm** (`/products/:id`) | Sửa thông tin mô tả, thành phần | `PATCH /api/v1/admin/products/:id` | `{ name, slug, categoryId, brandId, description, ingredients, benefits, isFeatured, status, version }` | `{ data: Product }` | Bảo toàn dữ liệu lịch sử và kiểm tra version. |
 | **Thêm biến thể / SKU** (`/products/:id`) | Thêm màu sắc, dung tích, giá bán, ngưỡng cảnh báo tồn | `POST /api/v1/admin/products/:id/variants` | `{ sku, name, color, volumeMl, weightGrams, salePrice, referenceCostPrice, lowStockThreshold, status }` | `{ data: ProductVariant }` | Tồn kho ban đầu = 0; tồn kho chỉ tăng qua Phiếu nhập hàng hoặc Điều chỉnh kho. |
@@ -83,14 +100,21 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 ### 1.7. Nhân viên, Tài khoản & Phân quyền (`/employees`, `/accounts`, `/roles`)
 
+Vai trò nhân viên dùng `roleIds`, không có trường Vị trí / Chức vụ riêng trên form cấp tài khoản, form hồ sơ, danh sách hoặc chi tiết nhân viên. `position` chỉ còn là dữ liệu legacy, tùy chọn/deprecated trong API tạo/cập nhật hồ sơ và cấp tài khoản; UI không gửi trường này. Phân quyền thực tế do vai trò cùng quyền riêng của tài khoản quyết định; ADMIN luôn toàn quyền.
+
+**Form hiện tại tại `/accounts`:** luôn tạo hồ sơ mới cùng tài khoản. Không có ô **Hồ sơ nhân viên** hay bộ chọn nhân viên đã có hồ sơ, không truy vấn danh sách nhân viên trong modal. Chọn loại tài khoản rồi nhập họ tên, điện thoại, thông tin đăng nhập và vai trò nếu là nhân viên; không nhập vị trí/chức vụ riêng. Form STAFF chỉ gửi nhánh `{ fullName, phone, roleIds? }`; nhánh `employeeId` mô tả bên dưới được giữ ở API để tương thích và không dùng trong form này.
+
+Mọi STAFF hoạt động được vào `/accounts` để cấp CUSTOMER; chỉ ADMIN được cấp STAFF. Người không có `accounts.read` thấy màn hình **Cấp tài khoản khách hàng**, không gọi GET danh sách tài khoản/vai trò/nhân viên; modal khóa loại Khách hàng và không có phần chọn nhân viên/vai trò. `/roles` chỉ dành cho ADMIN. `POST /api/v1/admin/accounts` nhận `CreateAccountInput`, trả `{ data: Account }` (201). Chung: `{ realm, username, email, password }`. CUSTOMER thêm `{ fullName, phone }`, không nhận `employeeId`, `position` hoặc `roleIds`; backend tạo cả hồ sơ và giỏ. STAFF thêm `{ fullName, phone, roleIds? }` để tạo hồ sơ mới, hoặc `{ employeeId, roleIds? }` để cấp cho nhân viên hoạt động chưa có tài khoản; cả hai yêu cầu ADMIN ở backend. Nhánh liên kết hồ sơ có sẵn chỉ giữ ở API để tương thích; server khóa và kiểm tra lại khi lưu, form Tài khoản hiện không dùng nhánh này. `roleIds` được gửi thì đặt các vai trò nhân viên đã chọn; bỏ trường thì giữ vai trò có sẵn hoặc để hồ sơ mới chưa gán vai trò. Form không gửi các trường của chế độ khác. Thành công làm mới các query được phép; lỗi giữ form, hiện thông báo và `fieldErrors`. Quyền xem tài khoản/đổi trạng thái/gán vai trò không được mở thêm. Không ghi mật khẩu ra danh sách hoặc tự gửi email.
+
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Danh sách nhân viên** (`/employees`) | Xem danh sách nhân sự | `GET /api/v1/admin/employees` | Params: `page, limit, search, status` | `{ data: Employee[], meta: PaginationMeta }` | Bảng quản lý nhân sự. |
-| **Thêm nhân viên** (`/employees`) | Tạo hồ sơ nhân viên mới | `POST /api/v1/admin/employees` | `{ fullName, phone, email, position, status }` | `{ data: Employee }` | Chuyển đến chi tiết nhân viên để gán vai trò. |
-| **Chi tiết nhân viên** (`/employees/:id`) | Xem hồ sơ và gán vai trò | `GET /api/v1/admin/employees/:id`<br/>`GET /api/v1/admin/roles` | ID nhân viên | Chi tiết nhân viên, vai trò đã gán, danh sách vai trò hệ thống | Quản lý vai trò nhân viên. |
-| **Cấp tài khoản đăng nhập** (`/employees/:id`) | Tạo tài khoản đăng nhập cho nhân viên | `POST /api/v1/admin/employees/:id/account` | `{ username, email, password }` | `{ data: Account }` | Hiển thị thông tin tài khoản đã tạo. |
-| **Gán vai trò** (`/employees/:id`) | Chọn một vai trò (`ADMIN`, `SALES`, `WAREHOUSE`, `ACCOUNTANT`) | `PUT /api/v1/admin/employees/:id/roles` | `{ roleIds: UUID[], version }`, tối đa một phần tử | `{ data: Employee }` | Mỗi nhân viên tối đa một vai trò; cập nhật tức thì trên giao diện. |
-| **Phân quyền tài khoản** (`/roles`, `/accounts`) | Gán vai trò cho từng tài khoản nhân viên | `GET /api/v1/admin/accounts`<br/>`GET /api/v1/admin/roles`<br/>`GET /api/v1/admin/permissions`<br/>`PUT /api/v1/admin/accounts/:id/roles` | `{ roleIds: UUID[], version }`, tối đa một phần tử, version của Account | `{ data: Account }` gồm code, roleIds | Hiển thị TK01 và tên vai trò; mỗi tài khoản tối đa một vai trò. Trang Vai trò hiển thị số lượng và danh sách quyền cố định (chỉ đọc). CUSTOMER cố định; lưu xong tải lại danh sách, tài khoản đích đăng nhập lại. Không có API sửa quyền vai trò. |
+| **Thêm nhân viên** (`/employees`) | Tạo hồ sơ nhân viên mới | `POST /api/v1/admin/employees` | `{ fullName, phone, email, status }` | `{ data: Employee }` | Chuyển đến hồ sơ để cấp tài khoản; phân quyền tại `/roles`. |
+| **Chi tiết nhân viên** (`/employees/:id`) | Xem hồ sơ và tóm tắt vai trò | `GET /api/v1/admin/employees/:id`<br/>`GET /api/v1/admin/roles` | ID nhân viên | Chi tiết nhân viên, vai trò đã gán, danh sách vai trò hệ thống | Nút Quản lý phân quyền mở `/roles?accountId=...` khi đã có tài khoản. |
+| **Cấp tài khoản đăng nhập** (`/employees/:id`) | Tạo tài khoản đăng nhập cho nhân viên | `POST /api/v1/admin/employees/:id/account` | `{ username, email, password, roleIds? }` | `{ data: Account }` | Mở Phân quyền cho tài khoản đã tạo. |
+| **Endpoint gán vai trò cũ** (không còn form riêng) | Tương thích máy khách cũ | `PUT /api/v1/admin/employees/:id/roles`<br/>`PUT /api/v1/admin/accounts/:id/roles` | `{ roleIds, version }` của entity tương ứng | `{ data: Employee/Account }` | Giữ quyền riêng; cấp ADMIN xóa quyền riêng. Lưu không đổi không thu hồi phiên. |
+| **Phân quyền tài khoản** (`/roles?accountId=...`) | Gán vai trò, Kế thừa/Cho phép/Chặn, xem quyền có hiệu lực | `GET /api/v1/admin/accounts?realm=STAFF&roleId=...`<br/>`GET /api/v1/admin/roles`<br/>`GET /api/v1/admin/permissions`<br/>`GET/PUT /api/v1/admin/accounts/:id/access` | PUT `{ roleIds, permissionOverrides: [{ permissionId, effect: ALLOW/DENY }], version }` | `{ data: AccountAccess }` gồm account, employee, roles, permissionOverrides, inheritedPermissionIds, effectivePermissionIds, restrictedPermissionIds, version | Chỉ ADMIN; danh sách và chi tiết, giữ bản soạn khi lỗi, đối chiếu version mới. Khôi phục kế thừa chỉ sửa bản soạn. Đổi thật thu hồi phiên; tự đổi về đăng nhập. |
+
 
 ---
 
@@ -99,13 +123,15 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Danh sách nhà cung cấp** (`/suppliers`) | Quản lý đối tác cung ứng mỹ phẩm | `GET /api/v1/admin/suppliers` | Params: `page, limit, search, status` | `{ data: Supplier[], meta: PaginationMeta }` | Bảng thông tin liên hệ NCC. |
-| **Tạo phiếu nhập hàng** (`/goods-receipts`) | Lập phiếu nhập: chọn NCC, thêm dòng SKU, số lượng, giá vốn báo giá từng dòng | `POST /api/v1/admin/goods-receipts` | `{ supplierId, receivedAt, note, items: [{ variantId, quantity, unitCost }] }` | `{ data: GoodsReceiptDetail }` | Mỗi dòng có ô **giá vốn báo giá** sửa được, tự điền từ `GET /admin/suppliers/:supplierId/variants` khi có báo giá. Phiếu ở trạng thái `DRAFT` (chưa tăng kho, chưa đổi giá vốn). |
+| **Tạo phiếu nhập hàng** (`/goods-receipts`) | Lập phiếu nhập: chọn NCC, thêm dòng SKU, số lượng và giá vốn báo giá nhập được (tự điền từ báo giá NCC) | `POST /api/v1/admin/goods-receipts` | `{ supplierId, receivedAt, note, items: [{ variantId, quantity, unitCost? }] }` | `{ data: GoodsReceiptDetail }` | Phiếu ở trạng thái `DRAFT` (chưa tăng kho); unitCost do người dùng nhập, mặc định quotedCostPrice của đúng NCC–SKU; khi ghi nhận ghi đè quotedCostPrice và referenceCostPrice, tính tổng và giữ snapshot khi ghi nhận. |
 | **Chi tiết phiếu nhập** (`/goods-receipts/:id`) | Xem chi tiết mặt hàng nhập | `GET /api/v1/admin/goods-receipts/:id` | ID phiếu nhập | Chi tiết phiếu nhập và trạng thái | Hiển thị nút "Ghi nhận phiếu nhập" nếu đang ở `DRAFT`. |
 | **Ghi nhận phiếu nhập** (`/goods-receipts/:id`) | Xác nhận nhập hàng vào kho | `POST /api/v1/admin/goods-receipts/:id/post` | Header: `Idempotency-Key`<br/>Body: `{ version }` | `{ data: GoodsReceiptDetail }` | **Cộng tồn kho, ghi sổ lịch sử và cập nhật giá vốn trong cùng transaction**: đơn giá đã chốt ghi đè `supplier_variants.quoted_cost_price` của NCC và `product_variants.reference_cost_price` của biến thể (phiếu ghi nhận gần nhất thắng). Gửi lặp cùng Idempotency-Key trả lại kết quả cũ, không cập nhật lần hai. Chuyển trạng thái sang `POSTED`; không thể sửa sau khi đã ghi nhận. |
 
 ---
 
 ### 1.9. Quản lý Tồn kho & Kiểm kê (`/inventory`, `/inventory-adjustments`)
+
+Phiếu nhập `/goods-receipts` chọn nhà cung cấp trước, chỉ hiện SKU thuộc liên kết cung ứng ACTIVE từ `GET /admin/suppliers/{supplierId}/variants` (API client, tải đủ trang). BusinessCodeSelect ở chế độ supplierId tìm tên/SKU tại client, cache riêng từng nhà cung cấp. Chưa liên kết hiển thị hướng dẫn và link quản lý cung ứng mở tab mới; **Làm mới SKU** tải lại, giữ các ô đã nhập. Đổi nhà cung cấp xóa SKU đã chọn, giữ số lượng; giá báo đổi theo SKU mới. Không biến lỗi tải API thành danh sách rỗng. POST/PATCH phiếu nhập trả 400 với `supplierId` hoặc `items.{index}.variantId` khi nhà cung cấp/SKU/liên kết không hợp lệ; gắn lỗi tại ô và giữ form, không tạo chứng từ/đổi kho khi thất bại. Request dòng hàng chỉ còn variantId/quantity; response vẫn chứa unitCost và thành tiền đã chốt từ báo giá nhà cung cấp.
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -148,67 +174,86 @@ Tất cả các endpoint quản trị đều có tiền tố `/api/v1/admin` (tr
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Danh sách hóa đơn** (`/invoices`) | Quản lý hóa đơn lập từ đơn hàng | `GET /api/v1/admin/invoices` | Params: `page, limit, search, status` | `{ data: Invoice[], meta: PaginationMeta }` | Bảng danh sách hóa đơn bán hàng. |
-| **Chi tiết hóa đơn** (`/invoices/:id`) | Xem hóa đơn và in ấn | `GET /api/v1/admin/invoices/:id` | ID hóa đơn | `InvoiceDetail` | Xem chi tiết dòng hàng, tổng tiền hàng theo đơn giá gốc. |
-| **Báo cáo doanh thu & Kho** (`/reports`) | Chọn loại báo cáo, năm (mặc định năm hiện tại), quý cho thống kê sản phẩm, bộ lọc | `GET /api/v1/admin/reports/:type` | Params theo ReportFilterQuery: `year, quarter, from, to, categoryId, productId, variantId, supplierId, employeeId` | `ReportData` | Biểu đồ và bảng dữ liệu thống kê từ API; không tự vẽ số liệu giả. |
-| **Thống kê sản phẩm** (`/reports`, tab Thống kê sản phẩm) | Xem số lượng và đơn giá theo biến thể trong năm/quý | `GET /api/v1/admin/reports/products` | Params theo ReportFilterQuery: `year` (bắt buộc theo giao diện, backend mặc định năm hiện tại), `quarter` 1-4 tùy chọn | `ReportData` với cột `sku, productName, variantName, quantity, unitPrice, amount` và chuỗi biểu đồ theo tháng | Bảng có số lượng và đơn giá gốc; biểu đồ cột theo tháng; lỗi API hiển thị thông báo và nút thử lại. |
-| **Gợi ý nhập hàng** (`/insights/restock`) | Xem tốc độ bán 30/90 ngày, số ngày còn đủ hàng, lượng cần nhập, điều chỉnh số ngày mục tiêu | `GET /api/v1/admin/insights/restock` | Params: `targetCoverDays` (mặc định 30, 1-365), `limit` (mặc định 50, tối đa 200) | `{ data: RestockInsight[] }` gồm `sku, productName, variantName, stockQuantity, unitsSold30/90, averageDailySales30/90, daysOfCover, suggestedOrderQuantity, isLowStock, lastSupplierName, lastUnitCost, quotedCostPrice, lastReceivedAt` | Quyền `inventory.read`; bảng sắp xếp SKU dưới ngưỡng trước; dữ liệu chỉ từ lịch sử xuất kho thật; chưa đủ dữ liệu bán thì `daysOfCover = null` và không đề xuất; lỗi/đang tải/empty có thông báo và nút thử lại. |
+| **Danh sách hóa đơn** (`/invoices`) | Quản lý hóa đơn lập từ đơn hàng | `GET /api/v1/admin/invoices` | Params: `page, limit, status, from, to, sortBy=invoiceCode, sortOrder=asc` | `{ data: Invoice[], meta: PaginationMeta }` | Main–sub form: bấm bất kỳ vị trí nào trên dòng bên trái hiện chi tiết bên phải và đánh dấu dòng; hỗ trợ Enter/Space. Ba cột gom mã hóa đơn/mã đơn, tiền hàng/trạng thái, người lập/ngày phát hành; không cần cuộn ngang. Đổi lọc/trang bỏ lựa chọn; lọc đưa về trang đầu. |
+| **Chi tiết hóa đơn** (khung bên phải tại `/invoices`, đường dẫn trực tiếp `/invoices/:id`) | Xem phiếu bán hàng và xuất PDF | `GET /api/v1/admin/invoices/:id` | ID hóa đơn đang chọn | `InvoiceDetail` | Bố cục phiếu: mã/trạng thái, ngày lập/phát hành, mã đơn, nhân viên, danh sách mặt hàng theo snapshot, số lượng × đơn giá gốc, thành tiền và tổng tiền hàng. Có tải/lỗi/thử lại; khung sticky, cuộn dọc riêng. Nội dung hẹp ≤760px chuyển sang chi tiết có nút quay lại, giữ lọc/trang. Dùng chung nội dung và thao tác theo quyền với trang trực tiếp; mutation làm mới cả danh sách/chi tiết, xóa nháp bỏ lựa chọn. |
+| **Ma trận tổng hợp** (`/reports`, tab Tổng hợp) | Chọn khoảng ngày/tháng/quý/năm | `GET /api/v1/admin/reports/summary` | `grain`; RANGE: `from, to` dạng YYYY-MM-DD gồm cả hai ngày; MONTH/QUARTER: `year`; YEAR: `fromYear, toYear` | `ReportMatrix` | Ba dòng thu/chi/lợi nhuận, cột các kỳ và tổng cộng; chỉ POSTED, issuedAt/postedAt; lợi nhuận có thể âm. |
+| **Ma trận nhân viên/khách hàng/sản phẩm** (`/reports`) | Chọn nguồn và kỳ, chuyển trang | `GET /api/v1/admin/reports/employees`<br/>`GET /api/v1/admin/reports/customers`<br/>`GET /api/v1/admin/reports/products` | Nhân viên/khách hàng: YEAR; sản phẩm: QUARTER/YEAR. Nhân viên/sản phẩm có `source=INVOICE|GOODS_RECEIPT`. `page, limit` mặc định 1/20 | `ReportMatrix`: periods, rows, totals toàn bộ, meta, generatedAt | Khách hàng chỉ hóa đơn; sản phẩm có số lượng/tiền mỗi kỳ. Dòng có phát sinh, tên snapshot, mã nghiệp vụ, tổng không đổi theo trang. Các kỳ trống là 0 sau khi API thành công. |
+| **Xuất ma trận Excel/PDF** | Xuất toàn bộ kết quả đang lọc | `GET /api/v1/admin/reports/:reportType/export` | reportType chỉ summary/employees/customers/products; ReportQuery + `format=xlsx|pdf` | File download, tối đa 10.000 dòng | Cùng phép tính backend; Excel có metadata/tổng; PDF A4 ngang chia kỳ, lặp tiêu đề. Cần reports.export. |
+| **Đọc Excel** | Mở file báo cáo Halora để xem lại | `POST /api/v1/admin/reports/excel/read` | Multipart `file`, .xlsx, tối đa 10 MB | `ReportMatrix` đầy đủ sau validation | Cần reports.read. Chế độ Báo cáo từ Excel, phân trang trong RAM, quay lại dữ liệu hệ thống; không ghi chứng từ/kho/cache idempotency, không thực thi công thức. Trong chế độ file, xuất báo cáo hệ thống bị vô hiệu để tránh nhầm nguồn. |
+
+Sáu loại báo cáo cũ và ReportFilterQuery/ReportData đã được thay thế hoàn toàn; dashboard chuyển sang DashboardData riêng. Chi tiết ngữ nghĩa, mẫu file và kiểm chứng: [report-matrices.md](report-matrices.md).
 
 ---
 
-## 2. App Khách hàng (`apps/mobile`)
-
-Tất cả các endpoint công khai dùng tiền tố `/api/v1/products`, `/api/v1/categories`, `/api/v1/brands`. Endpoint cá nhân hóa dùng `/api/v1/me/*`. Refresh token khách hàng lưu trong `Expo SecureStore`; Access token lưu trong bộ nhớ (in-memory).
-
-### 2.1. Xác thực & Tài khoản Khách hàng
-
-Màn **Chỉnh sửa thông tin cá nhân** (`app/profile.tsx`) gọi `GET/PATCH /api/v1/auth/profile` qua `apiClient.auth.getProfile/updateProfile`. Input và response giống form web ở trên. Màn hình nằm trong tab Tài khoản; lưu thành công cập nhật hồ sơ khách trên app, chỉ sửa chủ thể của phiên.
+### 1.13. Quản lý Banner & Quảng bá (`/banners`)
 
 | Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Đăng nhập** (`app/login.tsx`) | Nhập tên đăng nhập hoặc email, mật khẩu | `POST /api/v1/auth/customer/login` | `{ identifier, password }` | `{ accessToken, refreshToken, principal }` | Lưu refreshToken vào SecureStore; lấy hồ sơ từ `/me/profile`; quay lại màn hình trước hoặc trang tài khoản nếu mở từ deep link. |
-| **Đăng ký** (`app/register.tsx`) | Nhập tên đăng nhập, họ tên, email, sđt, mật khẩu | `POST /api/v1/auth/customer/register` sau đó tự động login | `{ fullName, username, email, phone, password }` | `{ customerId, accountId }` | Tự động đăng nhập và lưu token vào SecureStore. |
-| **Quên mật khẩu** (`app/forgot-password.tsx`) | Nhập email yêu cầu đặt lại | `POST /api/v1/auth/customer/forgot-password` | `{ email }` | `{ message }` | Hiển thị thông báo kiểm tra hòm thư và liên kết sang màn reset mật khẩu. |
-| **Đặt lại mật khẩu** (`app/reset-password.tsx`) | Nhập token từ email và mật khẩu mới | `POST /api/v1/auth/customer/reset-password` | `{ token, newPassword }` | `{ message }` | Thông báo thành công và chuyển về màn đăng nhập. |
-| **Hồ sơ tài khoản** (`app/(tabs)/account.tsx`) | Tải thông tin tài khoản | `GET /api/v1/me/profile` | Header `Authorization: Bearer <token>` | `Customer` (fullName, phone, email, code) | Hiển thị avatar, tên, email, các mục quản lý; nếu chưa đăng nhập hiển thị giao diện khách (Guest). |
-| **Đổi mật khẩu** (`app/change-password.tsx`) | Đổi mật khẩu cá nhân | `POST /api/v1/auth/change-password` | `{ currentPassword, newPassword }` | `{ message }` | Thông báo thành công và yêu cầu đăng nhập lại. |
-| **Đăng xuất** (`app/(tabs)/account.tsx`) | Nhấn "Đăng xuất" | `POST /api/v1/auth/customer/logout` | `{ refreshToken }` | `{ message }` | Xóa SecureStore, xóa bộ nhớ cache TanStack Query, đưa về trạng thái khách. |
+| **Danh sách banner** (`/banners`) | Xem danh sách banner, lọc trạng thái, tìm kiếm | `GET /api/v1/admin/banners` | Params: `page, limit, search, status, sortBy, sortOrder` | `{ data: Banner[], meta: PaginationMeta }` | Bảng banner với ảnh thumbnail xem trước, mã `BN01`, tiêu đề, liên kết, thứ tự, switch bật tắt trạng thái `ACTIVE`/`INACTIVE`. |
+| **Tạo banner mới** (`/banners`) | Tải ảnh lên và điền thông điệp, liên kết | `POST /api/v1/admin/banners` | `{ title, subtitle, mediaId, linkUrl, sortOrder, status }` | `{ data: Banner }` | Upload ảnh qua `/admin/media` lấy `mediaId`. Cần quyền `banners.create`. |
+| **Cập nhật banner** (`/banners`) | Chỉnh sửa thông tin, đổi ảnh, thay đổi thứ tự | `PATCH /api/v1/admin/banners/:id` | `{ version, title, subtitle, mediaId, linkUrl, sortOrder, status }` | `{ data: Banner }` | Cập nhật thông tin banner và thứ tự chạy trên web khách hàng. |
+| **Xóa banner** (`/banners`) | Xóa banner khỏi hệ thống | `DELETE /api/v1/admin/banners/:id` | ID banner | `204 No Content` | Cần quyền `banners.delete`. |
 
 ---
 
-### 2.2. Mua sắm & Khám phá Sản phẩm
+## 2. Web khách hàng (`apps/storefront`)
 
-| Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Trang chủ** (`app/(tabs)/index.tsx`) | Xem banner, loại sản phẩm, sản phẩm nổi bật, "Gợi ý cho bạn", kéo để làm mới (Pull-to-refresh) | `GET /api/v1/categories?limit=10`<br/>`GET /api/v1/products?limit=10&isFeatured=true`<br/>`GET /api/v1/me/recommendations?limit=6` (chỉ khi đã đăng nhập) | Params phân trang; recommendations dựa trên đơn không hủy của khách | `{ data: Category[] }`<br/>`{ data: PublicProductSummary[] }`<br/>`{ data: RecommendationItem[] }` | Hiển thị lưới sản phẩm với giá VND; ảnh thật từ API hoặc khung "Chưa có ảnh"; dải gợi ý ngang chỉ hiện khi API trả dữ liệu thật (ẩn hoàn toàn khi rỗng), có thử lại khi lỗi; nút "Thử lại" khi mất kết nối. |
-| **Loại sản phẩm** (`app/(tabs)/categories.tsx`) | Xem toàn bộ danh sách loại sản phẩm | `GET /api/v1/categories?limit=100` | Không có params | `{ data: Category[] }` | Danh sách loại sản phẩm tiếng Việt; nhấn vào mục để xem sản phẩm theo loại. |
-| **Danh sách sản phẩm** (`app/products/index.tsx`) | Tìm kiếm từ khóa, chọn chip loại sản phẩm, lọc giá bằng thanh trượt | `GET /api/v1/products`<br/>`GET /api/v1/products/price-range` (lấy hai đầu thanh trượt) | Params: `search, categoryId, brandId, limit=50, priceOperator, priceValue` (gửi cả hai hoặc không gửi); price-range không params | `{ data: PublicProductSummary[], meta }`; `{ data: { minPrice, maxPrice } }` | Lưới 2 cột; chip lọc loại sản phẩm ngang; thanh trượt giá với toán tử chọn trên thanh và giá trị hiện tại tại núm, không có ô nhập số; empty state "Không tìm thấy sản phẩm nào". |
-| **Chi tiết sản phẩm** (`app/products/[id].tsx`) | Xem chi tiết, chọn phân loại (variant), chọn số lượng, xem "Thường được mua cùng" | `GET /api/v1/products/:id`<br/>`GET /api/v1/products/:id/related?limit=6` | ID sản phẩm; tham số `limit` cho related | `PublicProductDetail` (variants, images, description, ingredients, benefits)<br/>`{ data: RecommendationItem[] }` | Slider ảnh; hộp chọn phân loại cập nhật giá và tồn khả dụng; nhãn "Hết hàng" nếu tồn <= 0; dải sản phẩm mua cùng ẩn khi API rỗng, có thử lại khi lỗi. |
-| **Thêm vào giỏ hàng** (`app/products/[id].tsx`) | Nhấn "Thêm vào giỏ" | `POST /api/v1/me/cart/items` | `{ variantId, quantity }` | `Cart` | Yêu cầu đăng nhập nếu là khách; hiển thị thông báo đã thêm vào giỏ. |
-| **Trợ lý tư vấn sản phẩm** (`app/assistant.tsx`) | Nhập câu hỏi tư vấn, gửi tin nhắn, nhấn thẻ sản phẩm để xem chi tiết | `POST /api/v1/me/assistant/chat` | `{ messages: [{ role, content }] }` (tối đa 20 tin nhắn, 2000 ký tự mỗi tin) | `{ data: { reply, products: [{ id, code, name, thumbnailUrl, priceFrom }] } }` | Lịch sử hội thoại chỉ giữ trong bộ nhớ màn hình, không lưu AsyncStorage; nút gửi bị khóa khi đang chờ; bong bóng lỗi có "Thử lại"; hiển thị lỗi 503 khi trợ lý chưa cấu hình, không tạo câu trả lời giả. |
+Web dùng API client chung, realm CUSTOMER, giao diện tiếng Việt responsive. Chỉ danh sách API thành công và rỗng mới hiển thị empty; lỗi có thông báo/thử lại. Tiền từ backend là chuỗi nguyên VND, hiển thị bằng BigInt; ngày giờ Asia/Ho_Chi_Minh. Route trực tiếp/back/forward được hỗ trợ qua SPA fallback.
 
----
+| Route | API qua `@halora/api-client` | Hành vi |
+|---|---|---|
+| `/` | GET `/banners`, `/categories`, `/brands`, `/products` | Banner Carousel động hiển thị slide ảnh do admin đăng tải; Loại sản phẩm, thương hiệu, sản phẩm nổi bật và mới; không ảnh/dữ liệu giả |
+| `/categories` | GET `/categories` | Phân trang, chuyển sang bộ lọc sản phẩm |
+| `/products` | GET `/products`, `/categories`, `/brands` | Tìm tên/mã/SKU, lọc loại/thương hiệu/nổi bật, sắp xếp và phân trang trong URL |
+| `/products/:id` | GET `/products/:id`; POST `/me/cart/items` | Ảnh thật, mô tả/thành phần/công dụng, chọn SKU và số lượng theo tồn hiện tại; yêu cầu login trước thêm giỏ |
+| `/login` | POST `/auth/customer/login` | Gửi identifier/password/sessionTransport COOKIE; access trong bộ nhớ; cookie HttpOnly do server cấp; next nội bộ được kiểm tra |
+| `/register` | POST `/auth/customer/register` rồi login cookie | Username, tên, email, điện thoại, mật khẩu 10–128 ký tự; tự đăng nhập sau thành công |
+| `/forgot-password`, `/reset-password?token=…` | POST `/auth/customer/forgot-password`, `/reset-password` | SMTP thật, thông báo chung, token dùng một lần; reset xong yêu cầu login lại |
+| Khôi phục phiên / đăng xuất | POST `/auth/customer/refresh`, `/logout` | Body `{sessionTransport:'COOKIE'}`; không token trong JSON; Web Locks điều phối nhiều tab, BroadcastChannel đồng bộ đổi tài khoản/đăng xuất |
+| `/cart` | GET `/me/cart`; POST/PATCH/DELETE `/me/cart/items/*` | Chọn từng món/tất cả, đổi số lượng, xóa món/xóa giỏ có xác nhận; mutation version đúng từ giỏ; 409 tải lại |
+| `/checkout?itemId=…` | GET `/me/addresses`, `/me/cart`; POST `/me/checkout/quote`, `/me/orders` | Chọn địa chỉ, COD/chuyển khoản, voucher, note; lấy quote thật và hiển thị từng khoản giảm/phí; xác nhận giá rồi đặt bằng quoteToken + Idempotency-Key |
+| `/orders`, `/orders/:id` | GET `/me/orders`, `/me/orders/:id` | Lọc trạng thái, phân trang, snapshot sản phẩm/địa chỉ/tiền, thanh toán/hoàn tiền và lịch sử trạng thái |
+| Hủy tại `/orders/:id` | POST `/me/orders/:id/cancel` | Chỉ PENDING_CONFIRMATION, version/reason, form xác nhận; cập nhật sau API thành công |
+| `/account` | GET `/me/profile` | Hồ sơ khách hàng, liên kết đơn/địa chỉ/hồ sơ/mật khẩu và đăng xuất |
+| `/account/profile` | GET/PATCH `/auth/profile` | FullName/email/phone/version; cập nhật tên header sau thành công, không sửa username/vai trò |
+| `/account/change-password` | POST `/auth/change-password` | Mật khẩu hiện tại/mới/xác nhận; thành công thu hồi phiên và chuyển login |
+| `/account/addresses`, `/new`, `/:id` | GET/POST `/me/addresses`; PATCH/DELETE `/me/addresses/:id` | CRUD địa chỉ, đặt mặc định, version khi sửa; thêm từ checkout quay lại checkout |
 
-### 2.3. Giỏ hàng & Thanh toán
+Các endpoint trong bảng có prefix `/api/v1`. Cookie CUSTOMER tên `haloraCustomerRefresh`, path `/api/v1/auth/customer`; STAFF vẫn dùng cookie riêng. Backend kiểm tra Origin/Fetch Metadata với COOKIE login/refresh/logout. TOKEN transport được giữ ở API để tương thích máy khách cũ; repository không còn app native. Web không lưu refresh token hoặc dữ liệu nghiệp vụ ở localStorage/sessionStorage. Chỉ marker không chứa payload/token cho lần đặt chưa rõ kết quả được giữ ở sessionStorage: reload yêu cầu kiểm tra lịch sử trước khi tạo lần đặt mới. Trong cùng màn, retry dùng lại nguyên payload và Idempotency-Key. Sửa input làm quote cũ mất hiệu lực; khi timeout chưa rõ kết quả thì khóa form đến khi xử lý lại lần đặt đó.
 
-| Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Giỏ hàng** (`app/(tabs)/cart.tsx`) | Xem danh sách mặt hàng, tích chọn mua hàng | `GET /api/v1/me/cart` | Header auth | `Cart` (items, version, subtotalAmount) | Checkbox từng món / tất cả; tổng tạm tính; nút "Mua hàng". |
-| **Tăng/giảm số lượng trong giỏ** | Nhấn nút `+` hoặc `-` | `PATCH /api/v1/me/cart/items/:id` | `{ quantity, version }` | `Cart` | Cập nhật số lượng tức thời; vô hiệu hóa nút khi đang gửi yêu cầu. |
-| **Xóa món khỏi giỏ** | Nhấn icon xóa hoặc giảm về 0 | `DELETE /api/v1/me/cart/items/:id?version=:version` | Params version | `204 No Content` | Hộp thoại xác nhận trước khi xóa. |
-| **Tính toán báo giá thanh toán** (`app/checkout.tsx`) | Chọn địa chỉ nhận, phương thức thanh toán, nhập mã voucher | `POST /api/v1/me/checkout/quote` | `{ items: [{ variantId, quantity }], addressId, paymentMethod, voucherCode }` | `CheckoutQuote` (quoteToken, amounts: { subtotalAmount, productDiscountAmount, orderDiscountAmount, voucherDiscountAmount, shippingFee, totalAmount }) | **Backend tính toán toàn bộ phí, ưu đãi và tổng tiền**; frontend chỉ hiển thị bảng bóc tách minh bạch. |
-| **Xác nhận đặt hàng** (`app/checkout.tsx`) | Nhấn nút "Đặt hàng" | `POST /api/v1/me/orders` | Header: `Idempotency-Key`<br/>Body: `{ items, addressId, paymentMethod, voucherCode, note, quoteToken }` | `OrderDetail` | Đặt hàng thành công; bỏ số lượng đã mua khỏi giỏ, giữ các dòng khác; chuyển thẳng sang màn chi tiết đơn hàng `#orderCode`. |
+Trang cá nhân/giỏ/checkout/đơn/địa chỉ yêu cầu CUSTOMER. Backend kiểm tra quyền sở hữu; web quản trị tiếp tục dùng STAFF. Không có thay đổi schema hay nghiệp vụ giữ kho, đối soát hoặc snapshot.
 
----
 
-### 2.4. Đơn hàng của tôi & Sổ địa chỉ
+## Khuyến mãi trong mua hàng (migration 010)
 
-| Màn hình | Thao tác người dùng | Phương thức & Endpoint | Dữ liệu gửi (Request) | Dữ liệu trả về (Response) | Trạng thái giao diện |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Danh sách đơn của tôi** (`app/orders/index.tsx`) | Xem lịch sử đơn, lọc theo trạng thái | `GET /api/v1/me/orders` | Params: `status, limit=50` | `{ data: OrderSummary[], meta }` | Thẻ đơn hàng: mã đơn, ngày đặt, trạng thái, tổng tiền VND. |
-| **Chi tiết đơn hàng** (`app/orders/[id].tsx`) | Xem địa chỉ nhận, dòng hàng, bảng tiền, trạng thái thanh toán | `GET /api/v1/me/orders/:id` | ID đơn hàng | `OrderDetail` | Hiển thị nút "Hủy đơn hàng" nếu đơn đang ở trạng thái `PENDING_CONFIRMATION`. |
-| **Hủy đơn hàng** (`app/orders/[id].tsx`) | Mở modal nhập lý do và xác nhận hủy | `POST /api/v1/me/orders/:id/cancel` | `{ version, reason }` | `OrderDetail` | Cập nhật trạng thái sang `CANCELLED`. |
-| **Sổ địa chỉ nhận hàng** (`app/addresses/index.tsx`) | Xem danh sách địa chỉ nhận hàng | `GET /api/v1/me/addresses` | Không có params | `{ data: CustomerAddress[] }` | Thẻ địa chỉ với badge "Mặc định", nút sửa, xóa, đặt làm mặc định. |
-| **Thêm địa chỉ** (`app/addresses/new.tsx`) | Nhập form tên, sđt, địa chỉ, tỉnh/thành, quận/huyện | `POST /api/v1/me/addresses` | `{ recipientName, recipientPhone, provinceName, wardName, addressLine, isDefault }` | `{ data: CustomerAddress }` | Validate bằng Zod; lưu và quay lại danh sách địa chỉ. |
-| **Sửa địa chỉ** (`app/addresses/[id].tsx`) | Cập nhật thông tin địa chỉ | `PATCH /api/v1/me/addresses/:id` | `{ recipientName, recipientPhone, provinceName, wardName, addressLine, isDefault, version }` | `{ data: CustomerAddress }` | Cập nhật và quay lại màn hình trước. |
-| **Xóa địa chỉ** (`app/addresses/index.tsx`) | Nhấn xóa địa chỉ | `DELETE /api/v1/me/addresses/:id` | Không có body | `204 No Content` | Xác nhận Alert và xóa khỏi sổ địa chỉ. |
+| Màn hình | API qua client dùng chung | Dữ liệu/hành vi bổ sung |
+|---|---|---|
+| Admin `/promotions` | PRODUCT/ORDER dùng POST/PATCH và điều kiện cũ; voucher một mã dùng POST `/admin/promotions/voucher-programs`, PUT `/admin/promotions/:id/voucher-program` | Voucher lưu metadata/cấu hình nguyên tử, chỉ một giới hạn và một trạng thái quản lý. Chương trình nhiều mã cũ giữ editor/API riêng vì giới hạn chương trình có phạm vi khác. |
+| Admin `/promotions/:id` | CRUD `/product-rules`, `/order-rules`, `/vouchers` của chương trình | discountType PERCENT/FIXED, discountAmount, discountPercent; tiền cố định trên mỗi dòng PRODUCT; thống kê committedUses/maxUses. |
+| Danh sách/Home | GET `/products` | discountedPriceFrom–discountedPriceTo là khoảng giá một đơn vị sau PRODUCT của các SKU ACTIVE, gồm SKU hết hàng. Khác giá hiển thị `200.000 ₫ - 400.000 ₫`, cùng giá hiển thị một mức; cả hai null khi không có SKU ACTIVE. originalPriceFrom và tỷ lệ giảm vẫn tương ứng đúng SKU có giá sau giảm thấp nhất. |
+| Chi tiết sản phẩm | GET `/products/:id?quantity=N` | Chưa chọn SKU hiển thị cùng khoảng discountedPriceFrom–discountedPriceTo (luôn tính theo quantity=1). Đã chọn dùng giá gốc, discountedPrice, productDiscountAmount, lineTotal, discountPercent, promotionName; đổi số lượng tính lại, tổng dòng là số tiền chính xác. |
+| Giỏ `/cart` | POST `/me/cart/quote` | items của các dòng đã chọn, voucherCode tùy chọn; trả items/amounts/discounts. Áp dụng/đổi/xóa voucher, recheck khi số lượng/selection thay đổi; không giữ lượt, không cần địa chỉ. |
+| Checkout | POST `/me/checkout/quote` | Tự lấy lại quote khi input đổi, vẫn có nút cập nhật/thử lại; voucher từ cart truyền trong URL, có áp dụng/xóa. Sáu khoản tiền từ backend; quoteToken cần thiết khi đặt. |
+| Đặt/sửa/hủy/xác nhận đơn | API orders hiện có | Kiểm tra lại ưu đãi, giữ/tiêu thụ/hoàn lượt trong transaction; không thay snapshot đơn đã chốt khi sửa cấu hình. |
+
+Mọi đường dẫn API trong bảng có prefix `/api/v1`. Hợp đồng input cũ không gửi discountType/discountAmount vẫn là PERCENT. maxDiscountAmount hoặc maxUses bằng 0 khác null; không dùng toán tử fallback để biến 0 thành không giới hạn. Mã voucher được tự đặt như BEAUTY01, SALE10, WELCOME (1–255 ký tự), bỏ khoảng trắng đầu/cuối và chuẩn hóa hoa; không bắt buộc tiền tố VC. Tạo tự động vẫn cấp VC01, VC02…; mã trùng bị từ chối không phân biệt hoa/thường.
+
+
+### Cập nhật thao tác khuyến mãi tại danh sách
+
+- Nút Chỉnh sửa và mã KM mở một form tại `/promotions?edit=<id>`: metadata và trường cấu hình giảm giá theo loại; một nút Lưu thay đổi. Người chỉ có quyền đọc thấy nút Xem, không có nút lưu.
+- Không có bảng ưu đãi, tìm kiếm, phân trang, Thêm ưu đãi hoặc Lưu ưu đãi riêng. PRODUCT có thể thêm dòng sản phẩm áp dụng ngay trong form. Các trường theo loại nằm ngay dưới loại/tên chương trình, trước mô tả/thời gian; bộ chọn Sản phẩm áp dụng hiện ở vùng đầu khi tạo mới. Voucher một mã dùng bốn nhóm và một discountValue. Chỉ giảm % hiện maxDiscountAmount, fixed bỏ khỏi state/payload. Xem chi tiết endpoint và tương thích tại [voucher-program-form.md](voucher-program-form.md).
+- Dùng các API hiện có để nạp đủ điều kiện, lưu metadata và điều kiện thay đổi; khi lỗi một phần phải báo rõ và nạp dữ liệu thực tế. Điều kiện không đổi không phát sinh PATCH.
+- Link cũ `/promotions/:id` redirect tới form trên danh sách; reload khôi phục chương trình đang mở.
+
+### Danh sách sản phẩm dùng bộ nhớ
+
+Các màn quản trị sản phẩm, đầu trang/trang chủ/danh sách khách hàng và Home của app tải đủ GET `/admin/products` hoặc `/products` (100 dòng/trang) cùng loại sản phẩm/thương hiệu. Tìm kiếm, bộ lọc, sắp xếp và phân trang sau đó xử lý trong RAM. Dòng công khai dùng `PublicProductListItem.searchSkus`; dòng quản trị dùng `AdminProductListItem.searchSkus` và `variantSummary`. Endpoint tìm kiếm phía server vẫn tương thích máy khách cũ. [Quy tắc và kiểm chứng](product-memory-search.md).
+
+### Điều kiện giá khách hàng — 05/11/2026
+
+`/products` web và Home Expo hỗ trợ >, <, >=, <=, =, ≠ hoặc Trong khoảng. API list vẫn nạp snapshot công khai như cũ; priceOperator/priceValue chỉ lưu URL web/state app và lọc chung trong API client 1.0.4, không gửi HTTP thêm hay thay đổi wire contract. Giá/còn hàng cùng SKU; minPrice/maxPrice legacy giữ nguyên ý nghĩa bao gồm hai đầu. Áp dụng validator trước thay kết quả và về trang đầu; bỏ chip xóa cả toán tử lẫn giá.
+
+### Thanh trượt giá so sánh — 05/11/2026
+
+Web /products và Home app thêm thanh trượt cạnh ô priceValue, cùng một state Money string, đồng bộ hai chiều trước khi Áp dụng. Bounds lấy từ snapshot hiện có và mở rộng theo giá nhập; không có endpoint, request HTTP hoặc DTO mới. Khôi phục bản áp dụng trả đúng giá/điều kiện trước đó, không bị ép theo bước kéo.

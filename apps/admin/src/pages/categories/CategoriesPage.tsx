@@ -24,6 +24,7 @@ import {
 } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { nullableText, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -52,8 +53,8 @@ export const CategoriesPage: React.FC = () => {
         limit,
         search: search || undefined,
         status: statusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -64,8 +65,10 @@ export const CategoriesPage: React.FC = () => {
       setModalOpen(false);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -83,8 +86,10 @@ export const CategoriesPage: React.FC = () => {
       setEditingCategory(null);
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu đã bị thay đổi bởi người khác. Vui lòng tải lại trang.");
@@ -102,6 +107,7 @@ export const CategoriesPage: React.FC = () => {
     onSuccess: () => {
       message.success("Đã xóa loại sản phẩm thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -127,6 +133,7 @@ export const CategoriesPage: React.FC = () => {
     onSuccess: () => {
       message.success("Cập nhật trạng thái thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "categories"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -155,14 +162,15 @@ export const CategoriesPage: React.FC = () => {
   };
 
   const handleFormSubmit = (values: CategoryInput) => {
+    const input: CategoryInput = { ...values, description: nullableText(values.description) };
     if (editingCategory) {
       updateMutation.mutate({
         id: editingCategory.id,
-        input: values,
+        input,
         version: editingCategory.version,
       });
     } else {
-      createMutation.mutate(values);
+      createMutation.mutate(input);
     }
   };
 
@@ -213,6 +221,7 @@ export const CategoriesPage: React.FC = () => {
                 type="text"
                 size="small"
                 icon={<EditOutlined />}
+                aria-label={`Chỉnh sửa ${record.code}`}
                 onClick={() => openEditModal(record)}
               />
             </Tooltip>
@@ -293,6 +302,7 @@ export const CategoriesPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
 
       <ApiStateWrapper
         isLoading={isLoading}

@@ -149,5 +149,18 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status }) => {
       break;
   }
 
-  return <Tag color={color}>{label}</Tag>;
+  return (
+    <Tag
+      color={color}
+      style={{
+        borderRadius: 999,
+        padding: "2px 10px",
+        fontSize: 12,
+        fontWeight: 500,
+        letterSpacing: "0.2px",
+      }}
+    >
+      {label}
+    </Tag>
+  );
 };

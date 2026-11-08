@@ -1,16 +1,28 @@
+import type { ReportMatrix, ReportQuery, ReportType } from "./reports.js";
+import type { AdminAdvancedQuery } from "./advanced-filter.js";
+import type { CartQuote, CartQuoteInput } from './types.js';
+import type { AdminProductListItem, PublicProductListItem } from './types.js';
 import type {
   Account,
+  CreateAccountInput,
   AccountProfile,
   AccountProfileUpdateInput,
   AccountRealm,
   AccountStatusUpdateInput,
   AccountRoleAssignInput,
+  AccountAccess,
+  AccountAccessInput,
   ActionInput,
   ApiError,
   ApiErrorResponse,
   ApiResponse,
   AssistantChatInput,
   AssistantChatResult,
+  Banner,
+  BannerFilterQuery,
+  CreateBannerInput,
+  UpdateBannerInput,
+  PublicBanner,
   Brand,
   BrandInput,
   Cart,
@@ -57,10 +69,10 @@ import type {
   Principal,
   Product,
   ProductFilterQuery,
-  ProductPriceRange,
   ProductImage,
   ProductImageInput,
   ProductInput,
+  ProductCreateInput,
   ProductPromotionRule,
   ProductPromotionRuleInput,
   ProductVariant,
@@ -70,8 +82,7 @@ import type {
   PublicProductSummary,
   RecommendationItem,
   Refund,
-  ReportData,
-  ReportFilterQuery,
+  DashboardData,
   RestockInsight,
   RestockInsightQuery,
   Role,
@@ -86,6 +97,8 @@ import type {
   VariantInput,
   Voucher,
   VoucherInput,
+  VoucherProgram,
+  VoucherProgramInput,
 } from "./types.js";
 
 export class ApiClientError extends Error {
@@ -107,6 +120,8 @@ export class ApiClientError extends Error {
 export interface ApiClientConfig {
   baseUrl: string;
   realm?: AccountRealm;
+  customerSessionTransport?: "TOKEN" | "COOKIE";
+  customerSessionLock?: (action: () => Promise<CustomerAuthResult>) => Promise<CustomerAuthResult>;
   getAccessToken?: () => string | null;
   setAccessToken?: (token: string | null) => void;
   getRefreshToken?: () => Promise<string | null> | string | null;
@@ -128,6 +143,8 @@ interface RequestOptions {
 export class HaloraApiClient {
   private readonly baseUrl: string;
   private readonly realm: AccountRealm;
+  private readonly customerSessionTransport: "TOKEN" | "COOKIE";
+  private readonly customerSessionLock?: ApiClientConfig["customerSessionLock"];
   private inMemoryAccessToken: string | null = null;
   private readonly getAccessTokenFn?: () => string | null;
   private readonly setAccessTokenFn?: (token: string | null) => void;
@@ -142,6 +159,8 @@ export class HaloraApiClient {
   constructor(config: ApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.realm = config.realm || "STAFF";
+    this.customerSessionTransport = config.customerSessionTransport || "TOKEN";
+    this.customerSessionLock = config.customerSessionLock;
     this.getAccessTokenFn = config.getAccessToken;
     this.setAccessTokenFn = config.setAccessToken;
     this.getRefreshTokenFn = config.getRefreshToken;
@@ -183,7 +202,7 @@ export class HaloraApiClient {
     if (params) {
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined && value !== null && value !== "") {
-          url.searchParams.append(key, String(value));
+          url.searchParams.append(key, key === "advancedFilter" ? JSON.stringify(value) : String(value));
         }
       }
     }
@@ -200,7 +219,10 @@ export class HaloraApiClient {
         if (this.realm === "STAFF") {
           return (await this.auth.staffRefresh()).accessToken;
         } else {
-          // Customer refresh uses stored refreshToken
+          if (this.customerSessionTransport === "COOKIE") {
+            return (await this.auth.customerWebRefresh()).accessToken;
+          }
+          // Native customers use stored refreshToken.
           const refreshToken = await this.getRefreshToken();
           if (!refreshToken) {
             throw new Error("No refresh token available");
@@ -208,6 +230,8 @@ export class HaloraApiClient {
           return (await this.auth.customerRefresh(refreshToken)).accessToken;
         }
       } catch (err) {
+        // A temporary network/server failure is not a revoked browser session.
+        if (this.realm === "CUSTOMER" && this.customerSessionTransport === "COOKIE" && !(err instanceof ApiClientError && err.status === 401)) throw err;
         this.setAccessToken(null);
         await this.setRefreshToken(null);
         if (this.onUnauthenticatedFn) {
@@ -345,6 +369,7 @@ export class HaloraApiClient {
         requiresAuth: false,
       });
       this.setAccessToken(res.data.accessToken);
+      if (!res.data.refreshToken) throw new Error("API không trả phiên đăng nhập thiết bị.");
       await this.setRefreshToken(res.data.refreshToken);
       return res.data;
     },
@@ -403,6 +428,33 @@ export class HaloraApiClient {
       } finally {
         this.setAccessToken(null);
       }
+    },
+
+    customerWebLogin: async (identifier: string, password: string): Promise<CustomerAuthResult> => {
+      const res = await this.request<ApiResponse<CustomerAuthResult>>("/auth/customer/login", {
+        method: "POST", body: { identifier, password, sessionTransport: "COOKIE" }, requiresAuth: false,
+      });
+      this.setAccessToken(res.data.accessToken);
+      return res.data;
+    },
+
+    customerWebRefresh: async (): Promise<CustomerAuthResult> => {
+      if (this.customerRefreshPromise) return this.customerRefreshPromise;
+      const execute = () => this.request<ApiResponse<CustomerAuthResult>>("/auth/customer/refresh", {
+        method: "POST", body: { sessionTransport: "COOKIE" }, requiresAuth: false,
+      }).then(res => res.data);
+      this.customerRefreshPromise = (this.customerSessionLock ? this.customerSessionLock(execute) : execute())
+        .then(result => { this.setAccessToken(result.accessToken); return result; })
+        .finally(() => { this.customerRefreshPromise = null; });
+      return this.customerRefreshPromise;
+    },
+
+    customerWebLogout: async (): Promise<{ message: string }> => {
+      const res = await this.request<ApiResponse<{ message: string }>>("/auth/customer/logout", {
+        method: "POST", body: { sessionTransport: "COOKIE" }, requiresAuth: false,
+      });
+      this.setAccessToken(null);
+      return res.data;
     },
 
     customerLogout: async (refreshToken: string): Promise<{ message: string }> => {
@@ -480,6 +532,42 @@ export class HaloraApiClient {
     },
   };
 
+  // ================= BANNERS =================
+  public readonly banners = {
+    listPublic: (query?: ListQuery) =>
+      this.request<ApiResponse<PublicBanner[]>>("/banners", {
+        method: "GET",
+        params: query as Record<string, unknown>,
+        requiresAuth: false,
+      }).then((r) => r.data),
+
+    listAdmin: (query?: BannerFilterQuery & AdminAdvancedQuery) =>
+      this.request<PaginatedResponse<Banner>>("/admin/banners", {
+        method: "GET",
+        params: query as Record<string, unknown>,
+      }),
+
+    getAdmin: (id: UUID) =>
+      this.request<ApiResponse<Banner>>(`/admin/banners/${id}`, {
+        method: "GET",
+      }).then((r) => r.data),
+
+    createAdmin: (input: CreateBannerInput) =>
+      this.request<ApiResponse<Banner>>("/admin/banners", {
+        method: "POST",
+        body: input,
+      }).then((r) => r.data),
+
+    updateAdmin: (id: UUID, input: UpdateBannerInput) =>
+      this.request<ApiResponse<Banner>>(`/admin/banners/${id}`, {
+        method: "PATCH",
+        body: input,
+      }).then((r) => r.data),
+
+    deleteAdmin: (id: UUID) =>
+      this.request<void>(`/admin/banners/${id}`, { method: "DELETE" }),
+  };
+
   // ================= CATEGORIES =================
   public readonly categories = {
     listPublic: (query?: ListQuery) =>
@@ -489,7 +577,7 @@ export class HaloraApiClient {
         requiresAuth: false,
       }),
 
-    listAdmin: (query?: ListQuery & { status?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string }) =>
       this.request<PaginatedResponse<Category>>("/admin/categories", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -526,7 +614,7 @@ export class HaloraApiClient {
         requiresAuth: false,
       }),
 
-    listAdmin: (query?: ListQuery & { status?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string }) =>
       this.request<PaginatedResponse<Brand>>("/admin/brands", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -557,15 +645,16 @@ export class HaloraApiClient {
       this.request<ApiResponse<Product>>(`/admin/products/${id}/thumbnail`, { method: "PUT", body: input }).then(r => r.data),
 
     listPublic: (query?: ProductFilterQuery) =>
-      this.request<PaginatedResponse<PublicProductSummary>>("/products", {
+      this.request<PaginatedResponse<PublicProductListItem>>("/products", {
         method: "GET",
         params: query as Record<string, unknown>,
         requiresAuth: false,
       }),
 
-    getPublic: (id: UUID) =>
+    getPublic: (id: UUID, quantity = 1) =>
       this.request<ApiResponse<PublicProductDetail>>(`/products/${id}`, {
         method: "GET",
+        params: { quantity },
         requiresAuth: false,
       }).then((r) => r.data),
 
@@ -576,27 +665,16 @@ export class HaloraApiClient {
         requiresAuth: false,
       }).then((r) => r.data),
 
-    listAdmin: (query?: ProductFilterQuery & { status?: string }) =>
-      this.request<PaginatedResponse<Product>>("/admin/products", {
+    listAdmin: (query?: ProductFilterQuery & AdminAdvancedQuery & { status?: string }) =>
+      this.request<PaginatedResponse<AdminProductListItem>>("/admin/products", {
         method: "GET",
         params: query as Record<string, unknown>,
       }),
 
-    priceRange: () =>
-      this.request<ApiResponse<ProductPriceRange>>("/products/price-range", {
-        method: "GET",
-        requiresAuth: false,
-      }).then((r) => r.data),
-
-    priceRangeAdmin: () =>
-      this.request<ApiResponse<ProductPriceRange>>("/admin/products/price-range", {
-        method: "GET",
-      }).then((r) => r.data),
-
     getAdmin: (id: UUID) =>
       this.request<ApiResponse<Product>>(`/admin/products/${id}`, { method: "GET" }).then((r) => r.data),
 
-    createAdmin: (input: ProductInput) =>
+    createAdmin: (input: ProductCreateInput) =>
       this.request<ApiResponse<Product>>("/admin/products", {
         method: "POST",
         body: input,
@@ -713,9 +791,12 @@ export class HaloraApiClient {
 
   // ================= CART =================
   public readonly cart = {
+    getQuote: (input: CartQuoteInput) =>
+      this.request<ApiResponse<CartQuote>>("/me/cart/quote", { method: "POST", body: input }).then(r => r.data),
     getCart: () =>
       this.request<ApiResponse<Cart>>("/me/cart", { method: "GET" }).then((r) => r.data),
 
+    /** Rejects cumulative cart quantities above availableQuantity with INSUFFICIENT_STOCK. */
     addItem: (variantId: UUID, quantity: number) =>
       this.request<ApiResponse<Cart>>("/me/cart/items", {
         method: "POST",
@@ -781,7 +862,7 @@ export class HaloraApiClient {
       }).then((r) => r.data),
 
     // Admin order methods
-    listAdmin: (query?: ListQuery & { status?: string; paymentMethod?: string; from?: string; to?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string; paymentMethod?: string; from?: string; to?: string }) =>
       this.request<PaginatedResponse<OrderSummary>>("/admin/orders", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -859,7 +940,7 @@ export class HaloraApiClient {
         body: input || {},
       }).then((r) => r.data),
 
-    listAdmin: (query?: ListQuery & { status?: string; from?: string; to?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string; from?: string; to?: string }) =>
       this.request<PaginatedResponse<Invoice>>("/admin/invoices", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -900,7 +981,7 @@ export class HaloraApiClient {
 
   // ================= SUPPLIERS =================
   public readonly suppliers = {
-    listAdmin: (query?: ListQuery & { status?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string }) =>
       this.request<PaginatedResponse<Supplier>>("/admin/suppliers", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -952,7 +1033,7 @@ export class HaloraApiClient {
 
   // ================= GOODS RECEIPTS =================
   public readonly goodsReceipts = {
-    listAdmin: (query?: ListQuery & { supplierId?: string; status?: string; from?: string; to?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { supplierId?: string; status?: string; from?: string; to?: string }) =>
       this.request<PaginatedResponse<GoodsReceipt>>("/admin/goods-receipts", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -963,12 +1044,14 @@ export class HaloraApiClient {
         (r) => r.data
       ),
 
+    /** Active supplier/SKU links provide unitCost on save; inputs only contain variantId and quantity. */
     createAdmin: (input: GoodsReceiptInput) =>
       this.request<ApiResponse<GoodsReceiptDetail>>("/admin/goods-receipts", {
         method: "POST",
         body: input,
       }).then((r) => r.data),
 
+    /** Saving a draft snapshots the current supplier quote; posting preserves that snapshot. */
     updateAdmin: (id: UUID, input: GoodsReceiptInput & { version: number }) =>
       this.request<ApiResponse<GoodsReceiptDetail>>(`/admin/goods-receipts/${id}`, {
         method: "PATCH",
@@ -995,19 +1078,19 @@ export class HaloraApiClient {
 
   // ================= INVENTORY =================
   public readonly inventory = {
-    getBalances: (query?: ListQuery & { productId?: string; lowStockOnly?: boolean }) =>
+    getBalances: (query?: ListQuery & AdminAdvancedQuery & { productId?: string; lowStockOnly?: boolean }) =>
       this.request<PaginatedResponse<InventoryBalance>>("/admin/inventory/balances", {
         method: "GET",
         params: query as Record<string, unknown>,
       }),
 
-    getMovements: (query?: ListQuery & { variantId?: string; type?: string; from?: string; to?: string }) =>
+    getMovements: (query?: ListQuery & AdminAdvancedQuery & { variantId?: string; type?: string; from?: string; to?: string }) =>
       this.request<PaginatedResponse<StockMovement>>("/admin/inventory/movements", {
         method: "GET",
         params: query as Record<string, unknown>,
       }),
 
-    listAdjustments: (query?: ListQuery & { status?: string; from?: string; to?: string }) =>
+    listAdjustments: (query?: ListQuery & AdminAdvancedQuery & { status?: string; from?: string; to?: string }) =>
       this.request<PaginatedResponse<InventoryAdjustment>>("/admin/inventory-adjustments", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -1043,7 +1126,11 @@ export class HaloraApiClient {
 
   // ================= PROMOTIONS =================
   public readonly promotions = {
-    listAdmin: (query?: ListQuery & { status?: string; type?: Promotion["type"]; from?: string; to?: string; productId?: UUID }) =>
+    generateVoucherCode: () => this.request<ApiResponse<{code: string}>>("/admin/promotions/voucher-code", { method: "POST" }).then(r => r.data),
+    createVoucherProgram: (input: VoucherProgramInput) => this.request<ApiResponse<VoucherProgram>>("/admin/promotions/voucher-programs", { method: "POST", body: input }).then(r => r.data),
+    updateVoucherProgram: (id: UUID, input: VoucherProgramInput & {version: number; voucherVersion?: number}) =>
+      this.request<ApiResponse<VoucherProgram>>(`/admin/promotions/${id}/voucher-program`, { method: "PUT", body: input }).then(r => r.data),
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string; type?: Promotion["type"]; from?: string; to?: string; productId?: UUID }) =>
       this.request<PaginatedResponse<Promotion>>("/admin/promotions", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -1136,7 +1223,7 @@ export class HaloraApiClient {
 
   // ================= EMPLOYEES =================
   public readonly employees = {
-    listAdmin: (query?: ListQuery & { status?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string }) =>
       this.request<PaginatedResponse<Employee>>("/admin/employees", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -1175,7 +1262,7 @@ export class HaloraApiClient {
 
   // ================= ADMIN CUSTOMERS =================
   public readonly customers = {
-    listAdmin: (query?: ListQuery & { status?: string; accountStatus?: string }) =>
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { status?: string; accountStatus?: string }) =>
       this.request<PaginatedResponse<Customer>>("/admin/customers", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -1207,7 +1294,10 @@ export class HaloraApiClient {
 
   // ================= ADMIN ACCOUNTS =================
   public readonly accounts = {
-    listAdmin: (query?: ListQuery & { realm?: string; status?: string }) =>
+    /** Any active staff may create CUSTOMER accounts; STAFF accounts require ADMIN. */
+    createAdmin: (input: CreateAccountInput) =>
+      this.request<ApiResponse<Account>>("/admin/accounts", { method: "POST", body: input }).then(r => r.data),
+    listAdmin: (query?: ListQuery & AdminAdvancedQuery & { realm?: string; status?: string; roleId?: UUID }) =>
       this.request<PaginatedResponse<Account>>("/admin/accounts", {
         method: "GET",
         params: query as Record<string, unknown>,
@@ -1218,6 +1308,12 @@ export class HaloraApiClient {
 
     assignRoles: (id: UUID, input: AccountRoleAssignInput) =>
       this.request<ApiResponse<Account>>(`/admin/accounts/${id}/roles`, { method: "PUT", body: input }).then(r => r.data),
+
+    getAccess: (id: UUID) =>
+      this.request<ApiResponse<AccountAccess>>(`/admin/accounts/${id}/access`, { method: "GET" }).then(r => r.data),
+
+    updateAccess: (id: UUID, input: AccountAccessInput) =>
+      this.request<ApiResponse<AccountAccess>>(`/admin/accounts/${id}/access`, { method: "PUT", body: input }).then(r => r.data),
 
     updateStatus: (id: UUID, input: AccountStatusUpdateInput) =>
       this.request<ApiResponse<Account>>(`/admin/accounts/${id}`, {
@@ -1238,8 +1334,8 @@ export class HaloraApiClient {
 
   // ================= DASHBOARD & REPORTS =================
   public readonly dashboard = {
-    getAdmin: (params?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/dashboard", {
+    getAdmin: (params?: { from?: string; to?: string }) =>
+      this.request<ApiResponse<DashboardData>>("/admin/dashboard", {
         method: "GET",
         params: params as Record<string, unknown> | undefined,
       }).then((r) => r.data),
@@ -1254,53 +1350,13 @@ export class HaloraApiClient {
   };
 
   public readonly reports = {
-    getSales: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/sales", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    getPayments: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/payments", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    getInventory: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/inventory", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    getPurchases: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/purchases", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    getProducts: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/products", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    getPromotions: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/promotions", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    getActivity: (query?: ReportFilterQuery) =>
-      this.request<ApiResponse<ReportData>>("/admin/reports/activity", {
-        method: "GET",
-        params: query as Record<string, unknown>,
-      }).then((r) => r.data),
-
-    export: (reportType: string, format: "xlsx" | "pdf", query?: ReportFilterQuery) =>
-      this.request<Blob>(`/admin/reports/${reportType}/export`, {
-        method: "GET",
-        params: { ...query, format } as Record<string, unknown>,
-        responseType: "blob",
-      }),
+    get: (type: ReportType, query?: ReportQuery) =>
+      this.request<ApiResponse<ReportMatrix>>(`/admin/reports/${type}`, { method: "GET", params: query as Record<string, unknown> }).then(r => r.data),
+    export: (type: ReportType, format: "xlsx" | "pdf", query?: ReportQuery) =>
+      this.request<Blob>(`/admin/reports/${type}/export`, { method: "GET", params: { ...query, format }, responseType: "blob" }),
+    readExcel: (file: File) => {
+      const body = new FormData(); body.append("file", file);
+      return this.request<ApiResponse<ReportMatrix>>("/admin/reports/excel/read", { method: "POST", body, isMultipart: true }).then(r => r.data);
+    },
   };
 }

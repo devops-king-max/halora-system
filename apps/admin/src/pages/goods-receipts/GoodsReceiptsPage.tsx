@@ -1,4 +1,5 @@
 import { BusinessCodeSelect } from "../../components/common/BusinessCodeSelect";
+import { useActiveSupplierVariants } from "../../components/common/useActiveSupplierVariants";
 import React, { useState } from "react";
 import {
   Typography,
@@ -15,6 +16,9 @@ import {
   Card,
   Tooltip,
   Divider,
+  Row,
+  Col,
+  Alert,
 } from "antd";
 import {
   PlusOutlined,
@@ -26,13 +30,15 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "../../api";
+import { optionalText, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
 import { formatVnd, formatDateTime } from "../../utils/format";
 import { ApiClientError } from "@halora/api-client";
-import type { GoodsReceipt, GoodsReceiptInput, SupplierVariant } from "@halora/api-client";
+import type { GoodsReceipt, GoodsReceiptInput } from "@halora/api-client";
 import dayjs from "dayjs";
+import "./GoodsReceiptsPage.css";
 
 const { Title, Text } = Typography;
 
@@ -48,33 +54,14 @@ export const GoodsReceiptsPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
-  const selectedSupplierId = Form.useWatch("supplierId", form);
+  const selectedSupplierId = Form.useWatch('supplierId', form) as string | undefined;
+  const supplierVariants = useActiveSupplierVariants(selectedSupplierId, modalOpen);
 
   // Fetch suppliers for select
   const { data: suppliersData } = useQuery({
     queryKey: ["admin", "suppliers-select"],
     queryFn: () => apiClient.suppliers.listAdmin({ limit: 100 }),
   });
-
-  // Fetch all of the selected supplier's quoted costs to prefill each receipt line.
-  const { data: supplierVariants = [] } = useQuery({
-    queryKey: ["admin", "suppliers", selectedSupplierId, "variants-for-receipt"],
-    queryFn: async () => {
-      const rows: SupplierVariant[] = [];
-      for (let page = 1; ; page++) {
-        const result = await apiClient.suppliers.listVariants(selectedSupplierId!, { page, limit: 100 });
-        rows.push(...result.data);
-        if (page >= result.meta.totalPages) return rows;
-      }
-    },
-    enabled: !!selectedSupplierId,
-  });
-
-  const quoteByVariant = new Map(
-    supplierVariants
-      .filter((variant) => variant.status === "ACTIVE")
-      .map((variant) => [variant.variantId, variant.quotedCostPrice] as const)
-  );
 
   // Fetch goods receipts list
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
@@ -86,8 +73,8 @@ export const GoodsReceiptsPage: React.FC = () => {
         search: search || undefined,
         status: statusFilter,
         supplierId,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "receiptCode",
+        sortOrder: "asc",
       }),
   });
 
@@ -101,6 +88,7 @@ export const GoodsReceiptsPage: React.FC = () => {
       navigate(`/goods-receipts/${receipt.id}`);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -127,11 +115,11 @@ export const GoodsReceiptsPage: React.FC = () => {
     const payload: GoodsReceiptInput = {
       supplierId: values.supplierId,
       receivedAt: values.receivedAt.toISOString(),
-      note: values.note,
+      note: optionalText(values.note),
       items: values.items.map((it) => ({
         variantId: it.variantId,
         quantity: it.quantity,
-        unitCost: String(it.unitCost),
+        unitCost: it.unitCost,
       })),
     };
     createMutation.mutate(payload);
@@ -254,6 +242,7 @@ export const GoodsReceiptsPage: React.FC = () => {
         </Space>
       </Card>
 
+
       <ApiStateWrapper
         isLoading={isLoading}
         isError={isError}
@@ -290,22 +279,39 @@ export const GoodsReceiptsPage: React.FC = () => {
         confirmLoading={createMutation.isPending}
         okText="Tạo bản nháp"
         cancelText="Hủy"
-        width={750}
+        width={900}
         okButtonProps={{ style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
       >
-        <Form form={form} layout="vertical" onFinish={handleFormSubmit} requiredMark="optional">
+        <Form form={form} layout="vertical" onFinish={handleFormSubmit} requiredMark="optional"
+          onValuesChange={(changed) => {
+            // Prefill the enterable cost with the supplier's current quote when a SKU is picked.
+            const rows = changed.items as ({ variantId?: string } | undefined)[] | undefined;
+            rows?.forEach((row, index) => {
+              if (!row?.variantId) return;
+              const quote = supplierVariants.data?.find((entry) => entry.variantId === row.variantId);
+              if (quote) form.setFieldValue(["items", index, "unitCost"], String(quote.quotedCostPrice));
+            });
+          }}>
           <Form.Item
             name="supplierId"
             label="Nhà cung cấp"
-            extra="Giá vốn báo giá được điền sẵn theo nhà cung cấp và có thể sửa từng dòng trước khi ghi nhận."
             rules={[{ required: true, message: "Vui lòng chọn nhà cung cấp" }]}
           >
             <Select
               placeholder="Chọn nhà cung cấp"
-              onChange={() => form.setFieldsValue({ items: [{ variantId: "", quantity: 1, unitCost: "" }] })}
-              options={suppliersData?.data.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` })) || []}
+              onChange={() => form.setFieldsValue({ items: (form.getFieldValue('items') || []).map((item: Record<string, unknown>) => ({ ...item, variantId: undefined })) })}
+              options={suppliersData?.data.filter(s => s.status === 'ACTIVE').map((s) => ({ value: s.id, label: `${s.name} (${s.code})` })) || []}
             />
           </Form.Item>
+
+          <Alert type="info" showIcon style={{ marginBottom: 20 }}
+            message={selectedSupplierId ? 'Chỉ chọn được SKU đang cung ứng bởi nhà cung cấp đã chọn.' : 'Chọn nhà cung cấp trước khi chọn biến thể / SKU.'}
+            description={selectedSupplierId && <Space wrap>
+              <a href={`/suppliers/${selectedSupplierId}`} target="_blank" rel="noopener noreferrer">Liên kết SKU với nhà cung cấp</a>
+              <Button size="small" onClick={() => queryClient.invalidateQueries({ queryKey: ['supplier-variant-options', selectedSupplierId] })}>Làm mới SKU</Button>
+              <Text type="secondary">Sau khi liên kết, quay lại phiếu này và làm mới SKU.</Text>
+            </Space>}
+          />
 
           <Form.Item
             name="receivedAt"
@@ -319,49 +325,55 @@ export const GoodsReceiptsPage: React.FC = () => {
             <Input.TextArea rows={2} placeholder="Ghi chú về lô hàng, số hóa đơn đỏ đối soát..." />
           </Form.Item>
 
-          <Divider orientation="left">Danh sách mặt hàng biến thể nhập</Divider>
+          <Divider orientation="left">Biến thể / SKU cần nhập kho</Divider>
+          <p style={{ color: '#666' }}>Mỗi dòng chọn một biến thể cụ thể và nhập số lượng. Đơn giá vốn tự động lấy từ giá vốn báo giá của nhà cung cấp tương ứng tại thời điểm lưu phiếu.</p>
 
           <Form.List name="items">
             {(fields, { add, remove }) => (
               <>
                 {fields.map(({ key, name, ...restField }) => (
-                  <Space key={key} style={{ display: "flex", marginBottom: 12 }} align="baseline">
+                  <Row key={key} gutter={8} align="top" className="goods-receipt-item-row">
+                    <Col xs={24} sm={12}>
                     <Form.Item
                       {...restField}
                       name={[name, "variantId"]}
+                      label="Biến thể / SKU"
                       rules={[{ required: true, message: "Chọn biến thể" }]}
-                      style={{ width: 300 }}
                     >
-                      <BusinessCodeSelect
-                        onChange={(value) =>
-                          form.setFieldValue(
-                            ["items", name, "unitCost"],
-                            value ? quoteByVariant.get(value) ?? "" : ""
-                          )
-                        }
-                      />
+                      <BusinessCodeSelect key={selectedSupplierId || 'no-supplier'} supplierId={selectedSupplierId} disabled={!selectedSupplierId} />
                     </Form.Item>
+                    </Col>
 
+                    <Col xs={10} sm={4}>
                     <Form.Item
                       {...restField}
                       name={[name, "quantity"]}
+                      label="Số lượng nhập"
                       rules={[{ required: true, message: "Nhập số lượng" }]}
-                      style={{ width: 130 }}
                     >
                       <InputNumber min={1} placeholder="Số lượng" style={{ width: "100%" }} />
                     </Form.Item>
+                    </Col>
 
+                    <Col xs={12} sm={7}>
                     <Form.Item
                       {...restField}
                       name={[name, "unitCost"]}
-                      rules={[{ required: true, message: "Nhập giá vốn báo giá" }]}
-                      style={{ width: 200 }}
+                      label="Giá vốn báo giá (VND)"
+                      rules={[
+                        { required: true, message: "Nhập giá vốn báo giá" },
+                        { pattern: /^\d{1,18}$/, message: "Giá vốn là số nguyên VND không âm" },
+                      ]}
+                      extra={supplierVariants.isError ? <Text type="danger">Không tải được giá báo. Hãy làm mới SKU.</Text> : undefined}
                     >
-                      <Input placeholder="Giá vốn báo giá" addonAfter="₫" />
+                      <Input inputMode="numeric" placeholder="Nhập giá vốn báo giá" addonAfter="₫" />
                     </Form.Item>
+                    </Col>
 
-                    <MinusCircleOutlined onClick={() => remove(name)} style={{ color: "#ff4d4f" }} />
-                  </Space>
+                    <Col xs={2} sm={1}>
+                      <Button type="text" danger icon={<MinusCircleOutlined />} aria-label={`Xóa dòng hàng ${name + 1}`} onClick={() => remove(name)} style={{ marginTop: 30 }} />
+                    </Col>
+                  </Row>
                 ))}
                 <Form.Item>
                   <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined />}>

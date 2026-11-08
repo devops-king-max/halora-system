@@ -31,6 +31,7 @@ import {
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { optionalText, vndRule, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -93,6 +94,7 @@ export const OrderDetailPage: React.FC = () => {
       setIdempotencyKey(generateUUID());
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", id] });
       queryClient.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -140,6 +142,7 @@ export const OrderDetailPage: React.FC = () => {
       setCancelReason("");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", id] });
       queryClient.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) message.error(err.message);
@@ -156,6 +159,7 @@ export const OrderDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", id] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, paymentForm);
       if (err instanceof ApiClientError) message.error(err.message);
     },
   });
@@ -217,7 +221,7 @@ export const OrderDetailPage: React.FC = () => {
 
   // Create Invoice Mutation
   const createInvoiceMutation = useMutation({
-    mutationFn: () => apiClient.invoices.createFromOrder(id!, { note: invoiceNote || undefined }),
+    mutationFn: () => apiClient.invoices.createFromOrder(id!, { note: optionalText(invoiceNote) }),
     onSuccess: (inv) => {
       message.success("Tạo hóa đơn từ đơn hàng thành công!");
       setInvoiceModalOpen(false);
@@ -735,8 +739,8 @@ export const OrderDetailPage: React.FC = () => {
             createPaymentMutation.mutate({
               method: vals.method,
               amount: String(vals.amount),
-              reference: vals.reference,
-              note: vals.note,
+              reference: optionalText(vals.reference),
+              note: optionalText(vals.note),
             });
           }}
         >
@@ -749,7 +753,7 @@ export const OrderDetailPage: React.FC = () => {
             />
           </Form.Item>
 
-          <Form.Item name="amount" label="Số tiền thanh toán (VND)" rules={[{ required: true }]}>
+          <Form.Item name="amount" label="Số tiền thanh toán (VND)" rules={[{ required: true }, vndRule]}>
             <Input addonAfter="₫" />
           </Form.Item>
 

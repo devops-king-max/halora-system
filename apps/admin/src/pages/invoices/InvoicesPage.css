@@ -1,0 +1,84 @@
+.invoices-page {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.invoice-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.invoice-list-panel,
+.invoice-detail-panel {
+  min-width: 0;
+  border: 1px solid #efe8e6;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.invoice-panel-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px;
+  border-bottom: 1px solid #efe8e6;
+}
+
+.invoice-panel-heading .ant-typography { margin: 0; }
+.invoice-panel-heading > span { font-size: 12px; }
+.invoice-list-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.invoice-list-cell > * { max-width: 100%; }
+.invoice-list-cell .ant-tag { margin: 0; white-space: normal; }
+.invoice-list-cell > .ant-typography-secondary { font-size: 12px; }
+.invoice-list-cell code { white-space: normal; overflow-wrap: anywhere; }
+.invoice-list-code, .invoice-list-amount { color: #ad365c; }
+
+.invoice-list-panel .ant-table-cell {
+  overflow-wrap: anywhere;
+}
+
+.invoice-list-panel .ant-table-pagination {
+  flex-wrap: wrap;
+  padding: 0 12px;
+  gap: 4px;
+}
+
+.invoice-preview-row { cursor: pointer; }
+.invoice-preview-row:focus-visible { outline: 2px solid #ad365c; outline-offset: -2px; }
+.invoice-list-panel .invoice-selected-row > .ant-table-cell,
+.invoice-list-panel .invoice-selected-row:hover > .ant-table-cell {
+  background: #fff0f4;
+}
+.invoice-selected-row > .ant-table-cell:first-child { box-shadow: inset 3px 0 #ad365c; }
+
+.invoice-detail-panel {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.invoice-detail-body { min-width: 0; padding: 16px; }
+.invoice-detail-body > .ant-empty { margin: 64px 0; }
+.invoice-detail-body .invoice-receipt { margin-top: 0; padding: 24px 16px; box-shadow: none; }
+.invoice-detail-body .invoice-receipt-meta { gap: 14px; }
+.invoice-detail-body .invoice-detail-actions { gap: 8px; }
+.invoice-detail-body .invoice-detail-actions .ant-btn {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+  text-align: left;
+}
+.invoice-back-to-list.ant-btn { display: none; }
+
+@container (max-width: 760px) {
+  .invoice-workspace { grid-template-columns: minmax(0, 1fr); }
+  .invoice-detail-panel { display: none; position: static; max-height: none; }
+  .invoice-workspace-has-selection .invoice-list-panel { display: none; }
+  .invoice-workspace-has-selection .invoice-detail-panel { display: block; }
+  .invoice-back-to-list.ant-btn { display: inline-flex; margin-bottom: 8px; }
+}

@@ -34,7 +34,7 @@ async function main(){
     const views=await db.query("SELECT table_name FROM information_schema.views WHERE table_schema='public' ORDER BY table_name");
     lines.push('## View API','','Các view ánh xạ dữ liệu sang DTO; SQL đầy đủ có trong schema.','');
     for(const v of views.rows)lines.push(`- \`${v.table_name}\``);
-    lines.push('','`pgmigrations` lưu baseline migration; không phải dữ liệu kinh doanh. `business_code_sequence` cấp mã chứng từ và hồ sơ. Trigger version tăng trên những bảng chỉnh sửa có cột version.','');
+    lines.push('','`pgmigrations` lưu một baseline schema.sql và SHA-256 của nguồn đã cài; không phải dữ liệu kinh doanh. `business_code_counters` cấp mã chứng từ và hồ sơ. Trigger version tăng trên những bảng chỉnh sửa có cột version.','');
     writeFileSync(resolve(root,'docs/architecture/data-dictionary.md'),lines.join('\n'),'utf8');
     console.log(`Documented ${tables.rows.length} tables and ${views.rows.length} views from the actual schema.`);
   }finally{

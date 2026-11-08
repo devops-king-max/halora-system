@@ -1,0 +1,40 @@
+services:
+  api:
+    ports:
+      - "${HALORA_LAN_IP:?Set HALORA_LAN_IP}:3000:3000"
+    environment:
+      PUBLIC_BASE_URL: "http://${HALORA_LAN_IP}:3000"
+      TRUST_PROXY: "false"
+
+  mobile:
+    profiles: [mobile]
+    image: halora-mobile:local
+    build:
+      context: ./halora-mobile
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      EXPO_PUBLIC_API_URL: "http://${HALORA_LAN_IP}:3000/api/v1"
+      REACT_NATIVE_PACKAGER_HOSTNAME: "${HALORA_LAN_IP}"
+      EXPO_NO_TELEMETRY: "1"
+    ports:
+      - "${HALORA_LAN_IP}:8084:8084"
+    command: [node, scripts/start-docker.mjs]
+    volumes:
+      - type: bind
+        source: "${EXPO_SESSION_FILE:-./.local/expo-session.json}"
+        target: /home/node/.expo/state.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./halora-mobile/src:/workspace/src:ro
+      - ./halora-mobile/app.json:/workspace/app.json:ro
+    networks: [halora]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8084/status').then(async r=>{if(!r.ok||!(await r.text()).includes('packager-status:running'))process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s

@@ -1,3 +1,4 @@
+import { applyApiFieldErrors } from "../../utils/form";
 import React, { useState } from "react";
 import {
   Typography,
@@ -54,8 +55,8 @@ export const SuppliersPage: React.FC = () => {
         limit,
         search: search || undefined,
         status: statusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -69,6 +70,7 @@ export const SuppliersPage: React.FC = () => {
       navigate(`/suppliers/${sup.id}`);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -88,6 +90,7 @@ export const SuppliersPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "suppliers"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Dữ liệu nhà cung cấp đã bị thay đổi bởi người khác. Vui lòng tải lại.");
@@ -295,6 +298,7 @@ export const SuppliersPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
 
       <ApiStateWrapper
         isLoading={isLoading}

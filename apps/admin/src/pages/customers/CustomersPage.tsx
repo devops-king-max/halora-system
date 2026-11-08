@@ -42,8 +42,8 @@ export const CustomersPage: React.FC = () => {
         search: search || undefined,
         status: statusFilter,
         accountStatus: accountStatusFilter,
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "code",
+        sortOrder: "asc",
       }),
   });
 
@@ -160,6 +160,7 @@ export const CustomersPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
 
       <ApiStateWrapper
         isLoading={isLoading}

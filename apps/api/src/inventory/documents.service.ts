@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Database, Row, ident } from '../core/db';
 import { Context, Routes } from '../core/registry';
-import { assert, version } from '../core/errors';
+import { AppError, assert, version } from '../core/errors';
 import { CatalogService } from '../catalog/catalog.service';
 import { StockService } from './stock.service';
 import { money } from '../commerce/pricing.service';
@@ -25,16 +25,28 @@ export class DocumentsService {
     assert(input.length>0&&input.length<=100&&new Set(input.map(i=>i.variantId)).size===input.length,'VALIDATION_ERROR','Chứng từ cần 1–100 biến thể không trùng.',400);
     const employee=await this.db.one("SELECT * FROM employees WHERE id=$1 AND status='ACTIVE'",[c.actor.employeeId]);
     let supplier:Row|undefined;
-    if(kind==='receipt') supplier=await this.db.one<Row>("SELECT * FROM suppliers WHERE id=$1 AND status='ACTIVE'",[c.body.supplierId]);
+    if(kind==='receipt') {
+      supplier=(await this.db.query("SELECT * FROM suppliers WHERE id=$1 AND status='ACTIVE' FOR SHARE",[c.body.supplierId]))[0];
+      if(!supplier)throw new AppError(400,'VALIDATION_ERROR','Nhà cung cấp không tồn tại hoặc đã ngừng hoạt động.',{supplierId:['Vui lòng chọn nhà cung cấp đang hoạt động.']});
+    }
     const items:Row[]=[];
     let total=0n;
-    for(const item of input){
-      const v=await this.db.one('SELECT v.*,p.name AS product_name FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=$1',[item.variantId]);
+    for(const [index,item] of input.entries()){
+      const v=(await this.db.query('SELECT v.*,p.name AS product_name FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=$1',[item.variantId]))[0];
+      if(!v){
+        if(kind==='adjustment')throw new AppError(404,'NOT_FOUND','Không tìm thấy dữ liệu.');
+        throw new AppError(400,'VALIDATION_ERROR',`Dòng ${index+1}: biến thể không còn tồn tại.`,{[`items.${index}.variantId`]:['Vui lòng chọn lại biến thể / SKU.']});
+      }
       if(kind==='receipt'){
-        const link=await this.db.query("SELECT id FROM supplier_variants WHERE supplier_id=$1 AND variant_id=$2 AND status='ACTIVE'",[supplier!.id,v.id]);
-        assert(link.length===1,'VALIDATION_ERROR','Biến thể chưa được liên kết cung ứng với nhà cung cấp đã chọn.',400);
-        const line=BigInt(Number(item.quantity))*money(item.unitCost);total+=line;
-        items.push({productId:v.productId,variantId:v.id,productName:v.productName,variantName:v.name,sku:v.sku,quantity:item.quantity,unitCost:item.unitCost,lineTotal:line.toString(),supplierId:supplier!.id});
+        const link=(await this.db.query('SELECT id,status,quoted_cost_price FROM supplier_variants WHERE supplier_id=$1 AND variant_id=$2 FOR SHARE',[supplier!.id,v.id]))[0];
+        if(!link||link.status!=='ACTIVE'){
+          const message=`Dòng ${index+1}: ${String(v.sku)} ${link?'đã ngừng cung ứng bởi':'chưa được liên kết với'} nhà cung cấp ${String(supplier!.code)}. Hãy liên kết hoặc kích hoạt SKU tại mục Nhà cung cấp rồi thử lại.`;
+          throw new AppError(400,'VALIDATION_ERROR',message,{[`items.${index}.variantId`]:[message]});
+        }
+        // Quoted cost is enterable on a new receipt; the supplier's stored quote is only the default.
+        const unitCost=item.unitCost===undefined||item.unitCost===null||item.unitCost===''?String(link.quotedCostPrice):String(item.unitCost);
+        const line=BigInt(Number(item.quantity))*money(unitCost);total+=line;
+        items.push({productId:v.productId,variantId:v.id,productName:v.productName,variantName:v.name,sku:v.sku,quantity:item.quantity,unitCost,lineTotal:line.toString(),supplierId:supplier!.id});
       }else{
         assert(Number.isInteger(item.quantityDelta)&&Number(item.quantityDelta)!==0&&Math.abs(Number(item.quantityDelta))<=1000000,'VALIDATION_ERROR','Số lượng điều chỉnh phải là số nguyên khác 0, tối đa 1.000.000.',400);
         items.push({variantId:v.id,productName:v.productName,variantName:v.name,sku:v.sku,quantityDelta:item.quantityDelta});

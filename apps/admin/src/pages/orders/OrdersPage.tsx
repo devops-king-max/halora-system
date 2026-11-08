@@ -58,8 +58,8 @@ export const OrdersPage: React.FC = () => {
         paymentMethod: paymentMethodFilter,
         from: dateRange[0]?.toISOString(),
         to: dateRange[1]?.toISOString(),
-        sortBy: "createdAt",
-        sortOrder: "desc",
+        sortBy: "orderCode",
+        sortOrder: "asc",
       }),
   });
 
@@ -190,6 +190,7 @@ export const OrdersPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
 
       <ApiStateWrapper
         isLoading={isLoading}

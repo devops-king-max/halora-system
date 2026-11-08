@@ -31,6 +31,7 @@ import {
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../api";
+import { nullableText, vndRule, applyApiFieldErrors } from "../../utils/form";
 import { ApiStateWrapper } from "../../components/common/ApiStateWrapper";
 import { StatusBadge } from "../../components/common/StatusBadge";
 import { PermissionGuard } from "../../components/common/PermissionGuard";
@@ -53,6 +54,7 @@ export const ProductDetailPage: React.FC = () => {
   // Modals state
   const [variantModalOpen, setVariantModalOpen] = useState(false);
   const [editingVariant, setEditingVariant] = useState<ProductVariant | null>(null);
+  const [simplePriceMode, setSimplePriceMode] = useState(false);
   const [variantForm] = Form.useForm();
 
   const [imageModalOpen, setImageModalOpen] = useState(false);
@@ -78,10 +80,12 @@ export const ProductDetailPage: React.FC = () => {
   const {
     data: variantsData,
     isLoading: variantsLoading,
+    isError: variantsError,
+    error: variantsQueryError,
     refetch: refetchVariants,
   } = useQuery({
     queryKey: ["admin", "products", id, "variants"],
-    queryFn: () => apiClient.products.listVariants(id!),
+    queryFn: () => apiClient.products.listVariants(id!, { sortBy: "sku", sortOrder: "asc" }),
     enabled: !!id,
   });
 
@@ -100,13 +104,15 @@ export const ProductDetailPage: React.FC = () => {
   const createVariantMutation = useMutation({
     mutationFn: (input: VariantInput) => apiClient.products.createVariant(id!, input),
     onSuccess: () => {
-      message.success("Thêm biến thể thành công!");
+      message.success(simplePriceMode ? 'Lưu giá bán thành công!' : "Thêm biến thể thành công!");
       setVariantModalOpen(false);
       variantForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "variants"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
+        applyApiFieldErrors(err, variantForm);
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
         message.error("Lỗi khi thêm biến thể.");
@@ -118,17 +124,19 @@ export const ProductDetailPage: React.FC = () => {
     mutationFn: ({ variantId, input, version }: { variantId: string; input: VariantInput; version: number }) =>
       apiClient.products.updateVariant(id!, variantId, { ...input, version }),
     onSuccess: () => {
-      message.success("Cập nhật biến thể thành công!");
+      message.success(simplePriceMode ? 'Lưu giá bán thành công!' : "Cập nhật biến thể thành công!");
       setVariantModalOpen(false);
       setEditingVariant(null);
       variantForm.resetFields();
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "variants"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
         if (err.code === "VERSION_CONFLICT") {
           message.error("Biến thể đã bị thay đổi bởi người khác. Vui lòng tải lại.");
         } else {
+          applyApiFieldErrors(err, variantForm);
           message.error(err.message || `Lỗi: ${err.code}`);
         }
       } else {
@@ -142,6 +150,7 @@ export const ProductDetailPage: React.FC = () => {
     onSuccess: () => {
       message.success("Đã xóa biến thể thành công!");
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "variants"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "products", "catalog-memory"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiClientError) {
@@ -163,6 +172,7 @@ export const ProductDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "products", id, "images"] });
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, imageForm);
       if (err instanceof ApiClientError) {
         message.error(err.message);
       } else {
@@ -187,6 +197,7 @@ export const ProductDetailPage: React.FC = () => {
   });
 
   const openCreateVariantModal = () => {
+    setSimplePriceMode(false);
     setEditingVariant(null);
     variantForm.resetFields();
     variantForm.setFieldsValue({
@@ -197,7 +208,9 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const openEditVariantModal = (v: ProductVariant) => {
+    setSimplePriceMode(false);
     setEditingVariant(v);
+    variantForm.resetFields();
     variantForm.setFieldsValue({
       sku: v.sku,
       name: v.name,
@@ -212,12 +225,31 @@ export const ProductDetailPage: React.FC = () => {
     setVariantModalOpen(true);
   };
 
+  const openPriceModal = () => {
+    const current = variantsData?.data[0];
+    if (current) openEditVariantModal(current);
+    else {
+      setEditingVariant(null);
+      variantForm.resetFields();
+      variantForm.setFieldsValue({ status: product!.status, lowStockThreshold: 5 });
+      setVariantModalOpen(true);
+    }
+    setSimplePriceMode(true);
+  };
+
   const handleVariantSubmit = (values: VariantInput) => {
-    // Ensure Money is string
+    const sku = values.sku?.trim();
+    // Nullable fields must be present in the API request even when the form is empty.
     const payload: VariantInput = {
-      ...values,
+      ...(sku ? { sku } : {}),
+      name: simplePriceMode ? (editingVariant?.name ?? product!.name) : values.name.trim(),
+      color: simplePriceMode ? (editingVariant?.color ?? null) : nullableText(values.color),
+      volumeMl: (simplePriceMode ? editingVariant?.volumeMl : values.volumeMl) ?? null,
+      weightGrams: (simplePriceMode ? editingVariant?.weightGrams : values.weightGrams) ?? null,
       salePrice: String(values.salePrice),
-      referenceCostPrice: values.referenceCostPrice ? String(values.referenceCostPrice) : null,
+      referenceCostPrice: nullableText(values.referenceCostPrice),
+      lowStockThreshold: values.lowStockThreshold,
+      status: values.status,
     };
 
     if (editingVariant) {
@@ -255,8 +287,8 @@ export const ProductDetailPage: React.FC = () => {
     addImageMutation.mutate({
       mediaId: values.mediaId || uploadedMediaId!,
       variantId: values.variantId || null,
-      altText: values.altText || null,
-      sortOrder: values.sortOrder || 0,
+      altText: nullableText(values.altText),
+      sortOrder: values.sortOrder ?? 0,
     });
   };
 
@@ -335,6 +367,7 @@ export const ProductDetailPage: React.FC = () => {
                 type="text"
                 size="small"
                 icon={<EditOutlined />}
+                aria-label={`Sửa biến thể ${record.sku}`}
                 onClick={() => openEditVariantModal(record)}
               />
             </Tooltip>
@@ -409,12 +442,27 @@ export const ProductDetailPage: React.FC = () => {
               </Descriptions>
             </Card>
 
+            {!variantsError && variantsData && variantsData.meta.total <= 1 && <Card
+              title="Giá bán sản phẩm"
+              style={{ marginBottom: 24 }}
+              extra={<PermissionGuard permission={variantsData.meta.total === 0 ? 'products.create' : 'products.update'}>
+                <Button type="primary" onClick={openPriceModal}>
+                  {variantsData.meta.total === 0 ? 'Thiết lập giá bán' : 'Chỉnh sửa giá bán'}
+                </Button>
+              </PermissionGuard>}
+            >
+              {variantsData.data[0] ? <Space direction="vertical">
+                <Text strong style={{ fontSize: 24, color: '#c05c74' }}>{formatVnd(variantsData.data[0].salePrice)}</Text>
+                <Text type="secondary">SKU: {variantsData.data[0].sku} · Tồn kho: {variantsData.data[0].stockQuantity}</Text>
+              </Space> : <Text type="secondary">Chưa thiết lập giá bán. Với sản phẩm không có biến thể, nhập giá tại đây.</Text>}
+            </Card>}
+
             <Tabs
               defaultActiveKey="variants"
               items={[
                 {
                   key: "variants",
-                  label: `Biến thể sản phẩm (${variantsData?.data?.length || 0})`,
+                  label: variantsData ? `Biến thể sản phẩm (${variantsData.meta.total})` : 'Biến thể sản phẩm',
                   children: (
                     <Card
                       title="Danh sách biến thể / SKU"
@@ -437,6 +485,7 @@ export const ProductDetailPage: React.FC = () => {
                         </Space>
                       }
                     >
+                      <ApiStateWrapper isLoading={variantsLoading} isError={variantsError} error={variantsQueryError} onRetry={() => refetchVariants()}>
                       <Table
                         dataSource={variantsData?.data || []}
                         columns={variantColumns}
@@ -444,6 +493,7 @@ export const ProductDetailPage: React.FC = () => {
                         loading={variantsLoading}
                         pagination={false}
                       />
+                      </ApiStateWrapper>
                     </Card>
                   ),
                 },
@@ -548,7 +598,7 @@ export const ProductDetailPage: React.FC = () => {
 
       {/* Modal Add / Edit Variant */}
       <Modal
-        title={editingVariant ? "Chỉnh sửa biến thể" : "Thêm biến thể mới"}
+        title={simplePriceMode ? (editingVariant ? 'Chỉnh sửa giá bán' : 'Thiết lập giá bán') : editingVariant ? "Chỉnh sửa biến thể" : "Thêm biến thể mới"}
         open={variantModalOpen}
         onCancel={() => {
           setVariantModalOpen(false);
@@ -556,12 +606,13 @@ export const ProductDetailPage: React.FC = () => {
         }}
         onOk={() => variantForm.submit()}
         confirmLoading={createVariantMutation.isPending || updateVariantMutation.isPending}
-        okText={editingVariant ? "Lưu thay đổi" : "Tạo biến thể"}
+        okText={simplePriceMode ? 'Lưu giá bán' : editingVariant ? "Lưu thay đổi" : "Tạo biến thể"}
         cancelText="Hủy"
         width={620}
         okButtonProps={{ style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
       >
         <Form form={variantForm} layout="vertical" onFinish={handleVariantSubmit} requiredMark="optional">
+          {!simplePriceMode && <>
           <Form.Item
             name="sku"
             label="Mã SKU biến thể"
@@ -573,7 +624,7 @@ export const ProductDetailPage: React.FC = () => {
           <Form.Item
             name="name"
             label="Tên biến thể"
-            rules={[{ required: true, message: "Vui lòng nhập tên biến thể" }]}
+            rules={[{ required: true, whitespace: true, message: "Vui lòng nhập tên biến thể" }]}
           >
             <Input placeholder="Ví dụ: Chai 30ml hoặc Chai 50ml, Màu Đỏ Ruby..." />
           </Form.Item>
@@ -590,17 +641,21 @@ export const ProductDetailPage: React.FC = () => {
             </Form.Item>
           </Space>
 
+          </>}
           <Space style={{ display: "flex", width: "100%" }} size="middle">
             <Form.Item
               name="salePrice"
               label="Giá bán (VND)"
-              rules={[{ required: true, message: "Vui lòng nhập giá bán" }]}
+              rules={[
+                { required: true, message: "Vui lòng nhập giá bán" },
+                vndRule,
+              ]}
               style={{ flex: 1 }}
             >
               <Input placeholder="Ví dụ: 350000" addonAfter="₫" />
             </Form.Item>
 
-            <Form.Item name="referenceCostPrice" label="Giá vốn tham khảo (VND)" style={{ flex: 1 }}>
+            <Form.Item name="referenceCostPrice" label="Giá vốn tham khảo (VND)" style={{ flex: 1 }} rules={[vndRule]}>
               <Input placeholder="Ví dụ: 220000" addonAfter="₫" />
             </Form.Item>
           </Space>
@@ -647,7 +702,7 @@ export const ProductDetailPage: React.FC = () => {
         okButtonProps={{ style: { backgroundColor: "#c05c74", borderColor: "#c05c74" } }}
       >
         <Form form={imageForm} layout="vertical" onFinish={handleImageSubmit} requiredMark="optional">
-          <Form.Item label="Chọn tệp ảnh từ máy tính">
+          <Form.Item label="Chọn tệp ảnh từ máy tính" required>
             <Upload
               beforeUpload={(file) => {
                 handleMediaUpload(file);
@@ -665,14 +720,9 @@ export const ProductDetailPage: React.FC = () => {
                 ✓ Đã tải tệp ảnh lên máy chủ
               </div>
             )}
-          </Form.Item>
-
-          <Form.Item
-            name="mediaId"
-            hidden
-            rules={[{ required: true, message: "Vui lòng tải tệp ảnh lên" }]}
-          >
-            <Input placeholder="UUID của tệp media tải lên" />
+            <Form.Item name="mediaId" noStyle rules={[{ required: true, message: "Vui lòng tải tệp ảnh lên" }]}>
+              <Input type="hidden" />
+            </Form.Item>
           </Form.Item>
 
           <Form.Item name="variantId" label="Gắn với biến thể cụ thể (để trống nếu là ảnh chung)">

@@ -1,6 +1,6 @@
 # Bàn giao tích hợp frontend Halora
 
-Web quản trị và app khách hàng dùng `@halora/api-client`, gọi API NestJS theo `docs/api/openapi.yaml`. Backend/database đã triển khai; hướng dẫn chạy, migration, tạo quản trị, backup và build có trong README. Không dùng dữ liệu nghiệp vụ giả để lấp giao diện.
+Web quản trị và web khách hàng dùng `@halora/api-client`, gọi API NestJS theo `docs/api/openapi.yaml`. Backend/database đã triển khai; hướng dẫn chạy, migration, tạo quản trị, backup và build có trong README. Không dùng dữ liệu nghiệp vụ giả để lấp giao diện.
 
 ## Quy ước dữ liệu
 
@@ -13,13 +13,13 @@ OpenAPI là hợp đồng chính thức. Tên technical `categories`/`categoryId
 | Nhóm | Đăng nhập / làm mới / đăng xuất | Lưu token |
 |---|---|---|
 | Nhân viên | `/auth/staff/login`, `/refresh`, `/logout` | Access trong bộ nhớ, refresh cookie HttpOnly |
-| Khách hàng | `/auth/customer/login`, `/refresh`, `/logout` | Access trong bộ nhớ, refresh SecureStore |
+| Khách hàng web | `/auth/customer/login`, `/refresh`, `/logout`, body có `sessionTransport: COOKIE` | Access trong bộ nhớ, cookie `haloraCustomerRefresh` HttpOnly |
 
 `GET /auth/me` trả Principal và quyền. Đăng ký khách gửi username riêng cùng họ tên/email/điện thoại/mật khẩu. Mật khẩu mới dài 10–128 ký tự. Forgot/reset gửi email qua SMTP thật; response forgot giống nhau dù email chưa có tài khoản. Reset và đổi mật khẩu thu hồi phiên; giao diện yêu cầu đăng nhập lại.
 
-Hồ sơ cá nhân dùng `apiClient.auth.getProfile()` / `updateProfile(input)` qua `GET/PATCH /auth/profile` cho cả STAFF và CUSTOMER. Form gửi `{ fullName, email, phone, version }`, không có ID tài khoản đích. Admin và nhân viên không có quyền quản lý nhân sự vẫn sửa được hồ sơ của mình. Web `/profile` bỏ danh sách mã quyền, giữ thông tin tài khoản và vai trò để xem; app có màn `/profile` từ tab Tài khoản. Lưu cập nhật tên/email trên giao diện, giữ phiên; lỗi version/trùng email được hiển thị và có nút tải lại. Tên đăng nhập, quyền, trạng thái, chức vụ không chỉnh qua form này.
+Hồ sơ cá nhân dùng `apiClient.auth.getProfile()` / `updateProfile(input)` qua `GET/PATCH /auth/profile` cho cả STAFF và CUSTOMER. Form gửi `{ fullName, email, phone, version }`, không có ID tài khoản đích. Admin và nhân viên không có quyền quản lý nhân sự vẫn sửa được hồ sơ của mình. Web `/profile` bỏ danh sách mã quyền, giữ thông tin tài khoản và vai trò để xem; web khách hàng có `/account/profile` từ Tài khoản. Lưu cập nhật tên/email trên giao diện, giữ phiên; lỗi version/trùng email được hiển thị và có nút tải lại. Tên đăng nhập, quyền, trạng thái, chức vụ không chỉnh qua form này.
 
-API client dùng chung Promise refresh theo realm cho cả khôi phục sau reload và các request 401, tránh xoay cùng token hai lần trong React StrictMode. Refresh thất bại xóa phiên; không lưu refresh token vào localStorage. Cookie cần cùng site/origin được cấu hình cho CORS.
+API client dùng chung Promise refresh theo realm cho cả khôi phục sau reload và các request 401, tránh xoay cùng token hai lần trong React StrictMode. Refresh thất bại xóa phiên; không lưu refresh token vào localStorage. Web khách hàng điều phối login/refresh/logout bằng Web Locks trên HTTPS/localhost và BroadcastChannel cho các tab cùng origin; thiếu Web Locks thì báo rõ cần trình duyệt tương thích. Mất mạng lúc refresh không coi là thu hồi phiên. Cookie cần cùng site/origin được cấu hình cho CORS.
 
 ## Quyền
 
@@ -65,14 +65,10 @@ Giỏ/pending chưa giữ kho. Confirm xuất một lần; cancel confirmed hoà
 
 ## Môi trường và nghiệm thu
 
-Web mặc định dùng URL `/api/v1` cùng origin; Vite proxy qua backend. App cần URL theo Android Emulator hoặc IP LAN, không dùng localhost trên điện thoại. Xem README cho cổng demo/development và EAS profile.
+Báo cáo & Thống kê đã chuyển hoàn toàn sang bốn ma trận chứng từ (Tổng hợp/Nhân viên/Khách hàng/Sản phẩm), API client reports.get/export/readExcel và ReportMatrix. Dashboard giữ DashboardData riêng. Không dùng lại ReportData/ReportFilterQuery, sáu endpoint/biểu đồ/kỳ so sánh báo cáo cũ. Excel chỉ mở bản chụp trong RAM, không nhập chứng từ; chế độ file có nhãn và nút quay lại. Luồng tích hợp, kiểu, nguồn tiền và API mới tại [report-matrices.md](report-matrices.md).
 
-Bộ kiểm thử tự động đã có API thật + PostgreSQL riêng, SMTP Mailpit và browser web. Android JS export khác APK; việc cài/ký APK và kiểm tra thiết bị cần môi trường Android/EAS. Phạm vi thực tế, kết quả và giới hạn ghi tại `docs/handoff/verification.md`.
+Web dùng `/api/v1` cùng origin qua proxy. Storefront development cổng 5174, Docker cổng 8082; quản trị giữ 5173/WEB_PORT. `STOREFRONT_ORIGIN` xác định origin khách hàng trong Compose và link reset; API host dùng `CUSTOMER_RESET_URL` trỏ web. Xem README cho hướng dẫn chạy.
 
-Khuyến mãi/voucher (17/10/2026): mỗi chương trình bắt buộc chọn một `type` PRODUCT/ORDER/VOUCHER khi tạo. Chi tiết chỉ có phần CRUD của loại đó; danh sách server có phân trang/tìm mã và lọc type. `Promotion` trả type/hasConditions/hasUsage; chỉ đổi loại khi chưa có điều kiện, chưa dùng và chưa kết thúc. Input PATCH kèm version; output điều kiện có code/hasUsage. Backend cho sửa mức giảm cho đơn mới sau khi ưu đãi đã dùng, giữ snapshot giao dịch cũ, khóa thay phạm vi đã dùng và cấm xóa. Xem mapping mục 1.10 và OpenAPI cho type/from/to/productId, giới hạn 0/null, usedCount/reservedCount. Đơn hàng vẫn kết hợp các chương trình khác nhau; app lấy toàn bộ tiền giảm từ checkout quote, không nhân phần trăm tại frontend. API báo giá không đổi, APK hiện có tiếp tục sử dụng được.
+Bộ kiểm thử có API thật + PostgreSQL riêng, SMTP Mailpit tùy môi trường và trình duyệt thật cho cả quản trị/khách hàng. Workspace chỉ còn API/admin/storefront/API client, dùng pnpm isolated; CI và Docker không yêu cầu Android/Expo. Transport TOKEN trong API được giữ tương thích mà không cần app native trong repository. Phạm vi thực tế, kết quả và giới hạn ghi tại `docs/handoff/verification.md`.
 
-## App Android native trên Windows
-
-Expo prebuild sinh thư mục `apps/mobile/android` (bỏ qua Git/Docker context). Cấu hình được giữ trong app.json và plugins: `withAndroidKotlin` đưa phiên bản Kotlin khai báo vào classpath để đồng bộ Expo 52/Compose với React Native 0.76.6; `withLocalApi` cho HTTP đúng ba host localhost, 127.0.0.1 và 10.0.2.2, các host khác bắt buộc HTTPS. Metro dùng gốc apps/mobile, watch workspace để đọc API client, tối đa 2 worker; xử lý entry tương đối của Gradle trên Windows. Không sửa thư viện trong node_modules.
-
-Lệnh build/cài/chạy cục bộ nằm trong `infra/scripts/` và được gọi qua `pnpm android:build:local`, `pnpm android:install:local`, `pnpm android:run:local`. APK x86_64 ký debug để chạy máy ảo, kèm bundle Hermes, không cần Metro; API tại 127.0.0.1:8081 được nối qua adb reverse. SDK/JDK17/Gradle cache dùng ổ D, không sửa JAVA_HOME toàn hệ thống. Đăng nhập app dùng identifier là tên đăng nhập hoặc email, giữ refresh token trong SecureStore.
+Khuyến mãi/voucher (17/10/2026): mỗi chương trình bắt buộc chọn một `type` PRODUCT/ORDER/VOUCHER khi tạo. Chi tiết chỉ có phần CRUD của loại đó; danh sách server có phân trang/tìm mã và lọc type. `Promotion` trả type/hasConditions/hasUsage; chỉ đổi loại khi chưa có điều kiện, chưa dùng và chưa kết thúc. Input PATCH kèm version; output điều kiện có code/hasUsage. Backend cho sửa mức giảm cho đơn mới sau khi ưu đãi đã dùng, giữ snapshot giao dịch cũ, khóa thay phạm vi đã dùng và cấm xóa. Xem mapping mục 1.10 và OpenAPI cho type/from/to/productId, giới hạn 0/null, usedCount/reservedCount. Đơn hàng vẫn kết hợp các chương trình khác nhau; app lấy toàn bộ tiền giảm từ checkout quote, không nhân phần trăm tại frontend. API báo giá không đổi. Đầu ra APK cũ đã dọn.

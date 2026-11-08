@@ -13,6 +13,8 @@ services:
       NODE_ENV: development
       PUBLIC_BASE_URL: ${DEV_PUBLIC_BASE_URL:-http://localhost:3000}
       STAFF_RESET_URL: http://localhost:5173/reset-password
+      CUSTOMER_RESET_URL: http://localhost:5174/reset-password
+      STOREFRONT_ORIGIN: http://localhost:5174
       TRUST_PROXY: "false"
       CHOKIDAR_USEPOLLING: "true"
       CHOKIDAR_INTERVAL: "500"
@@ -36,6 +38,23 @@ services:
       - ./apps/admin/src:/app/apps/admin/src
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:5173/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+  storefront:
+    build:
+      target: development
+    environment:
+      API_PROXY_TARGET: http://api:3000
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+    ports: !override
+      - "127.0.0.1:5174:5174"
+    volumes:
+      - ./apps/storefront/src:/app/apps/storefront/src
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5174/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 6

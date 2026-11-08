@@ -29,8 +29,6 @@ export type RefundStatus = "PENDING" | "SUCCEEDED" | "FAILED";
 
 export type DocumentStatus = "DRAFT" | "POSTED" | "CANCELLED";
 
-export type PriceOperator = "GT" | "LT" | "GTE" | "LTE" | "EQ" | "NE";
-
 export type PromotionStatus = "DRAFT" | "ACTIVE" | "PAUSED" | "ENDED";
 export type PromotionType = "PRODUCT" | "ORDER" | "VOUCHER";
 
@@ -42,16 +40,16 @@ export type StockMovementType =
 
 export type DiscountScope = "PRODUCT" | "ORDER" | "VOUCHER";
 
-export type ReportMetricUnit = "VND" | "COUNT" | "QUANTITY";
+export type DashboardMetricUnit = "VND" | "COUNT" | "QUANTITY";
 
-export type ReportColumnType =
+export type DashboardColumnType =
   | "TEXT"
   | "MONEY"
   | "NUMBER"
   | "DATETIME"
   | "STATUS";
 
-export type ReportSourceType = "ORDER" | "INVOICE" | "GOODS_RECEIPT";
+export type DashboardSourceType = "ORDER" | "INVOICE" | "GOODS_RECEIPT";
 
 // ================= API ENVELOPES & COMMON =================
 export interface ApiResponse<T> {
@@ -85,6 +83,7 @@ export interface ListQuery {
   page?: number;
   limit?: number;
   search?: string;
+  /** Business code / SKU sorting compares the prefix and numeric sequence before pagination. */
   sortBy?: string;
   sortOrder?: "asc" | "desc";
 }
@@ -139,7 +138,8 @@ export interface AccountProfileUpdateInput {
 }
 
 export interface CustomerAuthResult extends StaffAuthResult {
-  refreshToken: string;
+  /** Only TOKEN transport returns a refresh token; COOKIE transport keeps it HttpOnly. */
+  refreshToken?: string;
 }
 
 // ================= PRODUCT CATEGORIES =================
@@ -202,6 +202,26 @@ export interface ProductInput {
   status: ActiveStatus;
 }
 
+/** List-only search/stock projection; includes inactive SKUs, matching server search. */
+export interface AdminProductListItem extends Product {
+  searchSkus: string[];
+  variantSummary: {
+    variantCount: number;
+    stockQuantity: string;
+    minPrice: Money | null;
+    maxPrice: Money | null;
+  };
+}
+
+/** Creates a single sellable SKU atomically when initialVariant is supplied. */
+export interface ProductCreateInput extends ProductInput {
+  initialVariant?: {
+    salePrice: Money;
+    referenceCostPrice?: Money | null;
+    lowStockThreshold?: number;
+  };
+}
+
 export interface ProductVariant extends EntityMetadata {
   productId: UUID;
   sku: string;
@@ -254,6 +274,11 @@ export interface MediaAsset {
 
 // Public storefront views
 export interface PublicProductVariant {
+  discountedPrice: Money;
+  productDiscountAmount: Money;
+  lineTotal: Money;
+  discountPercent: string;
+  promotionName: string | null;
   id: UUID;
   productId: UUID;
   sku: string;
@@ -263,10 +288,17 @@ export interface PublicProductVariant {
   weightGrams: number | null;
   salePrice: Money;
   stockQuantity: number;
+  /** Maximum purchasable quantity after retaining the SKU low-stock threshold. */
+  availableQuantity: number;
   status: ActiveStatus;
 }
 
 export interface PublicProductSummary {
+  discountPercent: string;
+  originalPriceFrom: Money | null;
+  discountedPriceFrom: Money | null;
+  /** Highest single-unit price after product promotions across active variants. */
+  discountedPriceTo: Money | null;
   id: UUID;
   code: string;
   name: string;
@@ -288,13 +320,21 @@ export interface PublicProductDetail extends PublicProductSummary {
   images: ProductImage[];
 }
 
+export interface PublicProductListItem extends PublicProductSummary {
+  searchSkus: string[];
+  filterVariants: PublicProductFilterVariant[];
+}
+
+export interface PublicProductFilterVariant {
+  discountedPrice: Money;
+  inStock: boolean;
+}
+
 export interface ProductFilterQuery extends ListQuery {
   categoryId?: UUID;
   brandId?: UUID;
   minPrice?: Money;
   maxPrice?: Money;
-  priceOperator?: PriceOperator;
-  priceValue?: Money;
   isFeatured?: boolean;
   inStock?: boolean;
 }
@@ -332,11 +372,6 @@ export interface RestockInsight {
 export interface RestockInsightQuery {
   targetCoverDays?: number;
   limit?: number;
-}
-
-export interface ProductPriceRange {
-  minPrice: Money | null;
-  maxPrice: Money | null;
 }
 
 // ================= AI ASSISTANT =================
@@ -420,7 +455,8 @@ export interface EmployeeInput {
   fullName: string;
   phone: string;
   email: string;
-  position: string;
+  /** @deprecated Use assigned roleIds for employee roles. */
+  position?: string;
   status: ActiveStatus;
 }
 
@@ -428,9 +464,11 @@ export interface EmployeeAccountInput {
   username: string;
   email: string;
   password: string;
+  roleIds?: UUID[];
 }
 
 export interface EmployeeRoleAssignInput {
+  /** At most one fixed role; staff accounts cannot combine permission sets. */
   /** At most one fixed role; staff accounts cannot combine permission sets. */
   roleIds: UUID[];
   version: number;
@@ -452,6 +490,17 @@ export interface AccountStatusUpdateInput {
   version: number;
 }
 
+/** CUSTOMER can be provisioned by any active staff; STAFF requires ADMIN. */
+export type CreateAccountInput = {
+  username: string;
+  email: string;
+  password: string;
+} & (
+  | { realm: 'CUSTOMER'; fullName: string; phone: string; employeeId?: never; position?: never; roleIds?: never }
+  | { realm: 'STAFF'; fullName: string; phone: string; position?: string; employeeId?: never; roleIds?: UUID[] }
+  | { realm: 'STAFF'; employeeId: UUID; fullName?: never; phone?: never; position?: never; roleIds?: UUID[] }
+);
+
 export interface Role extends EntityMetadata {
   code: string;
   name: string;
@@ -461,7 +510,30 @@ export interface Role extends EntityMetadata {
 
 export interface AccountRoleAssignInput {
   /** At most one fixed role; staff accounts cannot combine permission sets. */
+  /** At most one fixed role; staff accounts cannot combine permission sets. */
   roleIds: UUID[];
+  version: number;
+}
+
+export interface AccountPermissionOverride {
+  permissionId: UUID;
+  effect: 'ALLOW' | 'DENY';
+}
+
+export interface AccountAccessInput {
+  roleIds: UUID[];
+  permissionOverrides: AccountPermissionOverride[];
+  version: number;
+}
+
+export interface AccountAccess {
+  account: Account;
+  employee: Employee;
+  roles: Role[];
+  permissionOverrides: AccountPermissionOverride[];
+  inheritedPermissionIds: UUID[];
+  effectivePermissionIds: UUID[];
+  restrictedPermissionIds: UUID[];
   version: number;
 }
 
@@ -485,6 +557,8 @@ export interface CartItem {
   unitPrice: Money;
   lineSubtotal: Money;
   stockQuantity: number;
+  /** Maximum purchasable quantity after retaining the SKU low-stock threshold. */
+  availableQuantity: number;
   isAvailable: boolean;
 }
 
@@ -546,6 +620,9 @@ export interface AppliedDiscount {
   voucherCode: string | null;
   amount: Money;
 }
+
+export type CartQuote = Pick<CheckoutQuote, 'items' | 'amounts' | 'discounts'>;
+export interface CartQuoteInput { items: CheckoutItemInput[]; voucherCode?: string; }
 
 export interface CheckoutQuote {
   quoteToken: string;
@@ -764,7 +841,8 @@ export interface GoodsReceiptDetail extends GoodsReceipt {
 export interface GoodsReceiptItemInput {
   variantId: UUID;
   quantity: number;
-  unitCost: Money;
+  /** Enterable quoted cost; defaults to the supplier/SKU quote when omitted. Posting syncs the official cost. */
+  unitCost?: Money;
 }
 
 export interface GoodsReceiptInput {
@@ -834,6 +912,8 @@ export interface InventoryAdjustmentInput {
 
 // ================= PROMOTIONS & VOUCHERS =================
 export interface Promotion extends EntityMetadata {
+  maxUses: number | null;
+  committedUses: number;
   type: PromotionType;
   hasConditions: boolean;
   code: string;
@@ -846,6 +926,7 @@ export interface Promotion extends EntityMetadata {
 }
 
 export interface PromotionInput {
+  maxUses?: number | null;
   type: PromotionType;
   name: string;
   description: string | null;
@@ -854,7 +935,30 @@ export interface PromotionInput {
   status: PromotionStatus;
 }
 
+/** Atomic editor for one voucher per program; no separate description, status or program usage cap. */
+export interface VoucherProgramInput {
+  name: string;
+  /** Custom 1–255 character code; trimmed, uppercased and unique without case sensitivity. */
+  code: string;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: string;
+  maxDiscountAmount?: Money | null;
+  minOrderAmount?: Money;
+  maxUses?: number | null;
+  perCustomerLimit?: number;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  status: 'DRAFT' | 'ACTIVE' | 'PAUSED';
+}
+
+export interface VoucherProgram {
+  promotion: Promotion;
+  voucher: Voucher;
+}
+
 export interface ProductPromotionRule extends EntityMetadata {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   code: string;
   hasUsage: boolean;
   promotionId: UUID;
@@ -866,6 +970,8 @@ export interface ProductPromotionRule extends EntityMetadata {
 }
 
 export interface ProductPromotionRuleInput {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   productId: UUID;
   variantId: UUID | null;
   discountPercent: Percentage;
@@ -874,6 +980,8 @@ export interface ProductPromotionRuleInput {
 }
 
 export interface OrderPromotionRule extends EntityMetadata {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   code: string;
   hasUsage: boolean;
   promotionId: UUID;
@@ -883,12 +991,16 @@ export interface OrderPromotionRule extends EntityMetadata {
 }
 
 export interface OrderPromotionRuleInput {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   minOrderAmount: Money;
   discountPercent: Percentage;
   maxDiscountAmount: Money | null;
 }
 
 export interface Voucher extends EntityMetadata {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
   hasUsage: boolean;
   promotionId: UUID;
   code: string;
@@ -903,6 +1015,9 @@ export interface Voucher extends EntityMetadata {
 }
 
 export interface VoucherInput {
+  discountType?: 'PERCENT' | 'FIXED';
+  discountAmount?: Money | null;
+  /** Custom code, or omit to allocate the next automatic VC code. */
   code?: string;
   discountPercent: Percentage;
   minOrderAmount: Money;
@@ -912,61 +1027,93 @@ export interface VoucherInput {
   status: ActiveStatus;
 }
 
-// ================= REPORTS & DASHBOARD =================
-export interface ReportMetric {
+// ================= DASHBOARD =================
+export interface DashboardMetric {
   key: string;
   label: string;
   value: string;
-  unit: ReportMetricUnit;
+  unit: DashboardMetricUnit;
 }
 
-export interface ReportSeriesPoint {
+export interface DashboardSeriesPoint {
   period: string;
   value: string;
 }
 
-export interface ReportSeries {
+export interface DashboardSeries {
   key: string;
   name: string;
-  unit: ReportMetricUnit;
-  points: ReportSeriesPoint[];
+  unit: DashboardMetricUnit;
+  points: DashboardSeriesPoint[];
 }
 
-export interface ReportColumn {
+export interface DashboardColumn {
   key: string;
   label: string;
-  type: ReportColumnType;
+  type: DashboardColumnType;
 }
 
-export interface ReportRow {
+export interface DashboardRow {
   key: string;
   values: Record<string, string | number | null>;
-  sourceType: ReportSourceType | null;
+  sourceType: DashboardSourceType | null;
   sourceId: UUID | null;
 }
 
-export interface ReportData {
-  metrics: ReportMetric[];
-  series: ReportSeries[];
-  columns: ReportColumn[];
-  rows: ReportRow[];
+export interface DashboardData {
+  metrics: DashboardMetric[];
+  series: DashboardSeries[];
+  columns: DashboardColumn[];
+  rows: DashboardRow[];
   meta: PaginationMeta;
 }
 
-export interface ReportFilterQuery {
-  from?: ISODateTime;
-  to?: ISODateTime;
-  year?: number;
-  quarter?: 1 | 2 | 3 | 4;
-  compareFrom?: ISODateTime;
-  compareTo?: ISODateTime;
-  productId?: UUID;
-  variantId?: UUID;
-  categoryId?: UUID;
-  employeeId?: UUID;
-  supplierId?: UUID;
-  orderStatus?: OrderStatus;
-  paymentStatus?: PaymentStatus;
-  page?: number;
-  limit?: number;
+
+// ================= BANNERS =================
+export interface Banner extends EntityMetadata {
+  code: string;
+  title: string;
+  subtitle: string | null;
+  mediaId: UUID;
+  imageUrl: string | null;
+  linkUrl: string | null;
+  sortOrder: number;
+  status: ActiveStatus;
 }
+
+export interface PublicBanner {
+  id: UUID;
+  code: string;
+  title: string;
+  subtitle: string | null;
+  imageUrl: string;
+  linkUrl: string | null;
+  sortOrder: number;
+  status: ActiveStatus;
+}
+
+export interface CreateBannerInput {
+  title: string;
+  subtitle?: string | null;
+  mediaId: UUID;
+  linkUrl?: string | null;
+  sortOrder?: number;
+  status?: ActiveStatus;
+}
+
+export interface UpdateBannerInput {
+  version: number;
+  title?: string;
+  subtitle?: string | null;
+  mediaId?: UUID;
+  linkUrl?: string | null;
+  sortOrder?: number;
+  status?: ActiveStatus;
+}
+
+export interface BannerFilterQuery extends ListQuery {
+  status?: ActiveStatus;
+  sortBy?: "code" | "sortOrder" | "createdAt" | "updatedAt";
+  sortOrder?: "asc" | "desc";
+}
+

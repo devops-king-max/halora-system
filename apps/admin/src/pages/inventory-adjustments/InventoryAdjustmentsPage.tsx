@@ -1,3 +1,4 @@
+import { applyApiFieldErrors } from "../../utils/form";
 import { BusinessCodeSelect } from "../../components/common/BusinessCodeSelect";
 import React, { useState } from "react";
 import {
@@ -51,6 +52,8 @@ export const InventoryAdjustmentsPage: React.FC = () => {
         page,
         limit,
         status: statusFilter,
+        sortBy: "adjustmentCode",
+        sortOrder: "asc",
       }),
   });
 
@@ -64,6 +67,7 @@ export const InventoryAdjustmentsPage: React.FC = () => {
       navigate(`/inventory-adjustments/${adj.id}`);
     },
     onError: (err: unknown) => {
+      applyApiFieldErrors(err, form);
       if (err instanceof ApiClientError) {
         message.error(err.message || `Lỗi: ${err.code}`);
       } else {
@@ -187,6 +191,7 @@ export const InventoryAdjustmentsPage: React.FC = () => {
           </Button>
         </Space>
       </Card>
+
 
       <ApiStateWrapper
         isLoading={isLoading}
