@@ -7,7 +7,7 @@ import {
   isLowStock,
   roundTo,
   suggestedOrderQuantity,
-} from '../src/insights/insights.math';
+} from '../src/modules/insights/insights.math';
 
 describe('insights math (deterministic restock and recommendation helpers)', () => {
   it('computes daily sales velocity from a sold-units window', () => {

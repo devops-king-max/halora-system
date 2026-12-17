@@ -7,8 +7,8 @@ Halora là hệ thống bán mỹ phẩm gồm web quản trị, web khách hàn
 Phiên bản đầu quản lý một kho theo biến thể/SKU; thanh toán COD hoặc chuyển khoản được nhân viên đối soát; giao hàng cập nhật thủ công. Hóa đơn chỉ lập từ đơn hàng. Web khách hàng responsive là nền tảng nghiệm thu hiện tại.
 
 Hiện repository đã hoàn thành triển khai:
-- Web quản trị (`apps/admin`): React 18, Vite 6, Ant Design 5, React Router 6, TanStack Query, React Hook Form, Zod.
-- Web khách hàng (`apps/storefront`): React, Vite, React Router, TanStack Query, React Hook Form, Zod; cookie HttpOnly cho CUSTOMER.
+- Web quản trị (`frontend/admin`): React 18, Vite 6, Ant Design 5, React Router 6, TanStack Query, React Hook Form, Zod.
+- Web khách hàng (`frontend/storefront`): React, Vite, React Router, TanStack Query, React Hook Form, Zod; cookie HttpOnly cho CUSTOMER.
 - Package API client dùng chung (`packages/api-client`): TypeScript, native ESM, xử lý token refresh và Idempotency-Key.
 - Hợp đồng OpenAPI 3.0.3 (`docs/api/openapi.yaml`) và tài liệu bàn giao (`docs/handoff/`).
 - Backend NestJS 11, Node.js 24, PostgreSQL 18; migration và bản xuất schema; Docker cho database, migration, API, web và Mailpit.
@@ -18,9 +18,9 @@ Backend đã triển khai theo hợp đồng OpenAPI. Giữ cấu trúc giao di�
 ## Công nghệ và cấu trúc workspace
 
 - TypeScript cho toàn bộ mã nguồn ứng dụng; pnpm workspace và lockfile được commit vào repository.
-- `apps/admin`: React, Vite, Ant Design, React Router, TanStack Query, React Hook Form và Zod.
-- `apps/storefront`: web khách hàng responsive, React/Vite, dùng API client chung.
-- `apps/api`: NestJS trên Node.js 24; controller xử lý HTTP, service xử lý nghiệp vụ, lớp `core/db.ts` truy cập SQL bằng `pg`, tham số hóa và quản lý transaction.
+- `frontend/admin`: React, Vite, Ant Design, React Router, TanStack Query, React Hook Form và Zod.
+- `frontend/storefront`: web khách hàng responsive, React/Vite, dùng API client chung.
+- `backend/api`: NestJS trên Node.js 24; controller xử lý HTTP, service xử lý nghiệp vụ, lớp `core/db.ts` truy cập SQL bằng `pg`, tham số hóa và quản lý transaction.
 - `packages/api-client`: kiểu dữ liệu và API client dùng chung cho web/app.
 - `database/schema.sql`: file SQL duy nhất, chứa toàn bộ cấu trúc và quyền/vai trò hệ thống; `pnpm db:init` cài một lần trong transaction, lưu SHA-256 tại `pgmigrations`. Không tạo lại migration/seed SQL riêng khi chưa được yêu cầu.
 - `docs/api/openapi.yaml`: hợp đồng tích hợp chính thức.

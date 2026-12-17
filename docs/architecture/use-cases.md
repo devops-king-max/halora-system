@@ -26,12 +26,14 @@ Quyền được đọc từ các dòng hệ thống roles/permissions/role_perm
 
 ## Căn cứ source
 
-- [AuthService](../../apps/api/src/auth/auth.service.ts): hai realm, đăng nhập/phiên/mật khẩu, email và guard quản trị.
-- [CatalogService](../../apps/api/src/catalog/catalog.service.ts): danh mục, hàng hóa, khách/nhân viên, tài khoản, vai trò, cung ứng, khuyến mãi và banner.
-- [CustomerService](../../apps/api/src/commerce/customer.service.ts), [OrdersService](../../apps/api/src/commerce/orders.service.ts), [PricingService](../../apps/api/src/commerce/pricing.service.ts): sở hữu, giỏ, báo giá, đơn, thu/hoàn và kho khi chuyển trạng thái.
-- [DocumentsService](../../apps/api/src/inventory/documents.service.ts), [StockService](../../apps/api/src/inventory/stock.service.ts): phiếu nhập, điều chỉnh, số dư/bút toán và hóa đơn.
-- [ReportsService](../../apps/api/src/reports/reports.service.ts), [FilesService](../../apps/api/src/files/files.service.ts): dashboard, sáu báo cáo, upload, PDF/XLSX.
-- [Router quản trị](../../apps/admin/src/router.tsx), [storefront](../../apps/storefront/src/main.tsx), [OpenAPI](../api/openapi.yaml): phạm vi giao diện và hợp đồng.
+- [AuthService](../../backend/api/src/modules/auth/auth.service.ts): hai realm, đăng nhập/phiên/mật khẩu, email và guard quản trị.
+- [CrudService](../../backend/api/src/core/crud.ts): bộ CRUD chung sinh route `/admin/{path}` từ khai báo tài nguyên của từng module; phần nghiệp vụ riêng gắn qua hook.
+- [AccountsService](../../backend/api/src/modules/accounts/accounts.service.ts): tài khoản, tạo tài khoản, vai trò, quyền và phân quyền từng tài khoản. [EmployeesService](../../backend/api/src/modules/employees/employees.service.ts): hồ sơ nhân viên.
+- [CatalogService](../../backend/api/src/modules/catalog/catalog.service.ts): loại sản phẩm, thương hiệu, sản phẩm, biến thể, ảnh, banner và các API công khai. [SuppliersService](../../backend/api/src/modules/suppliers/suppliers.service.ts): nhà cung cấp. [PromotionsService](../../backend/api/src/modules/promotions/promotions.service.ts): khuyến mãi, điều kiện, voucher.
+- [CustomersService](../../backend/api/src/modules/customers/customers.service.ts): khách hàng, hồ sơ và địa chỉ. [CartService](../../backend/api/src/modules/cart/cart.service.ts): giỏ hàng. [OrdersService](../../backend/api/src/modules/orders/orders.service.ts), [PricingService](../../backend/api/src/modules/orders/pricing.service.ts): sở hữu đơn, báo giá, đơn, thu/hoàn và kho khi chuyển trạng thái.
+- [DocumentsService](../../backend/api/src/modules/inventory/documents.service.ts), [StockService](../../backend/api/src/modules/inventory/stock.service.ts): phiếu nhập, điều chỉnh, số dư/bút toán và hóa đơn.
+- [ReportsService](../../backend/api/src/modules/reports/reports.service.ts), [FilesService](../../backend/api/src/modules/files/files.service.ts): dashboard, sáu báo cáo, upload, PDF/XLSX.
+- [Router quản trị](../../frontend/admin/src/router.tsx), [storefront](../../frontend/storefront/src/main.tsx), [OpenAPI](../api/openapi.yaml): phạm vi giao diện và hợp đồng.
 
 ## Kiểm chứng và giới hạn
 

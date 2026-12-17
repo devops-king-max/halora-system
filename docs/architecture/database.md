@@ -118,7 +118,7 @@ Các view `api_*` tổng hợp cấu trúc trả cho API, loại bỏ hash/token
 
 Form biến thể quản trị chuẩn hóa `color`, `volumeMl`, `weightGrams`, `referenceCostPrice` bị bỏ trống thành `null` khi tạo/sửa, đúng các trường nullable nhưng bắt buộc hiện diện trong `VariantInput`. SKU trống được bỏ khỏi request để backend cấp mã; tiền giữ dạng chuỗi số nguyên VND, giá vốn `0` khác `null`. Không thay hợp đồng OpenAPI, cấu trúc database hoặc quy trình cập nhật tồn kho.
 
-Quy tắc này cũng áp dụng cho mô tả loại sản phẩm/thương hiệu và mô tả/thành phần/công dụng sản phẩm: form gửi rõ `null`, tránh mất trường nullable bắt buộc khi JSON bỏ qua `undefined`. `apps/admin/src/utils/form.ts` dùng chung việc chuẩn hóa văn bản trống, kiểm tra tiền VND và ánh xạ lỗi API vào trường form, bao gồm tên trường mảng. Trường tùy chọn không nullable như ghi chú phiếu nhập/thanh toán được bỏ khỏi request khi trống; ghi chú hóa đơn khi sửa dùng chuỗi rỗng theo hợp đồng hiện tại. Chi tiết toàn bộ form: [admin-form-validation.md](../handoff/admin-form-validation.md).
+Quy tắc này cũng áp dụng cho mô tả loại sản phẩm/thương hiệu và mô tả/thành phần/công dụng sản phẩm: form gửi rõ `null`, tránh mất trường nullable bắt buộc khi JSON bỏ qua `undefined`. `frontend/admin/src/utils/form.ts` dùng chung việc chuẩn hóa văn bản trống, kiểm tra tiền VND và ánh xạ lỗi API vào trường form, bao gồm tên trường mảng. Trường tùy chọn không nullable như ghi chú phiếu nhập/thanh toán được bỏ khỏi request khi trống; ghi chú hóa đơn khi sửa dùng chuỗi rỗng theo hợp đồng hiện tại. Chi tiết toàn bộ form: [admin-form-validation.md](../handoff/admin-form-validation.md).
 
 ## Migration và vận hành
 

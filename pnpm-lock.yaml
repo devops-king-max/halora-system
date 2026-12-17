@@ -12,62 +12,7 @@ importers:
         specifier: ^5.7.3
         version: 5.9.3
 
-  apps/admin:
-    dependencies:
-      '@ant-design/icons':
-        specifier: ^5.5.2
-        version: 5.6.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@halora/api-client':
-        specifier: workspace:*
-        version: link:../../packages/api-client
-      '@hookform/resolvers':
-        specifier: ^3.9.1
-        version: 3.10.0(react-hook-form@7.90.0(@types/react@18.3.31)(react@18.3.1))
-      '@tanstack/react-query':
-        specifier: ^5.62.8
-        version: 5.104.2(react@18.3.1)
-      antd:
-        specifier: ^5.22.5
-        version: 5.29.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      dayjs:
-        specifier: ^1.11.13
-        version: 1.11.23
-      react:
-        specifier: ^18.3.1
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.3.1
-        version: 18.3.1(react@18.3.1)
-      react-hook-form:
-        specifier: ^7.54.2
-        version: 7.90.0(@types/react@18.3.31)(react@18.3.1)
-      react-router-dom:
-        specifier: ^6.28.0
-        version: 6.30.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      zod:
-        specifier: ^3.24.1
-        version: 3.25.76
-    devDependencies:
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.2
-      '@types/react':
-        specifier: ^18.3.18
-        version: 18.3.31
-      '@types/react-dom':
-        specifier: ^18.3.5
-        version: 18.3.7(@types/react@18.3.31)
-      '@vitejs/plugin-react':
-        specifier: ^4.3.4
-        version: 4.7.0(supports-color@8.1.1)(vite@6.4.4(@types/node@24.19.2)(lightningcss@1.27.0)(terser@5.51.2)(tsx@4.23.15))
-      typescript:
-        specifier: ^5.7.3
-        version: 5.9.3
-      vite:
-        specifier: ^6.0.7
-        version: 6.4.4(@types/node@24.19.2)(lightningcss@1.27.0)(terser@5.51.2)(tsx@4.23.15)
-
-  apps/api:
+  backend/api:
     dependencies:
       '@halora/api-client':
         specifier: workspace:*
@@ -188,7 +133,62 @@ importers:
         specifier: ^5.7.3
         version: 5.9.3
 
-  apps/storefront:
+  frontend/admin:
+    dependencies:
+      '@ant-design/icons':
+        specifier: ^5.5.2
+        version: 5.6.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@halora/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@hookform/resolvers':
+        specifier: ^3.9.1
+        version: 3.10.0(react-hook-form@7.90.0(@types/react@18.3.31)(react@18.3.1))
+      '@tanstack/react-query':
+        specifier: ^5.62.8
+        version: 5.104.2(react@18.3.1)
+      antd:
+        specifier: ^5.22.5
+        version: 5.29.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      dayjs:
+        specifier: ^1.11.13
+        version: 1.11.23
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
+      react-hook-form:
+        specifier: ^7.54.2
+        version: 7.90.0(@types/react@18.3.31)(react@18.3.1)
+      react-router-dom:
+        specifier: ^6.28.0
+        version: 6.30.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@types/react':
+        specifier: ^18.3.18
+        version: 18.3.31
+      '@types/react-dom':
+        specifier: ^18.3.5
+        version: 18.3.7(@types/react@18.3.31)
+      '@vitejs/plugin-react':
+        specifier: ^4.3.4
+        version: 4.7.0(supports-color@8.1.1)(vite@6.4.4(@types/node@24.19.2)(lightningcss@1.27.0)(terser@5.51.2)(tsx@4.23.15))
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vite:
+        specifier: ^6.0.7
+        version: 6.4.4(@types/node@24.19.2)(lightningcss@1.27.0)(terser@5.51.2)(tsx@4.23.15)
+
+  frontend/storefront:
     dependencies:
       '@halora/api-client':
         specifier: workspace:*

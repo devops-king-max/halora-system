@@ -1,5 +1,5 @@
 import { Database } from '../src/core/db';
-import { hashPassword } from '../src/auth/auth.service';
+import { hashPassword } from '../src/modules/auth/auth.service';
 import { assert } from '../src/core/errors';
 import { config } from 'dotenv';
 import { resolve } from 'node:path';

@@ -1,5 +1,5 @@
 import type { ToolDefinition } from './assistant.engine';
-import type { Row } from '../core/db';
+import type { Row } from '../../core/db';
 import type { AssistantProduct } from './assistant.types';
 
 export interface AssistantQuery {

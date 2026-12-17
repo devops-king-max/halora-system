@@ -42,10 +42,10 @@ Khách chỉ áp dụng khi nhập/chọn mã. Backend tiếp tục kiểm tra t
 
 ## Tệp chính
 
-- Frontend: `PromotionsPage.tsx`, `VoucherProgramFields.tsx`, `PromotionEditor.css` trong `apps/admin/src/pages/promotions`.
-- Backend: `apps/api/src/catalog/catalog.service.ts`; bộ tính giá/lượt dùng hiện hữu không được viết lại.
+- Frontend: `PromotionsPage.tsx`, `VoucherProgramFields.tsx`, `PromotionEditor.css` trong `frontend/admin/src/pages/promotions`.
+- Backend: `backend/api/src/modules/promotions/promotions.service.ts`; bộ tính giá/lượt dùng hiện hữu không được viết lại.
 - Hợp đồng/client: `docs/api/openapi.yaml`, `packages/api-client/src/types.ts`, `client.ts`.
-- Kiểm thử: `apps/api/test/promotion-checkout.test.ts`, `integration.test.ts`.
+- Kiểm thử: `backend/api/test/promotion-checkout.test.ts`, `integration.test.ts`.
 
 Kết quả kiểm chứng và trạng thái Docker được ghi trong `docs/handoff/verification.md`.
 
@@ -53,4 +53,4 @@ Kết quả kiểm chứng và trạng thái Docker được ghi trong `docs/han
 
 `pnpm db:upgrade-voucher-codes` chuyển riêng check định dạng sang độ dài 1–255 và thay hàm theo dõi bộ đếm trong một transaction; giữ mọi hàng, mã, version và snapshot. Lệnh kiểm tra SHA-256 baseline, check cũ và thân hàm cũ trước khi sửa, cập nhật marker về hash nguồn mới rồi có thể chạy lại an toàn. Không gọi tự động khi khởi động. Database mới chỉ cần `pnpm db:init`.
 
-Với Docker, build image API mới rồi chạy `docker compose run --rm --no-deps api node apps/api/dist/scripts/upgrade-voucher-codes.js`. Nếu baseline được lưu trước lần xuất lại schema và khác hash nguồn cũ, cần đối chiếu đầy đủ cấu trúc/roles/quyền với nguồn trước khi truyền `--from-baseline <SHA-256 đã kiểm tra>`; không tự chấp nhận baseline lạ. Sau đó khởi động lại API/admin bằng image mới. Không reset database, bootstrap, xóa volume hay chạy lại toàn bộ SQL trên dữ liệu đang dùng.
+Với Docker, build image API mới rồi chạy `docker compose run --rm --no-deps api node backend/api/dist/scripts/upgrade-voucher-codes.js`. Nếu baseline được lưu trước lần xuất lại schema và khác hash nguồn cũ, cần đối chiếu đầy đủ cấu trúc/roles/quyền với nguồn trước khi truyền `--from-baseline <SHA-256 đã kiểm tra>`; không tự chấp nhận baseline lạ. Sau đó khởi động lại API/admin bằng image mới. Không reset database, bootstrap, xóa volume hay chạy lại toàn bộ SQL trên dữ liệu đang dùng.

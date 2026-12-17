@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { Client } from 'pg';
 import request from 'supertest';
 import { advancedFilterFields, operatorsFor, matchesAdvancedFilter, HaloraApiClient, type AdvancedFilter, type FilterField, type FilterResource } from '@halora/api-client';
-import { createApp } from '../src/app.ts';
+import { createApp } from '../src/app/app.ts';
 import { Database, type Row } from '../src/core/db.ts';
 import { root } from '../src/core/config.ts';
 import { compileAdvancedFilter } from '../src/core/advanced-filter.ts';
@@ -31,7 +31,7 @@ test('advanced filters on a disposable PostgreSQL 18 database', { skip: !configu
     url.pathname = '/' + databaseName;
     process.env.DATABASE_URL = url.toString(); process.env.VALIDATE_RESPONSES = 'true';
     const env = { ...process.env, BOOTSTRAP_ADMIN_USERNAME: username, BOOTSTRAP_ADMIN_PASSWORD: password, BOOTSTRAP_ADMIN_EMAIL: username + '@example.test', BOOTSTRAP_ADMIN_FULL_NAME: 'Người kiểm chứng bộ lọc', BOOTSTRAP_ADMIN_PHONE: '0900000000' };
-    for (const file of ['migrate.ts', 'bootstrap.ts']) execFileSync(process.execPath, [require.resolve('tsx/cli'), resolve(root, 'apps/api/scripts', file)], { env, stdio: 'pipe', windowsHide: true });
+    for (const file of ['migrate.ts', 'bootstrap.ts']) execFileSync(process.execPath, [require.resolve('tsx/cli'), resolve(root, 'backend/api/scripts', file)], { env, stdio: 'pipe', windowsHide: true });
     app = await createApp(); await app.listen(0, '127.0.0.1');
     const db = app.get(Database);
     const login = await request(app.getHttpServer()).post('/api/v1/auth/staff/login').send({ identifier: username, password });

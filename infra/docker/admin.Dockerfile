@@ -2,12 +2,12 @@ FROM node:24-bookworm-slim AS base
 RUN npm install --global pnpm@11.25.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-COPY apps/api/package.json apps/api/package.json
-COPY apps/admin/package.json apps/admin/package.json
-COPY apps/storefront/package.json apps/storefront/package.json
+COPY backend/api/package.json backend/api/package.json
+COPY frontend/admin/package.json frontend/admin/package.json
+COPY frontend/storefront/package.json frontend/storefront/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN pnpm install --frozen-lockfile --filter @halora/admin...
-COPY apps/admin apps/admin
+COPY frontend/admin frontend/admin
 COPY packages/api-client packages/api-client
 RUN pnpm --filter @halora/api-client build
 
@@ -19,5 +19,5 @@ RUN pnpm --filter @halora/admin build
 
 FROM nginx:stable-alpine AS runtime
 COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/apps/admin/dist /usr/share/nginx/html
+COPY --from=build /app/frontend/admin/dist /usr/share/nginx/html
 EXPOSE 8080

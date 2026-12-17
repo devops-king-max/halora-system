@@ -1,8 +1,8 @@
 packages:
   - 'packages/api-client'
-  - 'apps/api'
-  - 'apps/admin'
-  - 'apps/storefront'
+  - 'backend/api'
+  - 'frontend/admin'
+  - 'frontend/storefront'
 
 nodeLinker: isolated
 

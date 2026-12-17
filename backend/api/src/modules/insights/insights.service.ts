@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Database, Row } from '../core/db';
-import { Context, Routes } from '../core/registry';
+import { Database, Row } from '../../core/db';
+import { Context, Routes } from '../../core/registry';
 import {
   DEFAULT_RECOMMENDATIONS,
   DEFAULT_RESTOCK_ROWS,

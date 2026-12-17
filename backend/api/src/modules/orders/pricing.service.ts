@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import jwt, { JwtPayload } from 'jsonwebtoken';
-import { Database, Row } from '../core/db';
-import { assert, fail } from '../core/errors';
-import { secret, settings } from '../core/config';
-import type { Context } from '../core/registry';
+import { Database, Row } from '../../core/db';
+import { assert, fail } from '../../core/errors';
+import { secret, settings } from '../../core/config';
+import type { Context } from '../../core/registry';
 import { assertPurchasableStock } from '../inventory/availability';
 
-export { money, discount } from './promotion-pricing';
-import { money, ruleDiscount, bestProductRule, promotionAvailability } from './promotion-pricing';
+export { money, discount } from '../promotions/promotion-pricing';
+import { money, ruleDiscount, bestProductRule, promotionAvailability } from '../promotions/promotion-pricing';
 export const digest=(value:unknown):string=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export interface PricingResult { items:Row[]; amounts:Record<string,string>; discounts:Row[]; address:Row; voucher:Row|null; }
 @Injectable()

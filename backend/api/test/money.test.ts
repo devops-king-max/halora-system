@@ -1,4 +1,4 @@
-import { discount } from '../src/commerce/pricing.service';
+import { discount } from '../src/modules/orders/pricing.service';
 describe('VND arithmetic',()=>{
   it('applies sequential discounts with exact integer rounding',()=>{
     const product=discount(200000n,'10.00',null);

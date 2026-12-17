@@ -1,4 +1,4 @@
-import { Database } from '../core/db';
+import { Database } from '../../core/db';
 
 // These operations also require the ADMIN role in their service handlers.
 export const administratorOnlyPermissions = ['employees.assignRoles', 'employees.createAccount', 'accounts.update'] as const;
@@ -14,4 +14,9 @@ export async function effectivePermissions(db: Database, accountId: unknown, emp
         WHERE er.employee_id=$2 AND rp.permission_id=p.id
       ))
     ) ORDER BY p.code`, [accountId, employeeId, administrator, administratorOnlyPermissions]);
+}
+
+// Serializes staff/account changes that could leave the system without an active ADMIN.
+export async function lockAdministrators(db: Database): Promise<void> {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('halora-administrators',0))");
 }

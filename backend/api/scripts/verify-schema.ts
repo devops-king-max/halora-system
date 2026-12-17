@@ -11,7 +11,7 @@ async function main(){
   const base=new URL(process.env.TEST_DATABASE_URL);base.pathname='/postgres';
   const admin=new Client({connectionString:base.toString()});await admin.connect();
   const first=`halora_schema_${randomUUID().replaceAll('-','')}`,second=`halora_schema_${randomUUID().replaceAll('-','')}`;
-  const run=(script:string,url:string)=>execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,`apps/api/scripts/${script}.ts`)],{env:{...process.env,DATABASE_URL:url},encoding:'utf8'});
+  const run=(script:string,url:string)=>execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,`backend/api/scripts/${script}.ts`)],{env:{...process.env,DATABASE_URL:url},encoding:'utf8'});
   try{
     await admin.query(`CREATE DATABASE "${first}"`);await admin.query(`CREATE DATABASE "${second}"`);
     base.pathname=`/${first}`;run('migrate',base.toString());

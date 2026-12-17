@@ -21,8 +21,8 @@ services:
     ports:
       - "${DEV_BIND_HOST:-127.0.0.1}:3000:3000"
     volumes:
-      - ./apps/api/src:/app/apps/api/src
-      - ./apps/api/scripts:/app/apps/api/scripts
+      - ./backend/api/src:/app/backend/api/src
+      - ./backend/api/scripts:/app/backend/api/scripts
       - ./docs/api:/app/docs/api:ro
       - ./database:/app/database:ro
   admin:
@@ -35,7 +35,7 @@ services:
     ports: !override
       - "127.0.0.1:5173:5173"
     volumes:
-      - ./apps/admin/src:/app/apps/admin/src
+      - ./frontend/admin/src:/app/frontend/admin/src
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:5173/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s
@@ -52,7 +52,7 @@ services:
     ports: !override
       - "127.0.0.1:5174:5174"
     volumes:
-      - ./apps/storefront/src:/app/apps/storefront/src
+      - ./frontend/storefront/src:/app/frontend/storefront/src
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:5174/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s

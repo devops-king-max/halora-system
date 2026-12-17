@@ -1,6 +1,6 @@
 # Kế hoạch chuyển app khách hàng sang web
 
-Ngày lập và triển khai: 17/10/2026 (Asia/Ho_Chi_Minh). Web khách hàng đã có mã nguồn tại `apps/storefront`, đồng bộ xác thực cookie CUSTOMER/OpenAPI/API client và cấu hình Docker. Đã xóa đầu ra build Android. Đã build và chạy container thật sau khi khôi phục Docker Desktop: storefront localhost:8082, admin localhost:8081; các dịch vụ healthy. Kết quả kiểm chứng và giới hạn HTTPS/Safari ghi trong `docs/handoff/verification.md`.
+Ngày lập và triển khai: 17/10/2026 (Asia/Ho_Chi_Minh). Web khách hàng đã có mã nguồn tại `frontend/storefront`, đồng bộ xác thực cookie CUSTOMER/OpenAPI/API client và cấu hình Docker. Đã xóa đầu ra build Android. Đã build và chạy container thật sau khi khôi phục Docker Desktop: storefront localhost:8082, admin localhost:8081; các dịch vụ healthy. Kết quả kiểm chứng và giới hạn HTTPS/Safari ghi trong `docs/handoff/verification.md`.
 
 ## Mục tiêu và phạm vi
 
@@ -17,15 +17,15 @@ SEO với HTML sản phẩm được render từ server, PWA/offline, thông bá
 | `apps/mobile/app` dùng Expo Router, React Native và React Native Paper | Viết lại lớp giao diện bằng DOM/CSS và router web; giữ nhận diện Antigravity, nội dung tiếng Việt và hành vi nghiệp vụ |
 | `apps/mobile/src/api.ts`, `AuthContext.tsx` dùng SecureStore | Viết lại cơ chế phiên cho trình duyệt, không thay SecureStore bằng localStorage |
 | `packages/api-client/src/client.ts` đã dùng `credentials: include` nhưng CUSTOMER refresh/logout vẫn yêu cầu token trong body | Bổ sung chế độ cookie cho CUSTOMER cả backend, hợp đồng, types và API client trước khi làm trang đăng nhập web |
-| `apps/api/src/auth/auth.service.ts` chỉ cấp cookie cho STAFF, path `/api/v1/auth/staff` | Cần cookie khách hàng riêng, path `/api/v1/auth/customer`, kiểm tra origin và thu hồi phiên đúng realm |
+| `backend/api/src/modules/auth/auth.service.ts` chỉ cấp cookie cho STAFF, path `/api/v1/auth/staff` | Cần cookie khách hàng riêng, path `/api/v1/auth/customer`, kiểm tra origin và thu hồi phiên đúng realm |
 | Reset khách hàng mặc định dùng `halora://reset-password` | Đổi `CUSTOMER_RESET_URL` và các biến Compose/setup tương ứng sang URL HTTPS của web; local dùng URL development |
 | `apps/mobile/app/checkout.tsx` dùng `expo-crypto`, quoteToken và Idempotency-Key | Chuyển sang UUID của trình duyệt; giữ khóa cho cùng lần gửi lại và giữ ràng buộc quote của backend |
-| `apps/admin` đã dùng React/Vite/React Router/Query/RHF/Zod | Tạo workspace web khách hàng theo các công nghệ đang có, tái sử dụng kinh nghiệm tích hợp và cấu hình build |
+| `frontend/admin` đã dùng React/Vite/React Router/Query/RHF/Zod | Tạo workspace web khách hàng theo các công nghệ đang có, tái sử dụng kinh nghiệm tích hợp và cấu hình build |
 | Compose hiện có `admin`, chưa có dịch vụ web khách hàng | Thêm dịch vụ và cấu hình phục vụ SPA riêng, proxy API/media tới backend chung |
 
 ## Kiến trúc đã triển khai
 
-- Workspace `apps/storefront`, package `@halora/storefront`: TypeScript, React, Vite, React Router, TanStack Query, React Hook Form, Zod. Chốt phiên bản tương thích với lockfile hiện tại khi triển khai, không nâng đồng loạt các app.
+- Workspace `frontend/storefront`, package `@halora/storefront`: TypeScript, React, Vite, React Router, TanStack Query, React Hook Form, Zod. Chốt phiên bản tương thích với lockfile hiện tại khi triển khai, không nâng đồng loạt các app.
 - Giao diện mua hàng responsive, HTML có ngữ nghĩa và CSS theo nhận diện hiện tại. Header dùng icon giỏ hàng có nhãn truy cập và số lượng, vùng bấm tối thiểu 44px; tìm kiếm rõ ràng trên desktop; điều hướng thuận tiện trên điện thoại; hỗ trợ bàn phím, nhãn form và trạng thái focus.
 - Mọi gọi HTTP đi qua `@halora/api-client`, realm `CUSTOMER`. Access token trong bộ nhớ; refresh token chỉ trong cookie HttpOnly. Giỏ hàng, địa chỉ và đơn hàng tiếp tục lưu ở PostgreSQL qua API.
 - Production: origin khách hàng riêng (Docker mặc định http://localhost:8082), phục vụ website ở `/`, proxy `/api/` và `/media/` đến API; admin giữ origin hiện tại. Development dự kiến Vite cổng 5174, proxy đến API cổng 3000, kiểm tra cổng trước khi dùng. Bổ sung origin chính xác vào CORS và kiểm tra Origin; không dùng wildcard với credentials.
@@ -36,7 +36,7 @@ SEO với HTML sản phẩm được render từ server, PWA/offline, thông bá
 
 ### 1. Chốt mapping và khởi tạo web
 
-- [x] Tạo `apps/storefront` và scripts `dev:storefront`, build, typecheck trong workspace; cập nhật lockfile bằng pnpm.
+- [x] Tạo `frontend/storefront` và scripts `dev:storefront`, build, typecheck trong workspace; cập nhật lockfile bằng pnpm.
 - [x] Lập mapping route bên dưới trong `docs/handoff/screen-api-mapping.md`; giữ mapping app hiện tại cho đến khi web nghiệm thu.
 - [x] Tạo layout responsive, provider, route guard và trang 404; chuẩn hóa loading/error/retry/empty theo kết quả API thật.
 - [x] Thiết lập API base URL tuyệt đối từ origin hiện hành cộng `/api/v1` (client hiện dùng `new URL`), cùng cấu hình Vite proxy và `.env.example` không chứa secret.

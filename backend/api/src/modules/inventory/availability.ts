@@ -1,4 +1,4 @@
-import { assert } from '../core/errors';
+import { assert } from '../../core/errors';
 
 export const availableQuantity = (stockQuantity: number, lowStockThreshold: number): number =>
   Math.max(0, stockQuantity - lowStockThreshold);

@@ -1,6 +1,6 @@
 # Rà soát trường tùy chọn trên web quản trị
 
-Ngày rà soát: 19/10/2026. Phạm vi: toàn bộ form tạo, chỉnh sửa và xác nhận nghiệp vụ trong `apps/admin/src/pages`, cùng các thành phần upload ảnh dùng chung.
+Ngày rà soát: 19/10/2026. Phạm vi: toàn bộ form tạo, chỉnh sửa và xác nhận nghiệp vụ trong `frontend/admin/src/pages`, cùng các thành phần upload ảnh dùng chung.
 
 ## Quy ước gửi dữ liệu
 
@@ -8,7 +8,7 @@ Ngày rà soát: 19/10/2026. Phạm vi: toàn bộ form tạo, chỉnh sửa và
 - Trường tùy chọn nhưng không nullable: bỏ khỏi request khi trống. Riêng sửa ghi chú hóa đơn gửi chuỗi rỗng để xóa nội dung theo `InvoiceUpdateInput`.
 - SKU trống: bỏ khỏi request để backend cấp tự động. Voucher một mã bắt buộc có mã trước khi lưu; nút tạo mã gọi API cấp mã rồi điền vào form. API voucher cũ vẫn hỗ trợ bỏ mã để tương thích.
 - Không thay `0` hoặc `false` bằng `null`, không thêm giá trị nghiệp vụ thay cho trường bắt buộc.
-- Tiền VND dùng chuỗi chữ số, không có dấu phân cách. Quy tắc tại ô nhập dùng chung trong `apps/admin/src/utils/form.ts`.
+- Tiền VND dùng chuỗi chữ số, không có dấu phân cách. Quy tắc tại ô nhập dùng chung trong `frontend/admin/src/utils/form.ts`.
 - Lỗi trường của API được gắn vào form tạo/sửa tương ứng; đường dẫn như `items.0.variantId` được chuyển thành tên trường mảng của Ant Design.
 
 ## Kết quả đối chiếu form với OpenAPI

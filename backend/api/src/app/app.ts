@@ -8,22 +8,28 @@ import express, { Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
-import { Database } from './core/db';
-import { AppError, normalizeError } from './core/errors';
-import { settings } from './core/config';
+import { Database } from '../core/db';
+import { AppError, normalizeError } from '../core/errors';
+import { settings } from '../core/config';
 import { ApiController } from './api.controller';
-import { AuthService } from './auth/auth.service';
-import { CatalogService } from './catalog/catalog.service';
-import { CustomerService } from './commerce/customer.service';
-import { PricingService } from './commerce/pricing.service';
-import { OrdersService } from './commerce/orders.service';
-import { StockService } from './inventory/stock.service';
-import { DocumentsService } from './inventory/documents.service';
-import { ReportsService } from './reports/reports.service';
-import { InsightsService } from './insights/insights.service';
-import { DashboardService } from './reports/dashboard.service';
-import { FilesService } from './files/files.service';
-import { AssistantService } from './assistant/assistant.service';
+import { CrudService } from '../core/crud';
+import { AuthService } from '../modules/auth/auth.service';
+import { AccountsService } from '../modules/accounts/accounts.service';
+import { EmployeesService } from '../modules/employees/employees.service';
+import { CustomersService } from '../modules/customers/customers.service';
+import { CatalogService } from '../modules/catalog/catalog.service';
+import { SuppliersService } from '../modules/suppliers/suppliers.service';
+import { PromotionsService } from '../modules/promotions/promotions.service';
+import { CartService } from '../modules/cart/cart.service';
+import { PricingService } from '../modules/orders/pricing.service';
+import { OrdersService } from '../modules/orders/orders.service';
+import { StockService } from '../modules/inventory/stock.service';
+import { DocumentsService } from '../modules/inventory/documents.service';
+import { ReportsService } from '../modules/reports/reports.service';
+import { InsightsService } from '../modules/insights/insights.service';
+import { DashboardService } from '../modules/reports/dashboard.service';
+import { FilesService } from '../modules/files/files.service';
+import { AssistantService } from '../modules/assistant/assistant.service';
 
 @Catch()
 class Errors implements ExceptionFilter {
@@ -35,7 +41,7 @@ class Errors implements ExceptionFilter {
     response.status(normalized.status).json({error:{code:normalized.code,message:normalized.message,fieldErrors:normalized.fieldErrors,requestId:request.get('x-request-id')||randomUUID()}});
   }
 }
-@Module({controllers:[ApiController],providers:[Database,AuthService,CatalogService,CustomerService,PricingService,OrdersService,StockService,DocumentsService,ReportsService,DashboardService,InsightsService,FilesService,AssistantService]})
+@Module({controllers:[ApiController],providers:[Database,CrudService,AuthService,AccountsService,EmployeesService,CustomersService,CatalogService,SuppliersService,PromotionsService,CartService,PricingService,OrdersService,StockService,DocumentsService,ReportsService,DashboardService,InsightsService,FilesService,AssistantService]})
 export class AppModule{}
 export async function createApp(){
   const app=await NestFactory.create(AppModule,{abortOnError:false,logger:process.env.NODE_ENV==='test'?false:['error','warn','log']});

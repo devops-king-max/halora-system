@@ -110,11 +110,31 @@ flowchart TB
 
 ```text
 halora-system/
-├── apps/
-│   ├── admin/src/          # pages, components, context, utils, router
-│   ├── storefront/src/     # catalog, commerce, account, auth, giao diện
-│   └── api/src/            # controller, core và service nghiệp vụ
-├── packages/api-client/    # API client và kiểu dữ liệu dùng chung
+├── frontend/               # FE — giao diện người dùng
+│   ├── admin/src/          # Web quản trị: pages, components, context, utils, router
+│   └── storefront/src/     # Web khách hàng: catalog, commerce, account, auth
+├── backend/                # BE — máy chủ
+│   └── api/
+│       ├── src/
+│       │   ├── main.ts     # Điểm khởi động
+│       │   ├── app/        # Khởi tạo NestJS, middleware, ApiController
+│       │   ├── core/       # Hạ tầng: config, db, errors, registry, contract, crud
+│       │   └── modules/    # Nghiệp vụ, mỗi nhóm một thư mục:
+│       │       ├── auth/        đăng nhập, phiên, chính sách quyền
+│       │       ├── accounts/    tài khoản, vai trò, phân quyền
+│       │       ├── employees/   nhân viên
+│       │       ├── customers/   khách hàng, hồ sơ, địa chỉ
+│       │       ├── catalog/     loại sản phẩm, thương hiệu, sản phẩm, biến thể, banner
+│       │       ├── suppliers/   nhà cung cấp
+│       │       ├── promotions/  khuyến mãi, voucher, tính ưu đãi
+│       │       ├── cart/        giỏ hàng
+│       │       ├── orders/      đơn hàng, báo giá, thanh toán
+│       │       ├── inventory/   tồn kho, phiếu nhập, điều chỉnh, hóa đơn
+│       │       ├── reports/     dashboard, báo cáo, xuất file
+│       │       └── files/ insights/ assistant/
+│       ├── scripts/        # Lệnh db:init, bootstrap, backup, export schema
+│       └── test/           # Unit và integration test
+├── packages/api-client/    # API client và kiểu dữ liệu dùng chung (FE + BE)
 ├── database/schema.sql     # SQL chính thức duy nhất
 ├── docs/
 │   ├── api/                # OpenAPI
@@ -127,10 +147,10 @@ halora-system/
 
 | Thành phần | Trách nhiệm | Vị trí |
 |---|---|---|
-| Controller | Nhận request, hợp đồng, xác thực/quyền, điều phối transaction/idempotency và response | [api.controller.ts](apps/api/src/api.controller.ts) |
-| Service | Nghiệp vụ, đăng ký handler vào registry và phối hợp nghiệp vụ | Các thư mục `auth`, `catalog`, `commerce`, `inventory`, `reports`, `files` trong `apps/api/src` |
-| Database | SQL tham số hóa, pool, transaction và audit | [core/db.ts](apps/api/src/core/db.ts) |
-| Hạ tầng chung | OpenAPI/validation, registry, cấu hình và chuẩn hóa lỗi | `apps/api/src/core` |
+| Controller | Nhận request, hợp đồng, xác thực/quyền, điều phối transaction/idempotency và response | [api.controller.ts](backend/api/src/app/api.controller.ts) |
+| Service | Nghiệp vụ, đăng ký handler vào registry và phối hợp nghiệp vụ | Mỗi nhóm nghiệp vụ một thư mục trong `backend/api/src/modules`; bảng CRUD quản trị khai báo tài nguyên và hook cho [core/crud.ts](backend/api/src/core/crud.ts) |
+| Database | SQL tham số hóa, pool, transaction và audit | [core/db.ts](backend/api/src/core/db.ts) |
+| Hạ tầng chung | OpenAPI/validation, registry, CRUD chung, cấu hình và chuẩn hóa lỗi | `backend/api/src/core` |
 
 Hiện tại một AppModule đăng ký service và một ApiController điều phối endpoint qua registry. Service gọi trực tiếp Database; chưa có Repository riêng. Các nhóm nghiệp vụ là thư mục/service, chưa tách thành NestJS module độc lập. Tên phù hợp là **Controller–Service–Database trong backend monolith phân tầng**.
 

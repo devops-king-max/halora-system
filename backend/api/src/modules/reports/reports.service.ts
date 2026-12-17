@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { NormalizedReportQuery, ReportCell, ReportMatrix, ReportMatrixRow, ReportQuery, ReportType } from '@halora/api-client' with { 'resolution-mode': 'import' };
-import { Database, Row, pagination } from '../core/db';
-import { Routes } from '../core/registry';
-import { AppError, assert } from '../core/errors';
+import { Database, Row, pagination } from '../../core/db';
+import { Routes } from '../../core/registry';
+import { AppError, assert } from '../../core/errors';
 
 @Injectable()
 export class ReportsService {

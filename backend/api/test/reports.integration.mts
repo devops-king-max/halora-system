@@ -11,7 +11,7 @@ import request from 'supertest';
 import ExcelJS from 'exceljs';
 import { chromium } from 'playwright';
 import { HaloraApiClient, validateReportSnapshot, type ReportMatrix } from '@halora/api-client';
-import { createApp } from '../src/app.ts';
+import { createApp } from '../src/app/app.ts';
 import { Database } from '../src/core/db.ts';
 import { root, settings } from '../src/core/config.ts';
 
@@ -24,7 +24,7 @@ test('document matrix reports on disposable PostgreSQL 18', { skip: !configured,
   try {
     await maintenance.query(`CREATE DATABASE "${database}"`); url.pathname='/'+database; process.env.DATABASE_URL=url.toString(); process.env.VALIDATE_RESPONSES='true';
     const env={...process.env,BOOTSTRAP_ADMIN_USERNAME:username,BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_EMAIL:username+'@example.test',BOOTSTRAP_ADMIN_FULL_NAME:'Người kiểm chứng báo cáo',BOOTSTRAP_ADMIN_PHONE:'0900000000'};
-    for(const file of ['migrate.ts','bootstrap.ts'])execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'apps/api/scripts',file)],{env,stdio:'pipe',windowsHide:true});
+    for(const file of ['migrate.ts','bootstrap.ts'])execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'backend/api/scripts',file)],{env,stdio:'pipe',windowsHide:true});
     app=await createApp();await app.listen(0,'127.0.0.1');const db=app.get(Database);
     const login=await request(app.getHttpServer()).post('/api/v1/auth/staff/login').send({identifier:username,password});assert.equal(login.status,200);const token=login.body.data.accessToken;
     const api=(method:string,path:string,body?:unknown,access=token)=>{const agent=request(app!.getHttpServer());const call=method==='GET'?agent.get('/api/v1'+path):method==='PATCH'?agent.patch('/api/v1'+path):agent.post('/api/v1'+path);if(method==='GET'&&path.includes('/export'))call.buffer(true).parse((res:any,done:any)=>{const chunks:Buffer[]=[];res.on('data',(chunk:Buffer)=>chunks.push(chunk));res.on('end',()=>done(null,Buffer.concat(chunks)));res.on('error',done);});call.set('Authorization','Bearer '+access);if(method==='POST')call.set('Idempotency-Key',randomUUID());return body===undefined?call:call.send(body as object);};
@@ -131,8 +131,8 @@ test('document matrix reports on disposable PostgreSQL 18', { skip: !configured,
     });
     await suite.test('API client uses typed new reports, full export and Excel read',async()=>{const report=await client.reports.get('products',{grain:'YEAR',fromYear:2028,toYear:2030});assert.equal(report.meta.total,25);const blob=await client.reports.export('summary','xlsx',{grain:'QUARTER',year:2028});const file=new File([blob],'report.xlsx',{type:blob.type});const read=await client.reports.readExcel(file);assert.equal(read.type,'summary');assert.equal(read.rows[0].total.amount,(invoiceTotal*2n).toString());});
     await suite.test('browser: four new tables, year/source filters, exports, Excel snapshot mode and network errors', {skip:process.env.HALORA_BROWSER_TEST!=='true',timeout:120000},async()=>{
-      const origin='http://127.0.0.1:5187';settings.origins.push(origin);const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
-      const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5187','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
+      const origin='http://127.0.0.1:5187';settings.origins.push(origin);const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/admin')]})),'bin/vite.js');
+      const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5187','--strictPort'],{cwd:resolve(root,'frontend/admin'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
       try{
         for(let i=0;i<150;i++){try{if((await fetch(origin)).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
         browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'chrome'}:{})});const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(15000);const errors:string[]=[],oldRequests:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',req=>{if(/\/reports\/(sales|payments|inventory|purchases|promotions|activity)/.test(req.url()))oldRequests.push(req.url());});

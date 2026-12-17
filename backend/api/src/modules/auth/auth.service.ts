@@ -3,10 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as argon2 from 'argon2';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
-import { Actor, Database, Row, ident } from '../core/db';
-import { assert, fail, version } from '../core/errors';
-import { secret, settings } from '../core/config';
-import { Context, Routes } from '../core/registry';
+import { Actor, Database, Row, ident } from '../../core/db';
+import { assert, fail, version } from '../../core/errors';
+import { secret, settings } from '../../core/config';
+import { Context, Routes } from '../../core/registry';
 import { effectivePermissions } from './access-policy';
 
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');

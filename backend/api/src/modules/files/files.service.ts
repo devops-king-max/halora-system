@@ -4,10 +4,10 @@ import { resolve, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import multer from 'multer';
 import PDFDocument from 'pdfkit';
-import { Database, Row } from '../core/db';
-import { settings, root } from '../core/config';
-import { AppError, assert } from '../core/errors';
-import { Context, Routes } from '../core/registry';
+import { Database, Row } from '../../core/db';
+import { settings, root } from '../../core/config';
+import { AppError, assert } from '../../core/errors';
+import { Context, Routes } from '../../core/registry';
 import { ReportsService } from '../reports/reports.service';
 import type { ReportType } from '@halora/api-client' with { 'resolution-mode': 'import' };
 import { readReportExcel, writeReportExcel, writeReportPdf } from '../reports/report-files';
@@ -46,7 +46,7 @@ export class FilesService {
     return new Promise((resolveBuffer,reject)=>{
       const pdf=new PDFDocument({size:'A4',layout:columns.length>5?'landscape':'portrait',margin:36,bufferPages:true});
       const chunks:Buffer[]=[];pdf.on('data',(b:Buffer)=>chunks.push(b));pdf.on('end',()=>resolveBuffer(Buffer.concat(chunks)));pdf.on('error',reject);
-      pdf.font(resolve(root,'apps/api/assets/fonts/NotoSans-Regular.ttf'));
+      pdf.font(resolve(root,'backend/api/assets/fonts/NotoSans-Regular.ttf'));
       const width=pdf.page.width-72,cellWidth=width/columns.length;
       const heading=()=>{pdf.fontSize(15).text(title);pdf.moveDown(0.4);pdf.fontSize(8).text('Halora — thời gian hiển thị theo giờ Việt Nam');pdf.moveDown();};
       const row=(values:string[],header=false)=>{

@@ -9,10 +9,10 @@ import { chromium, type Page } from 'playwright';
 import request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { root, settings } from '../src/core/config';
-import { createApp } from '../src/app';
+import { createApp } from '../src/app/app';
 import { Database, Row } from '../src/core/db';
-import { hashPassword } from '../src/auth/auth.service';
-import { StockService } from '../src/inventory/stock.service';
+import { hashPassword } from '../src/modules/auth/auth.service';
+import { StockService } from '../src/modules/inventory/stock.service';
 import { Contract } from '../src/core/contract';
 import { startSmtpCapture, smtpText } from './smtp-capture';
 
@@ -53,8 +53,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
   const withAdminPage=async(action:(page:Page)=>Promise<void>)=>{
     const address=app.getHttpServer().address() as {port:number};
     const origin='http://127.0.0.1:5175';settings.origins.push(origin);
-    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
-    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/admin')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'frontend/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
     let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
     try{
       for(let i=0;i<100;i++){try{if((await fetch(`${origin}/login`)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
@@ -85,8 +85,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     expect(/^halora_test_[a-f0-9]{32}$/.test(name)).toBe(true);
     await maintenance.query(`CREATE DATABASE "${name}"`);
     url.pathname=`/${name}`;process.env.DATABASE_URL=url.toString();process.env.VALIDATE_RESPONSES='true';
-    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'apps/api/scripts/migrate.ts')],{env:{...process.env,DATABASE_URL:url.toString()},stdio:'pipe'});
-    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'apps/api/scripts/bootstrap.ts')],{env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:username,BOOTSTRAP_ADMIN_EMAIL:`admin-${name}@example.test`,BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_FULL_NAME:'Nhân sự kiểm chứng',BOOTSTRAP_ADMIN_PHONE:'0900000000'},stdio:'pipe'});
+    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'backend/api/scripts/migrate.ts')],{env:{...process.env,DATABASE_URL:url.toString()},stdio:'pipe'});
+    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'backend/api/scripts/bootstrap.ts')],{env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:username,BOOTSTRAP_ADMIN_EMAIL:`admin-${name}@example.test`,BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_FULL_NAME:'Nhân sự kiểm chứng',BOOTSTRAP_ADMIN_PHONE:'0900000000'},stdio:'pipe'});
     app=await createApp();await app.listen(0,'127.0.0.1');db=app.get(Database);
     settings.publicBaseUrl=`http://127.0.0.1:${(app.getHttpServer().address() as {port:number}).port}`;
     const login=await endpoint('POST','/auth/staff/login',{identifier:username,password},'');
@@ -213,8 +213,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
   (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('blocks storefront purchases above the low-stock threshold and rechecks a stale cart',async()=>{
     const fixture=await limitedStockProduct();
     const origin='http://127.0.0.1:5176',address=app.getHttpServer().address() as {port:number};settings.origins.push(origin);
-    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/storefront')]})),'bin/vite.js');
-    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5176','--strictPort'],{cwd:resolve(root,'apps/storefront'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/storefront')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5176','--strictPort'],{cwd:resolve(root,'frontend/storefront'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
     let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
     try{
       for(let i=0;i<100;i++){try{if((await fetch(`${origin}/login`)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
@@ -763,8 +763,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
     await data('POST',`/admin/inventory-adjustments/${receipt.id}/post`,{version:receipt.version},adminToken,randomUUID());
     const promotion=await data('POST','/admin/promotions',{type:'VOUCHER',name:'Ưu đãi kiểm tra website',description:null,startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),status:'ACTIVE'});
     const voucher=await data('POST',`/admin/promotions/${promotion.id}/vouchers`,{discountPercent:'5.00',minOrderAmount:'0',maxDiscountAmount:null,maxUses:5,perCustomerLimit:5,status:'ACTIVE'});
-    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/storefront')]})),'bin/vite.js');
-    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5176','--strictPort'],{cwd:resolve(root,'apps/storefront'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${serverAddress.port}`},stdio:'ignore',windowsHide:true});
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/storefront')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5176','--strictPort'],{cwd:resolve(root,'frontend/storefront'),env:{...process.env,API_PROXY_TARGET:`http://127.0.0.1:${serverAddress.port}`},stdio:'ignore',windowsHide:true});
     const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
     try{
       for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
@@ -1361,8 +1361,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
   (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('creates and edits variants with optional fields empty through the actual admin UI',async()=>{
     const address=app.getHttpServer().address() as {port:number};
     const origin='http://127.0.0.1:5175';settings.origins.push(origin);
-    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
-    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/admin')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'frontend/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
     const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
     try{
       for(let i=0;i<100;i++){try{if((await fetch(`${origin}/login`)).ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}
@@ -1418,8 +1418,8 @@ suite('Real PostgreSQL API integration (isolated disposable database)',()=>{
   (process.env.HALORA_BROWSER_TEST==='true'?it:it.skip)('logs into the actual admin UI, reads API data and restores the cookie session',async()=>{
     const address=app.getHttpServer().address() as {port:number};
     const origin='http://127.0.0.1:5175';settings.origins.push(origin);
-    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
-    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
+    const vite=resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/admin')]})),'bin/vite.js');
+    const server=spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5175','--strictPort'],{cwd:resolve(root,'frontend/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${address.port}`},stdio:'ignore',windowsHide:true});
     const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:process.platform==='win32'?{channel:'chrome'}:{})});
     try{
       for(let i=0;i<100;i++){try{const res=await fetch(`${origin}/login`);if(res.ok)break;}catch{}await new Promise(ok=>setTimeout(ok,100));}

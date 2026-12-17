@@ -8,7 +8,7 @@ import request from 'supertest';
 import { chromium, type Page } from 'playwright';
 import type { INestApplication } from '@nestjs/common';
 import { root, settings } from '../src/core/config';
-import { createApp } from '../src/app';
+import { createApp } from '../src/app/app';
 import { Database, type Row } from '../src/core/db';
 
 config({ path: resolve(root, '.env.test.local'), quiet: true });
@@ -28,7 +28,7 @@ const configured = process.env.TEST_DATABASE_URL;
     const env = { ...process.env, BOOTSTRAP_ADMIN_USERNAME: username, BOOTSTRAP_ADMIN_PASSWORD: password,
       BOOTSTRAP_ADMIN_EMAIL: username + '@example.test', BOOTSTRAP_ADMIN_FULL_NAME: 'Người kiểm chứng tìm kiếm', BOOTSTRAP_ADMIN_PHONE: '0900000000' };
     for (const file of ['migrate.ts', 'bootstrap.ts']) execFileSync(process.execPath,
-      [require.resolve('tsx/cli'), resolve(root, 'apps/api/scripts', file)], { env, stdio: 'pipe' });
+      [require.resolve('tsx/cli'), resolve(root, 'backend/api/scripts', file)], { env, stdio: 'pipe' });
     app = await createApp(); await app.listen(0, '127.0.0.1'); db = app.get(Database);
     const login = await request(app.getHttpServer()).post('/api/v1/auth/staff/login').send({ identifier: username, password });
     expect(login.status).toBe(200); token = login.body.data.accessToken;

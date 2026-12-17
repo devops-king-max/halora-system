@@ -4011,7 +4011,7 @@
       <mxCell id="scope-2" value="Tiền điều kiện chung: đăng nhập đúng realm, tài khoản/hồ sơ hoạt động, đủ quyền và đúng sở hữu. Không coi đăng nhập là include phải chạy lại ở mọi thao tác." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;overflow=hidden;fontFamily=Arial;fontSize=18;fontColor=#334155;fontStyle=0;" vertex="1" parent="1">
         <mxGeometry x="80" y="7046" width="4600" height="40" as="geometry" />
       </mxCell>
-      <mxCell id="evidence" value="Nguồn: apps/api/src/{auth,catalog,commerce,inventory,reports,files} · apps/admin/src/pages · apps/storefront/src · docs/api/openapi.yaml · roles/permissions/role_permissions trong schema.sql." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;overflow=hidden;fontFamily=Arial;fontSize=17;fontColor=#334155;fontStyle=0;" vertex="1" parent="1">
+      <mxCell id="evidence" value="Nguồn: backend/api/src/{auth,catalog,commerce,inventory,reports,files} · frontend/admin/src/pages · frontend/storefront/src · docs/api/openapi.yaml · roles/permissions/role_permissions trong schema.sql." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;overflow=hidden;fontFamily=Arial;fontSize=17;fontColor=#334155;fontStyle=0;" vertex="1" parent="1">
         <mxGeometry x="80" y="7093" width="4600" height="55" as="geometry" />
       </mxCell>
       <mxCell id="scope-3" value="Không có tác nhân trực tiếp cho nhà cung cấp, hãng giao hàng hoặc ngân hàng/cổng thanh toán trong source hiện tại. Việc giao hàng, thu và hoàn tiền do nhân viên cập nhật." style="text;html=0;align=left;verticalAlign=middle;whiteSpace=wrap;overflow=hidden;fontFamily=Arial;fontSize=18;fontColor=#334155;fontStyle=0;" vertex="1" parent="1">

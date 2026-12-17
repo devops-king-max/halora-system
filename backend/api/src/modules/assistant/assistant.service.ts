@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { Database } from '../core/db';
-import { Context, Routes } from '../core/registry';
-import { AppError, fail } from '../core/errors';
-import { settings } from '../core/config';
+import { Database } from '../../core/db';
+import { Context, Routes } from '../../core/registry';
+import { AppError, fail } from '../../core/errors';
+import { settings } from '../../core/config';
 import { AssistantTools } from './assistant.tools';
 import { runAssistant, validateChatMessages } from './assistant.engine';
 import type { AssistantModel, ChatCompletionRequest, ChatCompletionResponse } from './assistant.engine';

@@ -17,13 +17,13 @@ Các phần thiếu khiến trải nghiệm chưa hoàn chỉnh:
 
 | Nhóm | File |
 |---|---|
-| Backend tính chung mới | `apps/api/src/commerce/promotion-pricing.ts` |
-| Backend tích hợp | `apps/api/src/commerce/pricing.service.ts`, `orders.service.ts`, `apps/api/src/catalog/catalog.service.ts` |
-| Admin | `apps/admin/src/pages/promotions/PromotionsPage.tsx`, `PromotionConditions.tsx`; `components/common/BusinessCodeSelect.tsx` truyền id để label chọn sản phẩm hoạt động đúng |
-| Khách hàng | `apps/storefront/src/catalog.tsx`, `commerce.tsx`, `ui.tsx`, `styles.css` (ngắt dòng tên dài trên mobile) |
+| Backend tính chung mới | `backend/api/src/modules/promotions/promotion-pricing.ts` |
+| Backend tích hợp | `backend/api/src/modules/orders/pricing.service.ts`, `orders.service.ts`, `backend/api/src/modules/catalog/catalog.service.ts`, `backend/api/src/modules/promotions/promotions.service.ts` |
+| Admin | `frontend/admin/src/pages/promotions/PromotionsPage.tsx`, `PromotionConditions.tsx`; `components/common/BusinessCodeSelect.tsx` truyền id để label chọn sản phẩm hoạt động đúng |
+| Khách hàng | `frontend/storefront/src/catalog.tsx`, `commerce.tsx`, `ui.tsx`, `styles.css` (ngắt dòng tên dài trên mobile) |
 | Hợp đồng/client | `docs/api/openapi.yaml`, `packages/api-client/src/types.ts`, `client.ts` |
 | Database | `database/schema.sql` (đã gộp các migration cũ theo yêu cầu ngày 18/10/2026) |
-| Kiểm thử | `apps/api/test/promotion-checkout.test.ts` mới; cập nhật `apps/api/test/integration.test.ts` |
+| Kiểm thử | `backend/api/test/promotion-checkout.test.ts` mới; cập nhật `backend/api/test/integration.test.ts` |
 | Bàn giao | `README.md`, tài liệu kiến trúc backend/database/data-dictionary, `screen-api-mapping.md`, báo cáo này |
 
 ## Database và API

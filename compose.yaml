@@ -54,7 +54,7 @@ services:
       context: .
       dockerfile: infra/docker/api.Dockerfile
       target: runtime
-    command: [node, apps/api/dist/scripts/migrate.js]
+    command: [node, backend/api/dist/scripts/migrate.js]
     environment: *api-environment
     networks: [halora]
     depends_on:

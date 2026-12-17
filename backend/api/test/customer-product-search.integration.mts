@@ -9,7 +9,7 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { chromium } from 'playwright';
 import { HaloraApiClient, catalogPriceCeiling, priceAtSliderPosition, priceSliderState, loadCatalogSnapshot, selectCatalogProducts } from '@halora/api-client';
-import { createApp } from '../src/app.ts';
+import { createApp } from '../src/app/app.ts';
 import { Database, type Row } from '../src/core/db.ts';
 import { root, settings } from '../src/core/config.ts';
 
@@ -27,7 +27,7 @@ test('customer product filters and admin removal on an isolated database', { ski
     url.pathname = '/' + databaseName; process.env.DATABASE_URL = url.toString(); process.env.VALIDATE_RESPONSES = 'true';
     const env = { ...process.env, BOOTSTRAP_ADMIN_USERNAME: username, BOOTSTRAP_ADMIN_PASSWORD: password,
       BOOTSTRAP_ADMIN_EMAIL: username + '@example.test', BOOTSTRAP_ADMIN_FULL_NAME: 'Người kiểm chứng tìm kiếm', BOOTSTRAP_ADMIN_PHONE: '0900000000' };
-    for (const file of ['migrate.ts', 'bootstrap.ts']) execFileSync(process.execPath, [require.resolve('tsx/cli'), resolve(root, 'apps/api/scripts', file)], { env, stdio: 'pipe', windowsHide: true });
+    for (const file of ['migrate.ts', 'bootstrap.ts']) execFileSync(process.execPath, [require.resolve('tsx/cli'), resolve(root, 'backend/api/scripts', file)], { env, stdio: 'pipe', windowsHide: true });
     app = await createApp(); await app.listen(0, '127.0.0.1');
     const db = app.get(Database), address = app.getHttpServer().address() as { port: number };
     const login = await request(app.getHttpServer()).post('/api/v1/auth/staff/login').send({ identifier: username, password }); assert.equal(login.status, 200);

@@ -60,7 +60,7 @@ test('builds the index once with admin brand mapping and rejects missing SKU sea
 });
 
 test('deduplicates concurrent loads, reuses fresh cache, refreshes stale cache and retains data on failure', async () => {
-  const { QueryClient } = createRequire(new URL('../../../apps/storefront/package.json', import.meta.url))('@tanstack/react-query');
+  const { QueryClient } = createRequire(new URL('../../../frontend/storefront/package.json', import.meta.url))('@tanstack/react-query');
   const client = new QueryClient();
   let count = 0;
   const key = ['public-catalog-memory'];

@@ -8,13 +8,13 @@ Tổng quan kiến trúc code hiện tại tại [system.md](system.md); đặc 
 
 ## Sắp xếp mã hiển thị trên bảng quản trị
 
-Frontend gửi `sortOrder=asc` và `sortBy=code`, `sku`, `orderCode`, `invoiceCode`, `receiptCode` hoặc `adjustmentCode` theo loại bảng. `CatalogService.list` kiểm tra tên cột bằng danh sách cho phép, so sánh tiền tố và phần số cuối bằng PostgreSQL `numeric`, rồi dùng mã đầy đủ và UUID làm khóa phụ ổn định trước `LIMIT/OFFSET` (tồn kho dùng `variant_id`). Không sắp xếp riêng dữ liệu của từng trang trong trình duyệt. SP99/SKU99 đứng trước SP100/SKU100; không đổi khóa UUID hay mã nghiệp vụ đã lưu. API mặc định và các yêu cầu sắp xếp theo thời gian/giá/tên vẫn được giữ. Hợp đồng bổ sung `code` cho tài khoản, tham số sắp xếp cho bảng biến thể sản phẩm/cung ứng, đơn của khách và phiếu điều chỉnh. API client tiếp tục truyền các trường `ListQuery` hiện có.
+Frontend gửi `sortOrder=asc` và `sortBy=code`, `sku`, `orderCode`, `invoiceCode`, `receiptCode` hoặc `adjustmentCode` theo loại bảng. `CrudService.list` (`core/crud.ts`) kiểm tra tên cột bằng danh sách cho phép, so sánh tiền tố và phần số cuối bằng PostgreSQL `numeric`, rồi dùng mã đầy đủ và UUID làm khóa phụ ổn định trước `LIMIT/OFFSET` (tồn kho dùng `variant_id`). Không sắp xếp riêng dữ liệu của từng trang trong trình duyệt. SP99/SKU99 đứng trước SP100/SKU100; không đổi khóa UUID hay mã nghiệp vụ đã lưu. API mặc định và các yêu cầu sắp xếp theo thời gian/giá/tên vẫn được giữ. Hợp đồng bổ sung `code` cho tài khoản, tham số sắp xếp cho bảng biến thể sản phẩm/cung ứng, đơn của khách và phiếu điều chỉnh. API client tiếp tục truyền các trường `ListQuery` hiện có.
 
 API NestJS dùng PostgreSQL thật, theo `docs/api/openapi.yaml` và `packages/api-client`. Tên trường, endpoint và enum giữ đúng hợp đồng. Không có mock API hoặc dữ liệu nghiệp vụ tự tạo khi khởi động.
 
 Ngoài Compose, `npm run dev` tại root build API client rồi chạy song song API (tsx watch), admin (Vite 5173) và storefront (Vite 5174) trên máy. Lệnh dùng pnpm workspace hiện có, không tự khởi động Docker/migrate/bootstrap hoặc chuyển dữ liệu. API nạp `.env` tại root; `DATABASE_URL` ưu tiên hơn các biến PostgreSQL rời. PostgreSQL và SMTP phải được cung cấp riêng; ảnh trên host mặc định ở `.local/uploads` hoặc `UPLOAD_DIR`. Hướng dẫn cấu hình Windows và giới hạn dữ liệu/ảnh Docker nằm trong README.
 
-Web khách hàng `apps/storefront` đã được triển khai theo [customer-web-migration.md](customer-web-migration.md) (17/10/2026), dùng lại backend/database và API client. CUSTOMER login/refresh/logout chấp nhận body `sessionTransport: COOKIE` để dùng cookie HttpOnly `haloraCustomerRefresh`, path `/api/v1/auth/customer`; response không có refreshToken. TOKEN phục vụ máy khách native/tương thích cũ, response có refreshToken. Mobile Expo trong `halora-mobile` dùng TOKEN với refresh token trong SecureStore, access token trong bộ nhớ. Cookie login/refresh/logout kiểm tra Origin/Fetch Metadata; không thay cookie STAFF. Web dùng access token trong bộ nhớ, Web Locks điều phối nhiều tab và BroadcastChannel đồng bộ đổi tài khoản/đăng xuất. Docker dùng `STOREFRONT_ORIGIN` cho CORS và reset URL; API trên host dùng `CUSTOMER_RESET_URL` mặc định URL web cổng 5174. Không thay schema hoặc nghiệp vụ kho/đơn hàng.
+Web khách hàng `frontend/storefront` đã được triển khai theo [customer-web-migration.md](customer-web-migration.md) (17/10/2026), dùng lại backend/database và API client. CUSTOMER login/refresh/logout chấp nhận body `sessionTransport: COOKIE` để dùng cookie HttpOnly `haloraCustomerRefresh`, path `/api/v1/auth/customer`; response không có refreshToken. TOKEN phục vụ máy khách native/tương thích cũ, response có refreshToken. Mobile Expo trong `halora-mobile` dùng TOKEN với refresh token trong SecureStore, access token trong bộ nhớ. Cookie login/refresh/logout kiểm tra Origin/Fetch Metadata; không thay cookie STAFF. Web dùng access token trong bộ nhớ, Web Locks điều phối nhiều tab và BroadcastChannel đồng bộ đổi tài khoản/đăng xuất. Docker dùng `STOREFRONT_ORIGIN` cho CORS và reset URL; API trên host dùng `CUSTOMER_RESET_URL` mặc định URL web cổng 5174. Không thay schema hoặc nghiệp vụ kho/đơn hàng.
 
 `compose.mobile.yaml` bổ sung API tại IP LAN và service `mobile` trong profile `mobile`. Container mobile chạy Metro trên cổng 8084, phát URL theo IP máy host; cấu hình API được truyền bằng `EXPO_PUBLIC_API_URL`. Điện thoại → API → PostgreSQL trong mạng Docker; ứng dụng không nhận thông tin kết nối database. Phiên Expo CLI trên host chỉ được bind-mount read-only vào container, không đưa vào image hoặc bundle. `infra/scripts/start-mobile.ps1` kiểm tra IP/phiên, ghi cấu hình cục bộ trong `.local/mobile.env`, cập nhật riêng API URL của mobile và chờ healthcheck/readiness. Named volume hiện có được giữ nguyên; không publish PostgreSQL, không bootstrap tài khoản hoặc reset database. Chi tiết tại [mobile Docker](../../halora-mobile/docs/docker.md).
 
@@ -22,7 +22,7 @@ Origin tin cậy lấy từ `CORS_ORIGINS` và `STOREFRONT_ORIGIN`; so khớp đ
 
 ## Cấp tài khoản theo loại tài khoản đích
 
-`POST /admin/accounts` trong `CatalogService` kiểm tra quyền theo `realm` đích: mọi STAFF đang hoạt động, gồm cả nhân viên chưa có vai trò, được tạo CUSTOMER; STAFF đích luôn yêu cầu ADMIN, cả hồ sơ mới lẫn nhân viên có sẵn. Controller xác thực STAFF/hồ sơ hoạt động trước khi handler chạy; không dùng quyền `employees.createAccount` làm điều kiện chung cho endpoint này. Endpoint cũ `POST /admin/employees/{id}/account` vẫn giữ quyền đó và kiểm tra ADMIN. Không cấp thêm quyền đọc tài khoản/nhân viên, đổi trạng thái hoặc gán vai trò.
+`POST /admin/accounts` trong `AccountsService` kiểm tra quyền theo `realm` đích: mọi STAFF đang hoạt động, gồm cả nhân viên chưa có vai trò, được tạo CUSTOMER; STAFF đích luôn yêu cầu ADMIN, cả hồ sơ mới lẫn nhân viên có sẵn. Controller xác thực STAFF/hồ sơ hoạt động trước khi handler chạy; không dùng quyền `employees.createAccount` làm điều kiện chung cho endpoint này. Endpoint cũ `POST /admin/employees/{id}/account` vẫn giữ quyền đó và kiểm tra ADMIN. Không cấp thêm quyền đọc tài khoản/nhân viên, đổi trạng thái hoặc gán vai trò.
 
 `CreateAccountInput` phân biệt CUSTOMER/STAFF; frontend/API client có kiểu union cho hồ sơ mới hoặc nhân viên có sẵn. Backend kiểm tra các trường hồ sơ theo chế độ, chặn trộn CUSTOMER với liên kết/vai trò nhân viên, băm mật khẩu Argon2id và lưu tài khoản/hồ sơ/vai trò/giỏ hàng/audit trong transaction của controller. Cấp cho nhân viên có sẵn khóa hàng `FOR UPDATE`, chỉ cho hồ sơ ACTIVE chưa có `accountId`; không đổi nội dung hồ sơ hoặc tài khoản đã tồn tại. Nếu gửi `roleIds`, backend kiểm tra rồi đặt đúng các vai trò nhân viên; nếu bỏ qua thì giữ vai trò cũ. Unique theo realm bảo vệ username/email, lỗi hoặc cạnh tranh không để tài khoản/hồ sơ dở dang. Response chỉ dùng `api_accounts`, không chứa mật khẩu, hash hoặc phiên đăng nhập. Không thêm permission, thay schema hoặc chạy lại bootstrap.
 
@@ -44,10 +44,16 @@ Vai trò nhân viên chỉ lấy từ `employee_roles`/`roleIds` để hiển th
 
 | Phần | Trách nhiệm |
 |---|---|
-| `core` | Cấu hình, pg pool, transaction theo AsyncLocalStorage, lỗi, hợp đồng và registry |
-| `auth` | STAFF/CUSTOMER, phiên, Argon2id, JWT, refresh/reset, quyền |
-| `catalog` | Hồ sơ, loại sản phẩm, thương hiệu, SKU, cung ứng, ưu đãi, quyền |
-| `commerce` | Hồ sơ khách, địa chỉ, giỏ, quote, đặt hàng, thu/hoàn tiền |
+| `core` | Cấu hình, pg pool, transaction theo AsyncLocalStorage, lỗi, hợp đồng, registry và CRUD chung (`crud.ts`) |
+| `auth` | STAFF/CUSTOMER, phiên, Argon2id, JWT, refresh/reset, chính sách quyền |
+| `accounts` | Tài khoản, tạo tài khoản, vai trò, quyền, phân quyền từng tài khoản |
+| `employees` | Hồ sơ nhân viên, bảo vệ ADMIN cuối cùng khi khóa/xóa |
+| `customers` | Khách hàng (quản trị), hồ sơ và địa chỉ của khách |
+| `catalog` | Loại sản phẩm, thương hiệu, sản phẩm, SKU, ảnh, banner, API công khai |
+| `suppliers` | Nhà cung cấp và giá báo theo biến thể |
+| `promotions` | Chương trình khuyến mãi, điều kiện, voucher, bộ tính ưu đãi |
+| `cart` | Giỏ hàng (không giữ kho) |
+| `orders` | Quote, đặt hàng, thu/hoàn tiền, tính giá |
 | `inventory` | Bút toán kho, phiếu nhập, điều chỉnh, hóa đơn |
 | `reports` | Dashboard độc lập; SQL ma trận tổng hợp/nhân viên/khách hàng/sản phẩm, Excel snapshot và PDF chia kỳ |
 | `files` | Upload ảnh thật, PDF Unicode, Excel |
@@ -153,12 +159,12 @@ Nginx bản build dùng upstream có shared zone và `resolve`, truy vấn DNS n
 
 Trên Windows, Docker Compose cần Docker Desktop với Linux Engine đang chạy. Lỗi thiếu pipe `dockerDesktopLinuxEngine` xảy ra trước khi Compose có thể truy cập container; khởi động Desktop bằng `docker desktop start` hoặc Start Menu, chờ `docker version` có phần Server rồi chạy lại Compose. Giữ nguyên named volume PostgreSQL và ảnh khi xử lý lỗi này; hướng dẫn thao tác nằm trong README.
 
-`apps/api/test` kiểm tra trực tiếp PostgreSQL và HTTP, không thay thế bằng mock database. Có kiểm tra cạnh tranh, ledger, snapshot, quyền, bootstrap, SMTP, web, file và hợp đồng response. Các dữ liệu test chỉ trong database tên ngẫu nhiên tách riêng. README ghi lệnh chạy; `docs/handoff/verification.md` ghi phạm vi kiểm chứng thực tế và giới hạn môi trường Docker.
+`backend/api/test` kiểm tra trực tiếp PostgreSQL và HTTP, không thay thế bằng mock database. Có kiểm tra cạnh tranh, ledger, snapshot, quyền, bootstrap, SMTP, web, file và hợp đồng response. Các dữ liệu test chỉ trong database tên ngẫu nhiên tách riêng. README ghi lệnh chạy; `docs/handoff/verification.md` ghi phạm vi kiểm chứng thực tế và giới hạn môi trường Docker.
 
 
 ## Hoàn thiện khuyến mãi — 18/10/2026
 
-`commerce/promotion-pricing.ts` là bộ tính chung cho PRODUCT trong catalog/chi tiết và checkout; `PricingService.calculate` dùng cùng quy tắc cho giỏ, báo giá, tạo/sửa đơn. Tiền VND dùng BigInt, phần trăm tối đa hai chữ số thập phân, làm tròn xuống trên tổng dòng/cấp đơn. `discountType=PERCENT` giữ tương thích; `FIXED` cần `discountAmount` và `discountPercent=0`. Tiền cố định PRODUCT áp dụng một lần trên mỗi dòng đủ `minQuantity`, không nhân thêm theo số lượng. `maxDiscountAmount=null` không trần; 0 chặn toàn bộ tiền giảm. Mỗi cấp giảm bị chặn tại tiền hàng còn lại; shipping không được giảm.
+`promotions/promotion-pricing.ts` là bộ tính chung cho PRODUCT trong catalog/chi tiết và checkout; `PricingService.calculate` dùng cùng quy tắc cho giỏ, báo giá, tạo/sửa đơn. Tiền VND dùng BigInt, phần trăm tối đa hai chữ số thập phân, làm tròn xuống trên tổng dòng/cấp đơn. `discountType=PERCENT` giữ tương thích; `FIXED` cần `discountAmount` và `discountPercent=0`. Tiền cố định PRODUCT áp dụng một lần trên mỗi dòng đủ `minQuantity`, không nhân thêm theo số lượng. `maxDiscountAmount=null` không trần; 0 chặn toàn bộ tiền giảm. Mỗi cấp giảm bị chặn tại tiền hàng còn lại; shipping không được giảm.
 
 Migration 010 thêm cách giảm/số tiền vào ba bảng điều kiện và `promotions.max_uses`. `committedUses` đếm DISTINCT đơn chưa hủy qua `order_discounts`: đơn chờ giữ lượt, đơn xác nhận/hoàn tất tiêu thụ lượt, hủy hoàn lượt. Một chương trình áp dụng nhiều dòng vẫn chỉ tính một lượt/đơn. Sửa đơn chờ loại trừ chính đơn khỏi bộ đếm và thay snapshot trong cùng transaction. `promotion_usage` vẫn là sổ từng áp dụng phục vụ bảo vệ cấu hình, không dùng làm bộ đếm vì giữ lịch sử cả đơn hủy/sửa bỏ ưu đãi.
 
@@ -192,7 +198,7 @@ Component HomeBanners gọi CatalogRepository.banners → API client chung → G
 
 ## Projection cho tìm kiếm sản phẩm trong RAM
 
-GET `/products` và `/admin/products` giữ hợp đồng query cũ, bổ sung kiểu dòng danh sách chứa `searchSkus`; dòng quản trị thêm `variantSummary` cho tất cả SKU. CatalogService gộp theo `product_id` cho một trang trong một truy vấn, không tạo schema/migration mới. Client tải đủ trang và lọc tại bộ nhớ; Database.query vẫn thực thi SQL khi tải/làm mới. Xem [chi tiết](../handoff/product-memory-search.md).
+GET `/products` và `/admin/products` giữ hợp đồng query cũ, bổ sung kiểu dòng danh sách chứa `searchSkus`; dòng quản trị thêm `variantSummary` cho tất cả SKU. CatalogService (`productListData`) gộp theo `product_id` cho một trang trong một truy vấn, không tạo schema/migration mới. Client tải đủ trang và lọc tại bộ nhớ; Database.query vẫn thực thi SQL khi tải/làm mới. Xem [chi tiết](../handoff/product-memory-search.md).
 
 ## Quyền riêng tài khoản — 05/11/2026
 

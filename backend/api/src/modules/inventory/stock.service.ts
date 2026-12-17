@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Actor, Database, Row } from '../core/db';
-import { assert } from '../core/errors';
+import { Actor, Database, Row } from '../../core/db';
+import { assert } from '../../core/errors';
 import { assertPurchasableStock } from './availability';
 
 @Injectable()

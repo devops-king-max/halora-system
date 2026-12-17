@@ -1,9 +1,9 @@
-import { AssistantService, OpenAiCompatibleClient } from '../src/assistant/assistant.service';
-import { AssistantTools, formatVnd } from '../src/assistant/assistant.tools';
-import { ASSISTANT_FALLBACK, runAssistant, validateChatMessages } from '../src/assistant/assistant.engine';
-import type { ChatCompletionRequest, ChatCompletionResponse, ChatToolCall } from '../src/assistant/assistant.engine';
+import { AssistantService, OpenAiCompatibleClient } from '../src/modules/assistant/assistant.service';
+import { AssistantTools, formatVnd } from '../src/modules/assistant/assistant.tools';
+import { ASSISTANT_FALLBACK, runAssistant, validateChatMessages } from '../src/modules/assistant/assistant.engine';
+import type { ChatCompletionRequest, ChatCompletionResponse, ChatToolCall } from '../src/modules/assistant/assistant.engine';
 import { settings } from '../src/core/config';
-import type { AssistantQuery } from '../src/assistant/assistant.tools';
+import type { AssistantQuery } from '../src/modules/assistant/assistant.tools';
 import type { Row } from '../src/core/db';
 import type { Context } from '../src/core/registry';
 import type { Actor, Database } from '../src/core/db';

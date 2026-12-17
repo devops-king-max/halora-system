@@ -1,6 +1,6 @@
 # Halora — Bản đồ Ánh xạ Màn hình và API (Screen to API Mapping)
 
-Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`apps/admin`)** và **Web Khách hàng (`apps/storefront`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
+Tài liệu này đặc tả chi tiết toàn bộ các màn hình trên **Web Quản trị (`frontend/admin`)** và **Web Khách hàng (`frontend/storefront`)**, phương thức HTTP, endpoint API, dữ liệu gửi đi, dữ liệu phản hồi và hành vi giao diện tương ứng theo hợp đồng OpenAPI tại `docs/api/openapi.yaml`.
 
 Phần bổ sung mobile hiện tại: banner đầu Home trong `halora-mobile/src/presentation/components/home-banners.tsx` gọi `services.catalog.banners()` → CatalogRepository → `client.banners.listPublic()` → `GET /api/v1/banners` (public, không cần đăng nhập). Response `{ data: PublicBanner[] }` cung cấp `imageUrl`, `title`, `subtitle`, ID và thứ tự API. Ảnh media nội bộ được phân giải qua origin API hiện tại. Đang tải có spinner, lỗi API/ảnh có thông báo và thử lại, thành công rỗng thì ẩn khối. Có trước/sau khi nhiều banner; refetch khi Home được focus. Không đổi hợp đồng API hoặc dữ liệu banner; `linkUrl` chưa được gắn điều hướng native trong phạm vi này.
 
@@ -8,7 +8,7 @@ Phần bổ sung mobile hiện tại: banner đầu Home trong `halora-mobile/sr
 
 Quy tắc tồn có thể bán: `availableQuantity = max(0, stockQuantity - lowStockThreshold)` theo SKU. GET /products/:id (variants) và GET /me/cart (items) trả trường mới; stockQuantity vẫn là tồn thực tế. Web khách hàng hiển thị/giới hạn mua theo availableQuantity, báo hết hàng khi bằng 0, chặn giỏ/báo giá/thanh toán vượt mức. Nút giảm số lượng trong giỏ đưa lượng đang vượt mức về giới hạn hiện tại. POST/PATCH giỏ, POST báo giá giỏ/thanh toán, POST/PATCH đơn khách và xác nhận đơn quản trị kiểm tra tại server; quá mức trả 409 INSUFFICIENT_STOCK kèm thông báo lượng tối đa. Cộng thêm giỏ kiểm tra lượng cộng dồn. Đơn chờ không giữ kho, xác nhận kiểm tra lại trước xuất kho. Ví dụ tồn 50/ngưỡng 10: 40 hợp lệ, 41–50 bị từ chối; quản trị vẫn thấy tồn 50.
 
-## 1. Web Quản trị (`apps/admin`)
+## 1. Web Quản trị (`frontend/admin`)
 
 Tìm kiếm nâng cao đã chuyển sang `/products` của web khách hàng và Home mobile: chọn nhiều loại sản phẩm/thương hiệu, khoảng giá sau ưu đãi, chỉ còn hàng, nổi bật và loại trừ. GET /api/v1/products thêm filterVariants (giá sau ưu đãi/còn mua được theo từng SKU ACTIVE); không thêm query advancedFilter công khai. Hai client dùng CustomerProductFilters trong API client 1.0.3 để lọc snapshot trước phân trang, giá và còn hàng phải khớp cùng SKU. Admin đã gỡ giao diện và tham số advancedFilter trên toàn bộ 15 danh sách, giữ tìm nhanh/lọc thường; API quản trị cũ tiếp tục tương thích. URL web giữ lọc qua tải lại/Back/Forward, app giữ state Home. Chi tiết: [advanced-search.md](advanced-search.md).
 
@@ -196,7 +196,7 @@ Sáu loại báo cáo cũ và ReportFilterQuery/ReportData đã được thay th
 
 ---
 
-## 2. Web khách hàng (`apps/storefront`)
+## 2. Web khách hàng (`frontend/storefront`)
 
 Web dùng API client chung, realm CUSTOMER, giao diện tiếng Việt responsive. Chỉ danh sách API thành công và rỗng mới hiển thị empty; lỗi có thông báo/thử lại. Tiền từ backend là chuỗi nguyên VND, hiển thị bằng BigInt; ngày giờ Asia/Ho_Chi_Minh. Route trực tiếp/back/forward được hỗ trợ qua SPA fallback.
 

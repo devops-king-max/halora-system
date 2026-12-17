@@ -3,8 +3,8 @@ import PDFDocument from 'pdfkit';
 import { inflateRawSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import type { ReportCell, ReportMatrix, ReportMatrixRow } from '@halora/api-client' with { 'resolution-mode': 'import' };
-import { root } from '../core/config';
-import { AppError, assert } from '../core/errors';
+import { root } from '../../core/config';
+import { AppError, assert } from '../../core/errors';
 
 const fileError = (message: string): never => { throw new AppError(400, 'VALIDATION_ERROR', message, { file: [message] }); };
 const formattedDate = (date: string) => date.split('-').reverse().join('/');
@@ -119,8 +119,8 @@ export async function writeReportPdf(report: ReportMatrix): Promise<Buffer> {
   return new Promise((resolveBuffer, reject) => {
     const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 32, bufferPages: true });
     const chunks: Buffer[] = []; pdf.on('data', chunk => chunks.push(chunk)); pdf.on('end', () => resolveBuffer(Buffer.concat(chunks))); pdf.on('error', reject);
-    pdf.registerFont('regular', resolve(root, 'apps/api/assets/fonts/NotoSans-Regular.ttf'));
-    pdf.registerFont('bold', resolve(root, 'apps/api/assets/fonts/NotoSans-Regular.ttf'));
+    pdf.registerFont('regular', resolve(root, 'backend/api/assets/fonts/NotoSans-Regular.ttf'));
+    pdf.registerFont('bold', resolve(root, 'backend/api/assets/fonts/NotoSans-Regular.ttf'));
     const products = report.type === 'products', summary = report.type === 'summary', labelColumns = summary ? 1 : 2, perBand = products ? 2 : 4, width = pdf.page.width - 64;
     const headers = (indices: number[]) => [...(summary ? ['Chỉ tiêu'] : ['Mã', 'Tên']), ...indices.flatMap(index => products ? [`${report.periods[index].label}\nSố lượng`, `${report.periods[index].label}\nThành tiền`] : [report.periods[index].label]), ...(products ? ['Tổng SL', 'Tổng cộng'] : ['Tổng cộng'])];
     let widths: number[], titles: string[], y = 0, band = 0;

@@ -10,7 +10,7 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { chromium } from 'playwright';
 import { HaloraApiClient, type AccountAccess, type AccountAccessInput } from '@halora/api-client';
-import { createApp } from '../src/app.ts';
+import { createApp } from '../src/app/app.ts';
 import { Database, type Row } from '../src/core/db.ts';
 import { root, settings } from '../src/core/config.ts';
 import { installSchema } from '../scripts/schema-install.ts';
@@ -50,7 +50,7 @@ test('account access, additive conversion and admin interface', { skip:!configur
       // Only the random test database is changed; imported snapshot accounts cannot participate in last-admin tests.
       await migration.query("UPDATE accounts SET status='INACTIVE'");
     } finally { await migration.end(); }
-    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'apps/api/scripts/bootstrap.ts')],{
+    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'backend/api/scripts/bootstrap.ts')],{
       env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:username,BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_EMAIL:username+'@example.test',BOOTSTRAP_ADMIN_FULL_NAME:'Quản trị kiểm chứng quyền',BOOTSTRAP_ADMIN_PHONE:'0900000000'},stdio:'pipe',windowsHide:true });
     app = await createApp(); await app.listen(0,'127.0.0.1');
     const db = app.get(Database), http = app.getHttpServer(), port = http.address().port;
@@ -135,8 +135,8 @@ test('account access, additive conversion and admin interface', { skip:!configur
 
     await suite.test('browser drafts, conflict review, responsive layout, provisioning links and self change', {skip:process.env.HALORA_BROWSER_TEST!=='true',timeout:240000}, async () => {
       const origin = 'http://127.0.0.1:5191'; settings.origins.push(origin);
-      const vite = resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'apps/admin')]})),'bin/vite.js');
-      const server = spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5191','--strictPort'],{cwd:resolve(root,'apps/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${port}`},stdio:'ignore',windowsHide:true});
+      const vite = resolve(dirname(require.resolve('vite/package.json',{paths:[resolve(root,'frontend/admin')]})),'bin/vite.js');
+      const server = spawn(process.execPath,[vite,'--host','127.0.0.1','--port','5191','--strictPort'],{cwd:resolve(root,'frontend/admin'),env:{...process.env,VITE_API_BASE_URL:'/api/v1',API_PROXY_TARGET:`http://127.0.0.1:${port}`},stdio:'ignore',windowsHide:true});
       let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
       try {
         for(let i=0;i<150;i++){try{if((await fetch(origin)).ok)break;}catch{}await new Promise(done=>setTimeout(done,150));}

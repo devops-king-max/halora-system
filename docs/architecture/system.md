@@ -24,23 +24,29 @@ flowchart LR
 
 | Package | Vị trí | Trách nhiệm |
 |---|---|---|
-| @halora/admin | apps/admin | Web nhân viên, trang quản trị theo chức năng, component dùng chung và trạng thái xác thực |
-| @halora/storefront | apps/storefront | Web khách hàng responsive, danh mục, giỏ, đặt hàng và tài khoản |
-| @halora/api | apps/api | HTTP API, nghiệp vụ, quyền/sở hữu, kho, thu/hoàn tiền, báo cáo và file |
+| @halora/admin | frontend/admin | Web nhân viên, trang quản trị theo chức năng, component dùng chung và trạng thái xác thực |
+| @halora/storefront | frontend/storefront | Web khách hàng responsive, danh mục, giỏ, đặt hàng và tài khoản |
+| @halora/api | backend/api | HTTP API, nghiệp vụ, quyền/sở hữu, kho, thu/hoàn tiền, báo cáo và file |
 | @halora/api-client | packages/api-client | TypeScript ESM client, types, refresh và Idempotency-Key cho hai web |
 
 Danh sách package được khai báo tại [pnpm-workspace.yaml](../../pnpm-workspace.yaml). Lệnh dev build API client trước rồi chạy API và hai web. Thay code client cần build lại package để ứng dụng sử dụng đầu ra mới.
 
 ## Backend: Controller–Service–Database
 
-[AppModule](../../apps/api/src/app.ts) đăng ký một ApiController và các service dùng chung cơ chế dependency injection của NestJS. Hiện chưa tách từng nhóm nghiệp vụ thành NestJS module độc lập và chưa có tầng Repository riêng. Service truy cập dữ liệu trực tiếp qua Database.
+[AppModule](../../backend/api/src/app/app.ts) đăng ký một ApiController và các service dùng chung cơ chế dependency injection của NestJS. Hiện chưa tách từng nhóm nghiệp vụ thành NestJS module độc lập và chưa có tầng Repository riêng. Service truy cập dữ liệu trực tiếp qua Database.
 
 | Nhóm | Trách nhiệm và lưu ý |
 |---|---|
-| core | Cấu hình, lỗi, OpenAPI/validation, route registry, pool, transaction theo AsyncLocalStorage và audit |
-| auth | STAFF/CUSTOMER, đăng nhập, phiên, mật khẩu, JWT, refresh/reset và quyền |
-| catalog | CRUD hàng hóa và các tài nguyên quản trị, hồ sơ/tài khoản, cung ứng và cấu hình khuyến mãi; phạm vi hiện rộng hơn tên thư mục |
-| commerce | Hồ sơ khách, địa chỉ/giỏ, tính giá, quote, đơn hàng và thu/hoàn tiền |
+| core | Cấu hình, lỗi, OpenAPI/validation, route registry, CRUD chung, pool, transaction theo AsyncLocalStorage và audit |
+| auth | STAFF/CUSTOMER, đăng nhập, phiên, mật khẩu, JWT, refresh/reset và chính sách quyền |
+| accounts | Tài khoản, vai trò, quyền và phân quyền từng tài khoản |
+| employees | Hồ sơ nhân viên |
+| customers | Khách hàng, hồ sơ và địa chỉ |
+| catalog | Loại sản phẩm, thương hiệu, sản phẩm, biến thể, ảnh, banner và API công khai |
+| suppliers | Nhà cung cấp và liên kết cung ứng |
+| promotions | Khuyến mãi, điều kiện, voucher và bộ tính ưu đãi |
+| cart | Giỏ hàng |
+| orders | Tính giá, quote, đơn hàng và thu/hoàn tiền |
 | inventory | Tồn có thể mua, bút toán kho, phiếu nhập/điều chỉnh và hóa đơn |
 | reports | DashboardService độc lập và ReportsService tổng hợp bốn ma trận chứng từ; không còn bộ điều phối/sáu loại báo cáo cũ |
 | files | Upload ảnh, lưu file, xuất chứng từ PDF và báo cáo PDF/XLSX |
@@ -55,7 +61,7 @@ Luồng request:
 
 Auth tự quản lý một số ranh giới transaction để việc thu hồi phiên khi refresh replay vẫn được commit. Một số kiểm tra như readiness và idempotency nằm trực tiếp ở controller; ranh giới phân tầng hiện là cách tổ chức trách nhiệm thực tế, không phải tách biệt tuyệt đối giữa mọi lớp.
 
-[core/contract.ts](../../apps/api/src/core/contract.ts) đọc OpenAPI và dựng validator. Controller đối chiếu handler thiếu/thừa khi khởi động. Response validation có thể bật bằng VALIDATE_RESPONSES; types của client được duy trì cùng hợp đồng, không mặc định coi là được sinh tự động.
+[core/contract.ts](../../backend/api/src/core/contract.ts) đọc OpenAPI và dựng validator. Controller đối chiếu handler thiếu/thừa khi khởi động. Response validation có thể bật bằng VALIDATE_RESPONSES; types của client được duy trì cùng hợp đồng, không mặc định coi là được sinh tự động.
 
 ## Frontend và phiên đăng nhập
 

@@ -1,8 +1,8 @@
 import { AuthService } from '../auth/auth.service';
 import { administratorOnlyPermissions, effectivePermissions } from '../auth/access-policy';
-import { Database, Row } from '../core/db';
-import { AppError, assert, version } from '../core/errors';
-import { Context } from '../core/registry';
+import { Database, Row } from '../../core/db';
+import { AppError, assert, version } from '../../core/errors';
+import { Context } from '../../core/registry';
 
 type Override = { permissionId: string; effect: 'ALLOW' | 'DENY' };
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);

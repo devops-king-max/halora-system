@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Database, Row, ident } from '../core/db';
-import { Context, Routes } from '../core/registry';
-import { AppError, assert, version } from '../core/errors';
-import { CatalogService } from '../catalog/catalog.service';
+import { Database, Row, ident } from '../../core/db';
+import { Context, Routes } from '../../core/registry';
+import { AppError, assert, version } from '../../core/errors';
+import { CrudService } from '../../core/crud';
 import { StockService } from './stock.service';
-import { money } from '../commerce/pricing.service';
+import { money } from '../orders/pricing.service';
 
 @Injectable()
 export class DocumentsService {
-  constructor(@Inject(Database) private readonly db:Database,@Inject(CatalogService) private readonly catalog:CatalogService,@Inject(StockService) private readonly stock:StockService){}
+  constructor(@Inject(Database) private readonly db:Database,@Inject(CrudService) private readonly crud:CrudService,@Inject(StockService) private readonly stock:StockService){}
   async detail(kind:string,id:unknown):Promise<Row>{
     const table=kind==='receipt'?'goods_receipts':kind==='invoice'?'invoices':'inventory_adjustments';
     const lines=kind==='receipt'?'goods_receipt_items':kind==='invoice'?'invoice_items':'inventory_adjustment_items';
@@ -82,7 +82,7 @@ export class DocumentsService {
     for(const kind of ['receipt','adjustment'] as const){
       const resource=kind==='receipt'?'goods-receipts':'inventory-adjustments',table=kind==='receipt'?'goods_receipts':'inventory_adjustments',permission=kind==='receipt'?'goodsReceipts':'inventoryAdjustments';
       const path=`/admin/${resource}`;
-      routes.add('GET',path,{permission:`${permission}.read`},c=>this.catalog.list(table,c,kind==='receipt'?['receiptCode','supplierName','employeeName']:['adjustmentCode','reason','employeeName'],kind==='receipt'?['status','supplierId']:['status']));
+      routes.add('GET',path,{permission:`${permission}.read`},c=>this.crud.list(table,c,kind==='receipt'?['receiptCode','supplierName','employeeName']:['adjustmentCode','reason','employeeName'],kind==='receipt'?['status','supplierId']:['status']));
       routes.add('GET',`${path}/{id}`,{permission:`${permission}.read`},c=>this.detail(kind,c.params.id));
       routes.add('POST',path,{permission:`${permission}.create`},c=>this.save(c,kind,true));
       routes.add('PATCH',`${path}/{id}`,{permission:`${permission}.update`},c=>this.save(c,kind,false));
@@ -110,8 +110,8 @@ export class DocumentsService {
         return this.detail(kind,doc.id);
       });
     }
-    routes.add('GET','/admin/inventory/balances',{permission:'inventory.read'},c=>this.catalog.list('api_balances',c,['sku','productName','variantName'],['productId']));
-    routes.add('GET','/admin/inventory/movements',{permission:'inventory.read'},c=>this.catalog.list('stock_movements',c,['sku'],['variantId','type']));
+    routes.add('GET','/admin/inventory/balances',{permission:'inventory.read'},c=>this.crud.list('api_balances',c,['sku','productName','variantName'],['productId'],[],[],{timeColumn:'updated_at',defaultSort:'sku',tieBreaker:'variant_id ASC'}));
+    routes.add('GET','/admin/inventory/movements',{permission:'inventory.read'},c=>this.crud.list('stock_movements',c,['sku'],['variantId','type']));
     routes.add('POST','/admin/orders/{id}/invoice',{permission:'invoices.create'},async c=>{
       const order=await this.db.one('SELECT * FROM orders WHERE id=$1 FOR UPDATE',[c.params.id]);
       assert(order.status==='COMPLETED','INVALID_STATE','Chỉ lập hóa đơn từ đơn hoàn tất.');
@@ -121,7 +121,7 @@ export class DocumentsService {
       await this.db.audit(c.actor,'CREATE','invoices',invoice.id);
       return this.detail('invoice',invoice.id);
     });
-    routes.add('GET','/admin/invoices',{permission:'invoices.read'},c=>this.catalog.list('invoices',c,['invoiceCode','orderCode','employeeName'],['status']));
+    routes.add('GET','/admin/invoices',{permission:'invoices.read'},c=>this.crud.list('invoices',c,['invoiceCode','orderCode','employeeName'],['status']));
     routes.add('GET','/admin/invoices/{id}',{permission:'invoices.read'},c=>this.detail('invoice',c.params.id));
     for(const action of ['PATCH','DELETE','REFRESH','POST']){
       const path=`/admin/invoices/{id}${action==='REFRESH'?'/refresh-items':action==='POST'?'/post':''}`;

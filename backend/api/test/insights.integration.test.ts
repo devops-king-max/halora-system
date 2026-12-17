@@ -6,7 +6,7 @@ import { Client } from 'pg';
 import { root } from '../src/core/config';
 import { Database, Row } from '../src/core/db';
 import { Routes } from '../src/core/registry';
-import { InsightsService } from '../src/insights/insights.service';
+import { InsightsService } from '../src/modules/insights/insights.service';
 
 config({ path: resolve(root, '.env.test.local'), quiet: true });
 const configured = process.env.TEST_DATABASE_URL;
@@ -37,7 +37,7 @@ suite('Insights computed from real PostgreSQL data (isolated disposable database
     await maintenance.query(`CREATE DATABASE "${name}"`);
     url.pathname = `/${name}`;
     process.env.DATABASE_URL = url.toString();
-    execFileSync(process.execPath, [require.resolve('tsx/cli'), resolve(root, 'apps/api/scripts/migrate.ts')], {
+    execFileSync(process.execPath, [require.resolve('tsx/cli'), resolve(root, 'backend/api/scripts/migrate.ts')], {
       env: { ...process.env, DATABASE_URL: url.toString() },
       stdio: 'pipe',
     });

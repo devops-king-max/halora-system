@@ -25,18 +25,18 @@ Mỗi ứng dụng/phiên chạy có RAM riêng. TanStack Query chia sẻ dữ l
 ## Hợp đồng và vị trí source
 
 - `packages/api-client/src/catalog-memory.ts`: `loadAllPages`, `loadCatalogSnapshot`, `normalizeProductSearch`, `selectCatalogProducts`, `paginateProducts` và cấu hình vòng đời cache.
-- `apps/admin/src/pages/products/catalog-memory.ts`: snapshot quản trị; `ProductsPage.tsx` lọc/sắp xếp/phân trang bằng `useMemo`, không còn gọi biến thể theo từng dòng.
-- `apps/storefront/src/catalog-memory.ts`: snapshot công khai dùng chung cho đầu trang, trang chủ và danh sách; `search.tsx` dựng gợi ý từ snapshot.
+- `frontend/admin/src/pages/products/catalog-memory.ts`: snapshot quản trị; `ProductsPage.tsx` lọc/sắp xếp/phân trang bằng `useMemo`, không còn gọi biến thể theo từng dòng.
+- `frontend/storefront/src/catalog-memory.ts`: snapshot công khai dùng chung cho đầu trang, trang chủ và danh sách; `search.tsx` dựng gợi ý từ snapshot.
 - App: `src/data/repositories/halora.ts` tải snapshot qua API client; `src/presentation/hooks/catalog-memory.ts` quản lý cache; `src/presentation/screens/home.tsx` hiển thị kết quả cục bộ. Mobile là repository riêng trong `halora-mobile`, dùng gói `vendor/halora-api-client-1.0.3.tgz` và lockfile đã đối chiếu SHA-512.
 - Hai endpoint danh sách giữ URL/tham số cũ. `PublicProductListItem` thêm `searchSkus`; `AdminProductListItem` thêm `searchSkus` và `variantSummary` (số SKU, tổng tồn, giá thấp/cao). Mảng SKU và số liệu quản trị gồm SKU ngừng hoạt động, khớp tìm SKU hiện hành. Không đổi response chi tiết/CRUD.
-- Backend `apps/api/src/catalog/catalog.service.ts`: `list()` tạo điều kiện `ILIKE`, chạy `SELECT count(*)` và `SELECT ... LIMIT ... OFFSET`; `productListData()` lấy SKU/tổng hợp bằng một truy vấn gộp theo trang. Endpoint công khai còn chạy tính giá khuyến mãi. `apps/api/src/core/db.ts`, phương thức `Database.query()`, là nơi gọi `.query(sql, params)` xuống PostgreSQL.
+- Backend `backend/api/src/modules/catalog/catalog.service.ts`: `CrudService.list()` (`core/crud.ts`) tạo điều kiện; phần riêng sản phẩm nằm trong `productList()` `ILIKE`, chạy `SELECT count(*)` và `SELECT ... LIMIT ... OFFSET`; `productListData()` lấy SKU/tổng hợp bằng một truy vấn gộp theo trang. Endpoint công khai còn chạy tính giá khuyến mãi. `backend/api/src/core/db.ts`, phương thức `Database.query()`, là nơi gọi `.query(sql, params)` xuống PostgreSQL.
 
 Không cần thay schema, dữ liệu nghiệp vụ hoặc endpoint mới. Máy chủ phải được cập nhật cùng các client để có trường SKU; thiếu dữ liệu này sẽ hiện lỗi cập nhật máy chủ, không âm thầm tìm thiếu SKU.
 
 ## Kiểm chứng
 
 - `pnpm --filter @halora/api-client run test`: chuẩn hóa, tải nhiều trang, lỗi/thiếu/trùng/thay đổi trang, tìm tên/mã/SKU/thương hiệu, ký tự `%`/`_`, sắp xếp giá nguyên lớn và không sửa snapshot.
-- `apps/api/test/catalog-memory.integration.test.ts`: tạo dữ liệu trong PostgreSQL có tên ngẫu nhiên và xóa sau kiểm thử; đối chiếu API, SKU ngừng hoạt động, số liệu biến thể và sản phẩm ngoài trang 100 dòng đầu.
+- `backend/api/test/catalog-memory.integration.test.ts`: tạo dữ liệu trong PostgreSQL có tên ngẫu nhiên và xóa sau kiểm thử; đối chiếu API, SKU ngừng hoạt động, số liệu biến thể và sản phẩm ngoài trang 100 dòng đầu.
 - Bật `HALORA_BROWSER_TEST=true` để kiểm tra hai web bằng Chrome thật và đếm request trước/sau gõ, Enter, lọc, sắp xếp, chuyển trang và Làm mới. `HALORA_MOBILE_BROWSER_TEST=true` kiểm tra màn Home thực của app qua Expo Web/Metro, không phải máy Android/iOS.
 - Các bài tích hợp dùng `TEST_DATABASE_URL` có quyền tạo database riêng. Không chạy thao tác tạo/xóa dữ liệu kiểm thử trên database nghiệp vụ nguồn.
 

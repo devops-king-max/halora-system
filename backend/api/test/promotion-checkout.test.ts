@@ -6,10 +6,10 @@ import { chromium, Page } from 'playwright';
 import { Client } from 'pg';
 import request from 'supertest';
 import { INestApplication } from '@nestjs/common';
-import { createApp } from '../src/app';
+import { createApp } from '../src/app/app';
 import { root, settings } from '../src/core/config';
 import { Database, Row } from '../src/core/db';
-import { ruleDiscount, bestProductRule } from '../src/commerce/promotion-pricing';
+import { ruleDiscount, bestProductRule } from '../src/modules/promotions/promotion-pricing';
 
 describe('Promotion integer calculations',()=>{
   it('caps fixed discounts at the base and honors zero caps without floating point',()=>{
@@ -53,8 +53,8 @@ const configured=process.env.TEST_DATABASE_URL;
   beforeAll(async()=>{
     const url=new URL(configured!);url.pathname='/postgres';maintenance=new Client({connectionString:url.toString(),connectionTimeoutMillis:5000});await maintenance.connect();
     await maintenance.query(`CREATE DATABASE "${name}"`);url.pathname='/'+name;process.env.DATABASE_URL=url.toString();process.env.VALIDATE_RESPONSES='true';
-    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'apps/api/scripts/migrate.ts')],{env:process.env,stdio:'pipe'});
-    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'apps/api/scripts/bootstrap.ts')],{env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:'promotion_admin',BOOTSTRAP_ADMIN_EMAIL:'admin@example.test',BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_FULL_NAME:'Quản trị kiểm thử',BOOTSTRAP_ADMIN_PHONE:'0900000000'},stdio:'pipe'});
+    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'backend/api/scripts/migrate.ts')],{env:process.env,stdio:'pipe'});
+    execFileSync(process.execPath,[require.resolve('tsx/cli'),resolve(root,'backend/api/scripts/bootstrap.ts')],{env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:'promotion_admin',BOOTSTRAP_ADMIN_EMAIL:'admin@example.test',BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_FULL_NAME:'Quản trị kiểm thử',BOOTSTRAP_ADMIN_PHONE:'0900000000'},stdio:'pipe'});
     app=await createApp();await app.listen(0,'127.0.0.1');db=app.get(Database);
     admin=String((await data('POST','/auth/staff/login',{identifier:'promotion_admin',password},'')).accessToken);
     for(let i=0;i<2;i++){

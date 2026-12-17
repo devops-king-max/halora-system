@@ -1,15 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Database, Row } from '../core/db';
-import { Context, Routes } from '../core/registry';
-import { assert, version } from '../core/errors';
+import { Database, Row } from '../../core/db';
+import { Context, Routes } from '../../core/registry';
+import { assert, version } from '../../core/errors';
 import { PricingService, PricingResult, money } from './pricing.service';
-import { CustomerService } from './customer.service';
-import { CatalogService } from '../catalog/catalog.service';
+import { CartService } from '../cart/cart.service';
+import { CrudService } from '../../core/crud';
 import { StockService } from '../inventory/stock.service';
 
 @Injectable()
 export class OrdersService {
-  constructor(@Inject(Database) private readonly db:Database,@Inject(PricingService) private readonly pricing:PricingService,@Inject(CustomerService) private readonly customers:CustomerService,@Inject(CatalogService) private readonly catalog:CatalogService,@Inject(StockService) private readonly stock:StockService){}
+  constructor(@Inject(Database) private readonly db:Database,@Inject(PricingService) private readonly pricing:PricingService,@Inject(CartService) private readonly cart:CartService,@Inject(CrudService) private readonly crud:CrudService,@Inject(StockService) private readonly stock:StockService){}
   async detail(id:unknown,customerId?:unknown):Promise<Row>{
     const order=await this.db.one(`SELECT * FROM api_orders WHERE id=$1${customerId?' AND customer_id=$2':''}`,[id,...(customerId?[customerId]:[])]);
     const amounts=Object.fromEntries(['subtotalAmount','productDiscountAmount','orderDiscountAmount','voucherDiscountAmount','shippingFee','totalAmount'].map(k=>[k,order[k]]));
@@ -36,7 +36,7 @@ export class OrdersService {
     if(result.voucher) await this.db.query("INSERT INTO voucher_redemptions(voucher_id,order_id,customer_id,status) SELECT $1,$2,customer_id,'HELD' FROM orders WHERE id=$2 ON CONFLICT(voucher_id,order_id) DO UPDATE SET status='HELD'",[result.voucher.id,orderId]);
   }
   private async save(c:Context,create:boolean):Promise<Row>{
-    const cart=await this.customers.cart(c.actor.customerId,true);
+    const cart=await this.cart.cart(c.actor.customerId,true);
     let old:Row|undefined;
     if(!create){
       old=await this.db.one<Row>('SELECT * FROM orders WHERE id=$1 AND customer_id=$2 FOR UPDATE',[c.params.id,c.actor.customerId]);version(old,c.body.version);
@@ -131,14 +131,14 @@ export class OrdersService {
     routes.add('POST','/me/checkout/quote',{customer:true},c=>this.pricing.quote(c));
     routes.add('POST','/me/orders',{customer:true},c=>this.save(c,true));
     routes.add('PATCH','/me/orders/{id}',{customer:true},c=>this.save(c,false));
-    routes.add('GET','/me/orders',{customer:true},c=>this.catalog.list('api_orders',c,['orderCode','recipientPhone'],['status'],['customer_id=$1'],[c.actor.customerId]));
+    routes.add('GET','/me/orders',{customer:true},c=>this.crud.list('api_orders',c,['orderCode','recipientPhone'],['status'],['customer_id=$1'],[c.actor.customerId]));
     routes.add('GET','/me/orders/{id}',{customer:true},c=>this.detail(c.params.id,c.actor.customerId));
     routes.add('POST','/me/orders/{id}/cancel',{customer:true},c=>this.transition(c,'cancel',true));
-    routes.add('GET','/admin/orders',{permission:'orders.read'},c=>this.catalog.list('api_orders',c,['orderCode','customerName','recipientPhone'],['status','paymentMethod']));
+    routes.add('GET','/admin/orders',{permission:'orders.read'},c=>this.crud.list('api_orders',c,['orderCode','customerName','recipientPhone'],['status','paymentMethod']));
     routes.add('GET','/admin/orders/{id}',{permission:'orders.read'},c=>this.detail(c.params.id));
     routes.add('GET','/admin/customers/{id}/orders',{permission:'customers.read'},async c=>{
       await this.db.one('SELECT id FROM customers WHERE id=$1',[c.params.id]);
-      return this.catalog.list('api_orders',c,['orderCode'],['status'],['customer_id=$1'],[c.params.id]);
+      return this.crud.list('api_orders',c,['orderCode'],['status'],['customer_id=$1'],[c.params.id]);
     });
     for(const action of ['confirm','dispatch','complete','cancel']) routes.add('POST',`/admin/orders/{id}/${action}`,{permission:`orders.${action}`},c=>this.transition(c,action));
     routes.add('POST','/admin/orders/{id}/payments',{permission:'payments.create'},async c=>{

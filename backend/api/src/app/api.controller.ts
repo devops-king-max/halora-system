@@ -1,27 +1,32 @@
 import { All, Controller, Get, Inject, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { createHash } from 'node:crypto';
-import { Database, Row, Actor } from './core/db';
-import { Contract } from './core/contract';
-import { Routes, Context } from './core/registry';
-import { assert } from './core/errors';
-import { AuthService } from './auth/auth.service';
-import { CatalogService } from './catalog/catalog.service';
-import { CustomerService } from './commerce/customer.service';
-import { OrdersService } from './commerce/orders.service';
-import { DocumentsService } from './inventory/documents.service';
-import { ReportsService } from './reports/reports.service';
-import { InsightsService } from './insights/insights.service';
-import { DashboardService } from './reports/dashboard.service';
-import { FilesService, Download } from './files/files.service';
-import { AssistantService } from './assistant/assistant.service';
+import { Database, Row, Actor } from '../core/db';
+import { Contract } from '../core/contract';
+import { Routes, Context } from '../core/registry';
+import { assert } from '../core/errors';
+import { AuthService } from '../modules/auth/auth.service';
+import { AccountsService } from '../modules/accounts/accounts.service';
+import { EmployeesService } from '../modules/employees/employees.service';
+import { CustomersService } from '../modules/customers/customers.service';
+import { CatalogService } from '../modules/catalog/catalog.service';
+import { SuppliersService } from '../modules/suppliers/suppliers.service';
+import { PromotionsService } from '../modules/promotions/promotions.service';
+import { CartService } from '../modules/cart/cart.service';
+import { OrdersService } from '../modules/orders/orders.service';
+import { DocumentsService } from '../modules/inventory/documents.service';
+import { ReportsService } from '../modules/reports/reports.service';
+import { InsightsService } from '../modules/insights/insights.service';
+import { DashboardService } from '../modules/reports/dashboard.service';
+import { FilesService, Download } from '../modules/files/files.service';
+import { AssistantService } from '../modules/assistant/assistant.service';
 
 @Controller()
 export class ApiController {
   readonly contract=new Contract();
   private readonly routes=new Routes();
-  constructor(@Inject(Database)private readonly db:Database,@Inject(AuthService)private readonly auth:AuthService,@Inject(CatalogService)catalog:CatalogService,@Inject(CustomerService)customers:CustomerService,@Inject(OrdersService)orders:OrdersService,@Inject(DocumentsService)documents:DocumentsService,@Inject(ReportsService)reports:ReportsService,@Inject(DashboardService)dashboard:DashboardService,@Inject(InsightsService)insights:InsightsService,@Inject(FilesService)files:FilesService,@Inject(AssistantService)assistant:AssistantService){
-    for(const service of [auth,catalog,customers,orders,documents,reports,dashboard,insights,files,assistant])service.registerRoutes(this.routes);
+  constructor(@Inject(Database)private readonly db:Database,@Inject(AuthService)private readonly auth:AuthService,@Inject(AccountsService)accounts:AccountsService,@Inject(EmployeesService)employees:EmployeesService,@Inject(CustomersService)customers:CustomersService,@Inject(CatalogService)catalog:CatalogService,@Inject(SuppliersService)suppliers:SuppliersService,@Inject(PromotionsService)promotions:PromotionsService,@Inject(CartService)cart:CartService,@Inject(OrdersService)orders:OrdersService,@Inject(DocumentsService)documents:DocumentsService,@Inject(ReportsService)reports:ReportsService,@Inject(DashboardService)dashboard:DashboardService,@Inject(InsightsService)insights:InsightsService,@Inject(FilesService)files:FilesService,@Inject(AssistantService)assistant:AssistantService){
+    for(const service of [auth,accounts,employees,customers,catalog,suppliers,promotions,cart,orders,documents,reports,dashboard,insights,files,assistant])service.registerRoutes(this.routes);
     const implemented=new Set(this.routes.entries.keys());
     for(const route of this.contract.routes){const key=`${route.method} ${route.path}`;assert(implemented.delete(key),'INTERNAL_ERROR',`Missing handler: ${key}`,500);}
     assert(!implemented.size,'INTERNAL_ERROR',`Undocumented endpoints: ${[...implemented].join(', ')}`,500);

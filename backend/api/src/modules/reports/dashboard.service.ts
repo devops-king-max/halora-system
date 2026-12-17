@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Database, Row, pagination } from '../core/db';
-import { Routes } from '../core/registry';
-import { assert } from '../core/errors';
+import { Database, Row, pagination } from '../../core/db';
+import { Routes } from '../../core/registry';
+import { assert } from '../../core/errors';
 
 @Injectable()
 export class DashboardService {
